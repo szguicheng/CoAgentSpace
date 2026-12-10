@@ -216,6 +216,26 @@ class ChattrRestartTests(unittest.TestCase):
         self.assertEqual(killed, [selected])
         self.assertIn(other, sessions)
 
+    def test_restart_all_restarts_server_then_only_live_agents_detached(self):
+        live = self.write_state("live", base="claude", name="claude", pid=111,
+                                tmux_session="agentchattr-demo-claude")
+        self.write_state("stale", base="codex", name="codex", pid=222,
+                         tmux_session="agentchattr-demo-codex")
+        calls = []
+        with (
+            mock.patch.object(chattr, "_list_tmux_sessions", return_value=["agentchattr-demo-claude"]),
+            mock.patch.object(chattr, "_pid_alive", return_value=False),
+            mock.patch.object(chattr, "_cmd_restart_server", side_effect=lambda meta: calls.append("server")),
+            mock.patch.object(chattr, "_stop_single_agent",
+                              side_effect=lambda meta, name, state: calls.append(("stop", name))),
+            mock.patch.object(chattr, "_cmd_agent",
+                              side_effect=lambda meta, base, args, **kw: calls.append(
+                                  ("start", base, kw["state_path"], kw["defaults"]["detach"]))),
+        ):
+            chattr._cmd_restart_all(self.meta)
+
+        self.assertEqual(calls, ["server", ("stop", "claude"), ("start", "claude", live, True)])
+
     def test_exact_custom_alias_selects_its_state(self):
         custom_path = self.write_state(
             "custom", base="codex", slot=2, name="codex-rsi",

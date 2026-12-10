@@ -892,6 +892,27 @@ def _cmd_restart_agent(meta: dict, agent: str, new_args: list[str]) -> None:
                restart_state=state, defaults=state)
 
 
+def _cmd_restart_all(meta: dict) -> None:
+    # Only instances with a live wrapper or tmux session; stale instance-*.json records are skipped.
+    sessions = _list_tmux_sessions()
+    live = [
+        (path, state) for path, state in _instance_states(meta)
+        if (state.get("pid") and _pid_alive(state["pid"])
+            and _pid_matches_wrapper(state["pid"], state.get("base", ""), meta))
+        or (state.get("tmux_session") and state["tmux_session"] in sessions)
+    ]
+    _cmd_restart_server(meta)
+    for path, state in live:
+        name = state.get("name") or state["base"]
+        print(f"Restarting {name}...")
+        _stop_single_agent(meta, name, state)
+        # Force detach: a foreground launch would execv and end the loop.
+        _cmd_agent(meta, state["base"], _stored_agent_args(state), state_path=path,
+                   restart_state=state, defaults={**state, "detach": True})
+    if not live:
+        print("No running agents to restart.")
+
+
 def _cmd_restart_server(meta: dict) -> None:
     _stop_server(meta)
     _start_server(meta)
@@ -910,6 +931,7 @@ Usage:
   chattr [-C <dir>] stop [agent|--all]   Stop one agent, project, or all projects
   chattr [-C <dir>] restart <agent>      Restart one agent with saved options
   chattr [-C <dir>] restart server       Restart only the project server
+  chattr [-C <dir>] restart all          Restart the server and every running agent
   chattr [-C <dir>] info                 Print project paths, ports, and URL
   chattr [-C <dir>] logs                 Show tail of current project's server.log
 
@@ -989,6 +1011,8 @@ def main() -> None:
             _print_help()
         elif rest[0] == "server":
             _cmd_restart_server(meta)
+        elif rest[0] == "all":
+            _cmd_restart_all(meta)
         else:
             _cmd_restart_agent(meta, rest[0], rest[1:])
     else:
