@@ -24,6 +24,7 @@ import uuid
 from pathlib import Path
 
 from cli_session import has_manual_session
+from agy_workspace import cleanup_legacy_mcp_config, cleanup_workspace_plugin
 
 AGENTCHATTR_ROOT = Path(__file__).resolve().parent
 VENV_PYTHON = AGENTCHATTR_ROOT / ".venv" / "bin" / "python"
@@ -38,7 +39,6 @@ BUILTIN_COMMANDS = {"up", "open", "status", "ls", "attach", "stop", "restart", "
 AGENT_ALIASES = {
     "agy": "antigravity",
 }
-AGY_MCP_CONFIG = Path.home() / ".gemini" / "config" / "mcp_config.json"
 
 
 def _resolve_agent(name: str) -> str:
@@ -203,48 +203,6 @@ def _wrapper_command(
     return cmd
 
 
-def _cleanup_agy_mcp_config(mcp_http_port: int | None = None) -> None:
-    """Remove agentchattr entry from ~/.gemini/config/mcp_config.json if it matches this port."""
-    if not AGY_MCP_CONFIG.exists():
-        return
-    try:
-        data = json.loads(AGY_MCP_CONFIG.read_text(encoding="utf-8"))
-    except Exception:
-        return
-    servers = data.get("mcpServers")
-    if not isinstance(servers, dict) or "agentchattr" not in servers:
-        return
-    entry = servers["agentchattr"]
-    if mcp_http_port is not None and isinstance(entry, dict):
-        url = str(entry.get("url") or entry.get("serverURL") or entry.get("serverUrl") or "")
-        if f":{mcp_http_port}/" not in url and not url.endswith(f":{mcp_http_port}"):
-            return
-    del servers["agentchattr"]
-    AGY_MCP_CONFIG.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
-def _find_active_antigravity() -> list[tuple[dict | None, list[str]]]:
-    """Return list of (owner_meta_or_None, tmux_sessions) where antigravity is currently running."""
-    active: list[tuple[dict | None, list[str]]] = []
-    matched_sessions: set[str] = set()
-    if PROJECTS_ROOT.exists():
-        for meta_file in sorted(PROJECTS_ROOT.glob("*/meta.json")):
-            try:
-                m = json.loads(meta_file.read_text(encoding="utf-8"))
-            except Exception:
-                continue
-            prefix = f"agentchattr-{m.get('session_prefix', '')}-antigravity"
-            sessions = _list_tmux_sessions(prefix)
-            if sessions:
-                active.append((m, sessions))
-                matched_sessions.update(sessions)
-    # Catch any legacy/unmanaged antigravity session too
-    for s in _list_tmux_sessions("agentchattr-"):
-        if s not in matched_sessions and (s.endswith("-antigravity") or "-antigravity-" in s):
-            active.append((None, [s]))
-    return active
-
-
 def _legacy_instance_state(meta: dict, agent: str) -> dict | None:
     target = _resolve_agent(agent)
     base, slot = _parse_instance_selector(target)
@@ -363,7 +321,8 @@ def _stop_single_agent(meta: dict, agent: str, state: dict | None = None) -> Non
     if pid:
         Path(meta["root"], f"wrapper-{selected['base']}-{pid}.pid").unlink(missing_ok=True)
     if selected.get("base") == "antigravity":
-        _cleanup_agy_mcp_config(meta.get("mcp_http_port"))
+        cleanup_workspace_plugin(Path(meta["project_dir"]))
+        cleanup_legacy_mcp_config(meta.get("mcp_http_port"))
 
 
 def _slugify(name: str) -> str:
@@ -660,7 +619,8 @@ def _stop_project(meta: dict) -> None:
     )
 
     _stop_server(meta)
-    _cleanup_agy_mcp_config(meta.get("mcp_http_port"))
+    cleanup_workspace_plugin(Path(meta["project_dir"]))
+    cleanup_legacy_mcp_config(meta.get("mcp_http_port"))
 
 
 def _stop_server(meta: dict) -> None:
@@ -752,7 +712,6 @@ def _cmd_agent(
     defaults = defaults or {}
     detach = bool(defaults.get("detach", False))
     no_open = False
-    switch_agy = False
     label = defaults.get("label")
     no_restart = bool(defaults.get("no_restart", False))
     passthrough: list[str] = []
@@ -768,7 +727,7 @@ def _cmd_agent(
         elif tok == "--no-open":
             no_open = True
         elif tok == "--switch":
-            switch_agy = True
+            pass
         elif tok == "--no-restart":
             no_restart = True
         elif tok == "--label" and i + 1 < len(rest):
@@ -778,49 +737,16 @@ def _cmd_agent(
             passthrough.append(tok)
         i += 1
 
-    # Guard global ~/.gemini/config/mcp_config.json against silent overwrite for Antigravity (agy)
+    # The project runtime plugin is shared by every Antigravity process in this project.
     if agent == "antigravity":
-        active_agy = _find_active_antigravity()
-        if active_agy:
-            for owner_meta, sessions in active_agy:
-                if owner_meta and owner_meta.get("project_id") == meta["project_id"]:
-                    print(
-                        f"Antigravity (agy) is already running in this project ({meta['title']}).\n"
-                        f"  Active tmux: {', '.join(sessions)}\n"
-                        f"  Attach with: chattr attach agy"
-                    )
-                    return
-                if not switch_agy:
-                    if owner_meta:
-                        print(
-                            f"Refused to overwrite Antigravity (agy) MCP config.\n"
-                            f"  agy is currently bound to: {owner_meta['title']} ({owner_meta['project_dir']})\n"
-                            f"  Room URL:    http://127.0.0.1:{owner_meta['port']}\n"
-                            f"  Active tmux: {', '.join(sessions)}\n\n"
-                            f"Why: agy reads a single global ~/.gemini/config/mcp_config.json, so starting a\n"
-                            f"second agy on another port would disconnect the existing instance.\n\n"
-                            f"To hand off agy cleanly to '{meta['title']}', run:\n"
-                            f"  chattr agy --switch",
-                            file=sys.stderr,
-                        )
-                    else:
-                        print(
-                            f"Refused to overwrite Antigravity (agy) MCP config: active session(s) {', '.join(sessions)}.\n"
-                            f"Stop it first or run: chattr agy --switch",
-                            file=sys.stderr,
-                        )
-                    sys.exit(1)
-
-            # --switch requested: cleanly hand off agy from previous project(s)
-            for owner_meta, sessions in active_agy:
-                if owner_meta:
-                    print(f"Handing off Antigravity (agy) from {owner_meta['title']} to {meta['title']}...")
-                    _stop_single_agent(owner_meta, "antigravity")
-                else:
-                    for sess in sessions:
-                        subprocess.run(["tmux", "kill-session", "-t", "=" + sess], capture_output=True)
-                        print(f"  Killed tmux session: {sess}")
-                    _cleanup_agy_mcp_config()
+        sessions = _list_tmux_sessions(f"agentchattr-{meta['session_prefix']}-antigravity")
+        if sessions:
+            print(
+                f"Antigravity (agy) is already running in this project ({meta['title']}).\n"
+                f"  Active tmux: {', '.join(sessions)}\n"
+                "  Attach with: chattr attach agy"
+            )
+            return
 
     newly_started = _start_server(meta)
     url = f"http://127.0.0.1:{meta['port']}"
@@ -971,7 +897,7 @@ Usage:
   chattr [-C <dir>] logs                 Show tail of current project's server.log
 
 Aliases:
-  agy -> antigravity  (single-owner guarded; use --switch to hand off to another project)
+  agy -> antigravity  (one instance per project; projects run independently)
 
 Examples:
   cd ~/Code/helloWorld/PubGraffle
@@ -979,7 +905,7 @@ Examples:
   chattr claude -d --model opus          # Add Claude (opus) in background
   chattr codex -d -m gpt-5.4             # Add Codex with specific model
   chattr agy -d                          # Connect Antigravity CLI (injects WORKSPACE dir)
-  chattr agy -d --switch                 # Cleanly move Antigravity CLI to this project
+  chattr agy -d --switch                 # --switch remains accepted for compatibility
   chattr restart codex                   # Restart Codex with its saved options
   chattr restart codex -m gpt-5.4        # Restart Codex with new CLI arguments
   chattr stop codex                      # Stop only Codex

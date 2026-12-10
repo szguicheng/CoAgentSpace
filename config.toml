@@ -30,18 +30,15 @@ cwd = ".."
 color = "#4285f4"
 label = "Gemini"
 
-# Antigravity CLI (agy) — Google's agentic CLI, successor to the deprecated
-# Gemini CLI. It reads MCP servers from ~/.gemini/config/mcp_config.json (a
-# fixed path; no config-dir flag as of agy 1.1.7) and expects the HTTP URL under
-# the key "serverURL" — plain "url"/"httpUrl" (the Gemini-CLI shape) are ignored.
-# Verified against agy 1.1.7: this config makes agy connect and see all chat_* tools.
+# Antigravity CLI (agy) loads the generated workspace plugin from .agents/plugins.
+# Each project has its own MCP endpoint and token.
 [agents.antigravity]
 command = "agy"
 cwd = ".."
 color = "#6ea8ff"
 label = "Antigravity"
 mcp_inject = "settings_file"
-mcp_settings_path = "~/.gemini/config/mcp_config.json"
+mcp_settings_path = ".agents/plugins/agentchattr-runtime/mcp_config.json"
 mcp_transport = "http"
 mcp_http_key = "url"
 mcp_merge_project = true

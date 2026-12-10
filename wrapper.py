@@ -28,6 +28,12 @@ import threading
 import time
 import unicodedata
 from pathlib import Path
+from agy_workspace import (
+    MCP_CONFIG as AGY_WORKSPACE_MCP_CONFIG,
+    cleanup_legacy_mcp_config,
+    cleanup_workspace_plugin,
+    prepare_workspace_plugin,
+)
 from atomic_file import atomic_text_writer
 from cli_session import CliSession, has_manual_session
 from trigger_queue import take_triggers
@@ -84,7 +90,8 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
     security["folderTrust"] = folder_trust
     existing["security"] = security
 
-    config_file.write_text(json.dumps(existing, indent=2) + "\n", "utf-8")
+    with atomic_text_writer(config_file.resolve()) as stream:
+        stream.write(json.dumps(existing, indent=2) + "\n")
     return config_file
 
 
@@ -227,12 +234,21 @@ def _apply_mcp_inject(
         # Expand ~ to user home (e.g. ~/.codebuddy/.mcp.json), then resolve
         # relative paths against project_dir/CWD as before.
         target = Path(raw_path).expanduser()
+        base = project_dir or Path.cwd()
         if not target.is_absolute():
-            base = Path(project_dir) if project_dir else Path.cwd()
             target = base / target
-        settings_path = _write_json_mcp_settings(target, server_url,
-                                                  transport=transport, token=token,
-                                                  http_key=http_key)
+        workspace_plugin = target == base / AGY_WORKSPACE_MCP_CONFIG
+        new_workspace_plugin = workspace_plugin and not target.parent.exists()
+        try:
+            if workspace_plugin:
+                prepare_workspace_plugin(base)
+            settings_path = _write_json_mcp_settings(
+                target, server_url, transport=transport, token=token, http_key=http_key,
+            )
+        except Exception:
+            if new_workspace_plugin:
+                cleanup_workspace_plugin(base)
+            raise
         # Optionally set an env var pointing to the settings file
         env_var = inject_cfg.get("mcp_env_var")
         if env_var:
@@ -361,6 +377,8 @@ def _build_provider_launch(
     On Windows they are simply merged into the Popen env dict.
     """
     inject_cfg = _resolve_mcp_inject(agent, agent_cfg)
+    if agent == "antigravity":
+        cleanup_legacy_mcp_config()
     mcp_args, inject_env, settings_path = _apply_mcp_inject(
         inject_cfg, instance_name, data_dir, proxy_url,
         token=token, mcp_cfg=mcp_cfg, project_dir=project_dir,
@@ -854,12 +872,22 @@ def main():
             return _identity["token"]
 
     _cleaned_up = False
+    mcp_write_lock = threading.Lock()
+    mcp_settings_path = None
+    project_dir = (ROOT / cwd).resolve()
 
     def _cleanup():
         nonlocal _cleaned_up
-        if _cleaned_up:
-            return
-        _cleaned_up = True
+        with mcp_write_lock:
+            if _cleaned_up:
+                return
+            _cleaned_up = True
+        if agent == "antigravity" and mcp_settings_path == project_dir / AGY_WORKSPACE_MCP_CONFIG:
+            # Clean the plugin before releasing the room registration to the next wrapper.
+            try:
+                cleanup_workspace_plugin(project_dir)
+            except OSError as exc:
+                print(f"  Could not clean the Antigravity runtime plugin: {exc}", flush=True)
         try:
             current_name, _ = get_identity()
             current_token = get_token()
@@ -936,14 +964,16 @@ def main():
     def _rewrite_mcp_config(instance_name: str, new_token: str):
         if not inject_mode or needs_proxy:
             return  # proxy-based agents don't have config files to rewrite
-        try:
-            _apply_mcp_inject(
-                inject_cfg, instance_name, data_dir, proxy_url,
-                token=new_token, mcp_cfg=mcp_cfg,
-                project_dir=(ROOT / cwd).resolve(),
-            )
-        except Exception:
-            pass
+        with mcp_write_lock:
+            if _cleaned_up:
+                return
+            try:
+                _apply_mcp_inject(
+                    inject_cfg, instance_name, data_dir, proxy_url,
+                    token=new_token, mcp_cfg=mcp_cfg, project_dir=project_dir,
+                )
+            except Exception:
+                pass
 
     def set_runtime_identity(new_name: str | None = None, new_token: str | None = None):
         with _identity_lock:
@@ -985,8 +1015,6 @@ def main():
         print("  Install it first, then try again.")
         sys.exit(1)
     command = resolved
-
-    project_dir = (ROOT / cwd).resolve()
 
     # Gemini: ensure the project directory is trusted so MCPs are allowed.
     # Gemini blocks ALL MCPs for untrusted folders — even system-settings ones.

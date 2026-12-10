@@ -263,6 +263,8 @@ class RuntimeRegistry:
 
             # Find next free slot
             taken = {i.slot for i in self._instances.values() if i.base == base}
+            if base == "antigravity" and taken:
+                return None  # A room's wrappers share one Antigravity workspace plugin.
             reserved = set()
             for rn in self._reserved:
                 rb, rs = self._parse_name(rn)
