@@ -8,6 +8,8 @@ Thread-safe: a single threading.Lock guards all mutations.
 
 import colorsys
 import json
+import os
+import re
 import secrets
 import threading
 import time
@@ -15,6 +17,30 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from atomic_file import atomic_text_writer
+
+
+def _codex_model_options() -> dict[str, dict]:
+    codex_home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    try:
+        catalog = json.loads((codex_home / "models_cache.json").read_text("utf-8"))
+        visible = sorted(
+            (model for model in catalog["models"] if model["visibility"] == "list"),
+            key=lambda model: model["priority"],
+        )
+        # Slugs and efforts become tokens in a terminal command.
+        options = {}
+        for model in visible:
+            slug = model["slug"]
+            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", slug):
+                continue
+            efforts = [level["effort"] for level in model["supported_reasoning_levels"]]
+            options[slug] = {
+                "display_name": model.get("display_name") or slug,
+                "efforts": [effort for effort in efforts if re.fullmatch(r"[a-z]+", effort)],
+            }
+        return options
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
 
 
 @dataclass
@@ -548,13 +574,20 @@ class RuntimeRegistry:
             return {n: _inst_dict(i) for n, i in self._instances.items()}
 
     def get_agent_config(self) -> dict[str, dict]:
-        """For WebSocket 'agents' message, including model options when configured."""
+        """For WebSocket 'agents' messages and model-switch validation."""
         with self._lock:
             result = {}
+            codex_options = None
             for n, i in self._instances.items():
                 entry = {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
                 base_config = self._bases.get(i.base, {})
                 models = base_config.get("models", [])
+                if i.base == "codex" and "models" not in base_config:
+                    if codex_options is None:
+                        codex_options = _codex_model_options()
+                    models = list(codex_options)
+                    if models:
+                        entry["model_options"] = codex_options
                 if isinstance(models, list) and models:
                     entry.update(
                         models=models, efforts=base_config.get("efforts", []),

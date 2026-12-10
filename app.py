@@ -1989,21 +1989,24 @@ async def set_agent_model(agent_name: str, request: Request):
     if not has_model and not has_effort:
         return JSONResponse({"error": "model or effort is required"}, status_code=400)
     base = instance["base"]
-    base_config = registry.get_base_config(base) or {}
-    models = base_config.get("models", [])
-    efforts = base_config.get("efforts", [])
+    state = registry.get_agent_config().get(agent_name, {})
+    models = state.get("models", [])
     model = body.get("model")
     effort = body.get("effort")
-    if not isinstance(models, list) or not isinstance(efforts, list):
-        return JSONResponse({"error": "agent model options are not configured"}, status_code=400)
     if has_model and (not isinstance(model, str) or model not in models):
         return JSONResponse({"error": "model is not allowed"}, status_code=400)
+    current_model = model if has_model else state.get("current_model") or state.get("default_model")
+    current_effort = effort if has_effort else state.get("current_effort") or state.get("default_effort")
+    model_options = state.get("model_options")
+    if model_options is not None:
+        efforts = model_options[current_model]["efforts"] if current_model in models else []
+    else:
+        efforts = (registry.get_base_config(base) or {}).get("efforts", [])
+    if not isinstance(efforts, list):
+        return JSONResponse({"error": "agent model options are not configured"}, status_code=400)
     if has_effort and (not isinstance(effort, str) or effort not in efforts):
         return JSONResponse({"error": "effort is not allowed"}, status_code=400)
 
-    state = registry.get_agent_config()[agent_name]
-    current_model = model if has_model else state.get("current_model") or base_config.get("default_model")
-    current_effort = effort if has_effort else state.get("current_effort") or base_config.get("default_effort")
     if base == "codex":
         if current_model not in models or current_effort not in efforts:
             return JSONResponse({"error": "a configured model and effort are required"}, status_code=400)
@@ -2021,12 +2024,7 @@ async def set_agent_model(agent_name: str, request: Request):
     for command in commands:
         agents.trigger_sync(agent_name, command, kind="command")
     registry.set_model_state(agent_name, model=model, effort=effort)
-    updated = registry.get_agent_config()[agent_name]
-    return {
-        "ok": True,
-        "current_model": updated.get("current_model") or updated.get("default_model"),
-        "current_effort": updated.get("current_effort") or updated.get("default_effort"),
-    }
+    return {"ok": True, "current_model": current_model, "current_effort": current_effort}
 
 
 @app.post("/api/jobs")

@@ -1595,6 +1595,7 @@ function openAvatarAgentSettings(wrap) {
         color: target.agent.color || '#888',
         base: target.agent.base || '',
         models: target.agent.models || [],
+        model_options: target.agent.model_options || null,
         efforts: target.agent.efforts || [],
         current_model: target.agent.current_model || '',
         current_effort: target.agent.current_effort || '',
@@ -1794,6 +1795,7 @@ function buildStatusPills() {
             showPillPopover(pill, {
                 name, label: cfg.label || name, color: cfg.color || '#888',
                 base: cfg.base || '', models: cfg.models || [],
+                model_options: cfg.model_options || null,
                 efforts: cfg.efforts || [],
                 current_model: cfg.current_model || '', current_effort: cfg.current_effort || '',
                 default_model: cfg.default_model || '', default_effort: cfg.default_effort || '', mode,
@@ -1870,19 +1872,25 @@ function showPillPopover(pillEl, opts) {
         ).join('');
     const models = Array.isArray(opts.models) ? opts.models : [];
     const efforts = Array.isArray(opts.efforts) ? opts.efforts : [];
-    const selectOptions = (values, current, defaultValue) => `
-        <option value="" disabled ${current ? '' : 'selected'}>Default${defaultValue ? ` (${escapeHtml(defaultValue)})` : ''}</option>
-        ${values.map(value => `<option value="${escapeHtml(value)}" ${current === value ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}`;
+    const modelOptions = opts.model_options;
+    const modelLabel = model => modelOptions?.[model]?.display_name || model;
+    const selectOptions = (values, current, defaultValue, label = value => value) => `
+        <option value="" disabled ${values.includes(current) ? '' : 'selected'}>Default${defaultValue ? ` (${escapeHtml(label(defaultValue))})` : ''}</option>
+        ${values.map(value => `<option value="${escapeHtml(value)}" ${current === value ? 'selected' : ''}>${escapeHtml(label(value))}</option>`).join('')}`;
+    const effortsForModel = model => modelOptions ? (modelOptions[model]?.efforts || []) : efforts;
+    const initialModel = opts.current_model || opts.default_model || '';
+    const initialEfforts = effortsForModel(initialModel);
+    const initialDefaultEffort = initialEfforts.includes(opts.default_effort) ? opts.default_effort : '';
     const modelSection = opts.mode !== 'pending' && models.length ? `
         <div class="pill-popover-section">
             <div class="pill-popover-model-row">
                 <label class="pill-popover-model-field">
                     <span class="pill-popover-label">Model</span>
-                    <select class="pill-popover-model" aria-label="Model">${selectOptions(models, opts.current_model, opts.default_model)}</select>
+                    <select class="pill-popover-model" aria-label="Model">${selectOptions(models, opts.current_model, opts.default_model, modelLabel)}</select>
                 </label>
                 <label class="pill-popover-model-field">
                     <span class="pill-popover-label">Effort</span>
-                    <select class="pill-popover-effort" aria-label="Effort" ${!efforts.length ? 'disabled' : ''}>${selectOptions(efforts, opts.current_effort, opts.default_effort)}</select>
+                    <select class="pill-popover-effort" aria-label="Effort" ${!initialEfforts.length ? 'disabled' : ''}>${selectOptions(initialEfforts, opts.current_effort, initialDefaultEffort)}</select>
                 </label>
             </div>
             <button class="pill-popover-confirm pill-popover-model-apply" disabled>Apply</button>
@@ -1954,14 +1962,29 @@ function showPillPopover(pillEl, opts) {
     const applyModelButton = popover.querySelector('.pill-popover-model-apply');
     let modelChanged = false;
     let effortChanged = false;
+    const updateEffortOptions = (model, preferredEffort) => {
+        const supported = effortsForModel(model);
+        const selected = [preferredEffort, opts.current_effort, opts.default_effort]
+            .find(effort => supported.includes(effort));
+        const defaultEffort = supported.includes(opts.default_effort) ? opts.default_effort : '';
+        effortSelect.innerHTML = selectOptions(supported, selected, defaultEffort);
+        effortSelect.disabled = !supported.length;
+    };
     const updateApplyButton = () => {
         // Codex always receives one full /model command, so both values must resolve.
+        const selectedModel = modelSelect.value || opts.default_model;
+        const selectedEffort = effortSelect.value || opts.default_effort;
         const codexIncomplete = opts.base === 'codex'
-            && !((modelSelect.value || opts.default_model) && (effortSelect.value || opts.default_effort));
+            && (!selectedModel || !selectedEffort
+                || (modelOptions && !effortsForModel(selectedModel).includes(selectedEffort)));
         applyModelButton.disabled = (!modelChanged && !effortChanged) || codexIncomplete;
     };
     if (modelSelect) modelSelect.addEventListener('change', () => {
         modelChanged = modelSelect.value !== (opts.current_model || '');
+        if (modelOptions) {
+            updateEffortOptions(modelSelect.value, effortSelect.value);
+            effortChanged = !!effortSelect.value && effortSelect.value !== opts.current_effort;
+        }
         updateApplyButton();
     });
     if (effortSelect) effortSelect.addEventListener('change', () => {
@@ -1990,7 +2013,10 @@ function showPillPopover(pillEl, opts) {
                 agentConfig[opts.name].current_effort = opts.current_effort;
             }
             if (modelSelect) modelSelect.value = opts.current_model;
-            if (effortSelect) effortSelect.value = opts.current_effort;
+            if (effortSelect && modelOptions) updateEffortOptions(opts.current_model, opts.current_effort);
+            else if (effortSelect) {
+                effortSelect.value = opts.current_effort;
+            }
             modelChanged = false;
             effortChanged = false;
             const pill = document.getElementById(`status-${opts.name}`);
@@ -1998,13 +2024,16 @@ function showPillPopover(pillEl, opts) {
             showToast(`Model settings queued for ${opts.name}`, 'success');
         } catch (error) {
             if (modelSelect) modelSelect.value = opts.current_model || '';
-            if (effortSelect) effortSelect.value = opts.current_effort || '';
+            if (effortSelect && modelOptions) updateEffortOptions(opts.current_model || opts.default_model, opts.current_effort);
+            else if (effortSelect) {
+                effortSelect.value = opts.current_effort || '';
+            }
             modelChanged = false;
             effortChanged = false;
             showToast(error.message || 'Model switch failed', 'error');
         } finally {
             if (modelSelect) modelSelect.disabled = false;
-            if (effortSelect) effortSelect.disabled = !efforts.length;
+            if (effortSelect) effortSelect.disabled = !effortsForModel(modelSelect.value || opts.default_model).length;
             updateApplyButton();
         }
     });

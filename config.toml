@@ -22,8 +22,7 @@ command = "codex"
 cwd = ".."
 color = "#10a37f"
 label = "Codex"
-models = ["gpt-5.6-terra", "gpt-6-luna"]
-efforts = ["low", "medium", "high", "xhigh", "max"]
+# Without a models override, use the Codex CLI model cache.
 
 [agents.gemini]
 command = "gemini"

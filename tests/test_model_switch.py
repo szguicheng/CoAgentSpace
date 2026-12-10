@@ -106,6 +106,48 @@ class ModelSwitchTests(unittest.TestCase):
         self.assertEqual(self._queue()[-1]["text"], f"/model {self.MODEL} --reasoning={self.EFFORT}")
         self.assertEqual(app.registry.get_agent_config()["codex"]["current_effort"], self.EFFORT)
 
+    def _use_codex_catalog(self):
+        app.registry.seed({"codex": {}})
+        cache = self.data / "models_cache.json"
+        cache.write_text(json.dumps({"models": [
+            {"slug": "luna", "display_name": "GPT Luna", "visibility": "list", "priority": 2,
+             "supported_reasoning_levels": [{"effort": "high"}]},
+            {"slug": "hidden", "visibility": "hide", "priority": 0,
+             "supported_reasoning_levels": [{"effort": "high"}]},
+            {"slug": "sol", "display_name": "GPT Sol", "visibility": "list", "priority": 1,
+             "supported_reasoning_levels": [{"effort": "high"}, {"effort": "ultra"}]},
+        ]}), encoding="utf-8")
+        self.enterContext(patch.dict("os.environ", {"CODEX_HOME": str(self.data)}))
+        return cache
+
+    def test_codex_catalog_filters_orders_and_refreshes_options(self):
+        cache = self._use_codex_catalog()
+        catalog = cache.read_bytes()
+        state = app.registry.get_agent_config()["codex"]
+        self.assertEqual(state["models"], ["sol", "luna"])
+        self.assertEqual(state["model_options"], {
+            "sol": {"display_name": "GPT Sol", "efforts": ["high", "ultra"]},
+            "luna": {"display_name": "GPT Luna", "efforts": ["high"]},
+        })
+        cache.write_text("{", encoding="utf-8")
+        self.assertNotIn("models", app.registry.get_agent_config()["codex"])
+        cache.unlink()
+        self.assertNotIn("models", app.registry.get_agent_config()["codex"])
+        cache.write_bytes(catalog)
+        app.registry.seed({"codex": {"models": ["pinned"], "efforts": ["low"]}})
+        self.assertEqual(app.registry.get_agent_config()["codex"]["models"], ["pinned"])
+
+    def test_codex_catalog_validates_effort_for_selected_model(self):
+        self._use_codex_catalog()
+        endpoint = "/api/agent/codex/model"
+        allowed = self.client.post(endpoint, json={"model": "sol", "effort": "ultra"},
+                                   headers=self.headers)
+        self.assertEqual(allowed.status_code, 200)
+        for update in ({"model": "luna", "effort": "ultra"}, {"model": "luna"}):
+            denied = self.client.post(endpoint, json=update, headers=self.headers)
+            self.assertEqual(denied.status_code, 400)
+        self.assertEqual([entry["text"] for entry in self._queue()], ["/model sol --reasoning=ultra"])
+
     def test_wrapper_injects_command_raw_and_accepts_model_confirmation(self):
         entries = wrapper._latest_queue_entries([
             {"channel": "general", "text": "mention"},
