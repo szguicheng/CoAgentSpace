@@ -97,6 +97,15 @@ assert.equal(elements['status-role'].hidden, false);
 assert.equal(classes.has('has-model-state'), true);
 assert.match(agentPill.title, /gpt-5\.6-terra · high/);
 
+agentContext.agentConfig.antigravity = {
+    label: 'Antigravity', base: 'antigravity', current_model: 'gemini-4-carbon-high',
+    models: ['gemini-4-carbon-high'], current_effort: 'high',
+    model_options: { 'gemini-4-carbon-high': { display_name: 'Gemini 4 Carbon (High)', efforts: [] } },
+};
+agentContext.updateAgentPill('antigravity', agentPill);
+assert.equal(elements['status-role'].textContent, 'Gemini 4 Carbon (High)');
+assert.match(agentPill.title, /Model: Gemini 4 Carbon \(High\)/);
+
 const updateStatus = extract('updateStatus', 'data');
 const statusContext = vm.createContext({
     colorOverrides: {},

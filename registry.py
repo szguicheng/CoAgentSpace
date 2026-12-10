@@ -11,10 +11,11 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from atomic_file import atomic_text_writer
 
@@ -41,6 +42,41 @@ def _codex_model_options() -> dict[str, dict]:
         return options
     except (OSError, ValueError, KeyError, TypeError):
         return {}
+
+
+_AGY_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+_agy_catalog_lock = threading.Lock()
+_agy_catalog_cache: dict[str, tuple[float, dict[str, dict]]] = {}
+
+
+def _antigravity_model_options(command: str) -> dict[str, dict]:
+    with _agy_catalog_lock:
+        expires, previous = _agy_catalog_cache.get(command, (0, {}))
+        if time.monotonic() < expires:
+            return previous
+
+        try:
+            output = subprocess.check_output([command, "models"], text=True, timeout=15,
+                                             stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            _agy_catalog_cache[command] = (time.monotonic() + 30, previous)
+            return previous
+
+        options = {}
+        for line in output.splitlines():
+            slug, separator, label = line.partition("\t")
+            if not separator or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", slug):
+                continue
+            suffix = slug.rsplit("-", 1)[-1]
+            embedded_effort = suffix if suffix in _AGY_EFFORTS else None
+            options[slug] = {
+                "display_name": label.strip() or slug,
+                # The catalog lists adjustable models as full model+effort choices.
+                "efforts": [],
+                "embedded_effort": embedded_effort,
+            }
+        _agy_catalog_cache[command] = (time.monotonic() + 600, options)
+        return options
 
 
 @dataclass
@@ -573,30 +609,36 @@ class RuntimeRegistry:
         with self._lock:
             return {n: _inst_dict(i) for n, i in self._instances.items()}
 
-    def get_agent_config(self) -> dict[str, dict]:
+    def get_agent_config(self, name: str | None = None) -> dict[str, dict]:
         """For WebSocket 'agents' messages and model-switch validation."""
         with self._lock:
-            result = {}
-            codex_options = None
-            for n, i in self._instances.items():
-                entry = {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
-                base_config = self._bases.get(i.base, {})
-                models = base_config.get("models", [])
-                if i.base == "codex" and "models" not in base_config:
-                    if codex_options is None:
-                        codex_options = _codex_model_options()
-                    models = list(codex_options)
-                    if models:
-                        entry["model_options"] = codex_options
-                if isinstance(models, list) and models:
-                    entry.update(
-                        models=models, efforts=base_config.get("efforts", []),
-                        default_model=base_config.get("default_model"),
-                        default_effort=base_config.get("default_effort"),
-                        current_model=i.current_model, current_effort=i.current_effort,
-                    )
-                result[n] = entry
-            return result
+            records = [(replace(i), self._bases.get(i.base, {})) for n, i in self._instances.items()
+                       if name is None or name == n]
+        result = {}
+        codex_options = None
+        for i, base_config in records:
+            entry = {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
+            models = base_config.get("models", [])
+            if i.base == "codex" and "models" not in base_config:
+                if codex_options is None:
+                    codex_options = _codex_model_options()
+                models = list(codex_options)
+                if models:
+                    entry["model_options"] = codex_options
+            if i.base == "antigravity":
+                options = _antigravity_model_options(base_config.get("command", "agy"))
+                models = list(options)
+                if models:
+                    entry["model_options"] = options
+            if isinstance(models, list) and models:
+                entry.update(
+                    models=models, efforts=base_config.get("efforts", []),
+                    default_model=base_config.get("default_model"),
+                    default_effort=base_config.get("default_effort"),
+                    current_model=i.current_model, current_effort=i.current_effort,
+                )
+            result[i.name] = entry
+        return result
 
     def set_model_state(self, name: str, model: str | None = None,
                         effort: str | None = None) -> bool:

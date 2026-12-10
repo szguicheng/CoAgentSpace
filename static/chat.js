@@ -161,13 +161,14 @@ function updateAgentPill(name, pill) {
     const modelConfigured = Array.isArray(config.models) && config.models.length > 0;
     const model = config.current_model || config.default_model || (modelConfigured ? 'Default' : '');
     const effort = config.current_effort || config.default_effort || 'Default';
-    const modelEffort = modelConfigured ? `${model} · ${effort}` : '';
+    const agyModel = config.base === 'antigravity' && config.model_options?.[model]?.display_name;
+    const modelEffort = modelConfigured ? agyModel || `${model} · ${effort}` : '';
     const shortModel = model.length > 14 ? `${model.slice(0, 13)}…` : model;
     const status = getAgentPillStatus(pill);
     const errorHint = pill.dataset.errorHint || '';
     const offline = status === 'Offline';
     pill.querySelector('.status-label').textContent = label;
-    pill.querySelector('.status-role').textContent = (model ? `${shortModel} · ${effort}` : role);
+    pill.querySelector('.status-role').textContent = agyModel || (model ? `${shortModel} · ${effort}` : role);
     pill.querySelector('.status-role').hidden = !modelEffort && !role;
     pill.querySelector('.status-text').textContent = status;
     pill.classList.toggle('has-model-state', !!modelEffort);
@@ -182,7 +183,7 @@ function updateAgentPill(name, pill) {
             : status === 'Waiting for you'
                 ? 'waiting for your input · click to open the live terminal'
                 : 'click for live terminal · shift-click for settings';
-    pill.title = `@${name}${role && modelEffort ? ` · Role: ${role}` : ''}${modelEffort ? ` · Model · effort: ${modelEffort}` : ''} · ${status} · ${statusHint}`;
+    pill.title = `@${name}${role && modelEffort ? ` · Role: ${role}` : ''}${modelEffort ? ` · Model${agyModel ? '' : ' · effort'}: ${modelEffort}` : ''} · ${status} · ${statusHint}`;
     pill.setAttribute('aria-label', label + (role ? ', ' + role : '') +
         (modelEffort ? ', ' + modelEffort : '') + '. ' + status + '. ' +
         (status === 'Error' ? (errorHint ? 'Error: ' + errorHint + '. ' : '') : '') +
@@ -1893,13 +1894,14 @@ function showPillPopover(pillEl, opts) {
                     <span class="pill-popover-label">Model</span>
                     <select class="pill-popover-model" aria-label="Model">${selectOptions(models, opts.current_model, opts.default_model, modelLabel)}</select>
                 </label>
-                <label class="pill-popover-model-field">
+                <label class="pill-popover-model-field" ${opts.base === 'antigravity' ? 'hidden' : ''}>
                     <span class="pill-popover-label">Effort</span>
                     <select class="pill-popover-effort" aria-label="Effort" ${!initialEfforts.length ? 'disabled' : ''}>${selectOptions(initialEfforts, opts.current_effort, initialDefaultEffort)}</select>
                 </label>
             </div>
             <button class="pill-popover-confirm pill-popover-model-apply" disabled>Apply</button>
             ${opts.base === 'claude' ? '<p class="pill-popover-note">Claude model/effort changes are also saved to global settings.</p>' : ''}
+            ${opts.base === 'antigravity' ? '<p class="pill-popover-note">Antigravity also saves this model in its global settings.</p>' : ''}
         </div>` : '';
 
     popover.innerHTML = `

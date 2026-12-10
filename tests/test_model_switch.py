@@ -67,6 +67,32 @@ class ModelSwitchTests(unittest.TestCase):
         path = self.data / f"{agent}_queue.jsonl"
         return [json.loads(line) for line in path.read_text("utf-8").splitlines()] if path.exists() else []
 
+    def test_antigravity_catalog_and_switch_use_the_cli_model_slug(self):
+        app.registry.seed({"antigravity": {"command": "agy-model-test"}})
+        app.registry.register("antigravity")
+        output = ("gemini-4-carbon-high\tGemini 4 Carbon (High)\n"
+                  "gemini-pro-orchestrator\tOrchestrator (Carbon)\n"
+                  "unsafe slug\tInvalid Choice\n")
+        with patch("registry.subprocess.check_output", return_value=output) as catalog:
+            state = app.registry.get_agent_config()["antigravity"]
+            self.assertEqual(state["models"], ["gemini-4-carbon-high", "gemini-pro-orchestrator"])
+            self.assertEqual(state["model_options"]["gemini-4-carbon-high"], {
+                "display_name": "Gemini 4 Carbon (High)", "efforts": [], "embedded_effort": "high",
+            })
+            endpoint = "/api/agent/antigravity/model"
+            response = self.client.post(endpoint, json={"model": "gemini-4-carbon-high"}, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["current_effort"], "high")
+            response = self.client.post(endpoint, json={"effort": "low"}, headers=self.headers)
+            self.assertEqual(response.status_code, 400)
+            response = self.client.post(endpoint, json={"model": "gemini-pro-orchestrator"}, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertIsNone(response.json()["current_effort"])
+            self.assertEqual([entry["text"] for entry in self._queue("antigravity")], [
+                "/model gemini-4-carbon-high", "/model gemini-pro-orchestrator",
+            ])
+            catalog.assert_called_once()
+
     def test_model_endpoint_whitelists_and_queues_a_command(self):
         endpoint = "/api/agent/codex/model"
         self.assertEqual(self.client.post(endpoint, json={"model": self.MODEL}).status_code, 403)

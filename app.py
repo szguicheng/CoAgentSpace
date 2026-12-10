@@ -1092,7 +1092,7 @@ async def broadcast_hats():
 
 async def broadcast_agents():
     """Send updated agent config (from registry) to all WebSocket clients."""
-    agent_cfg = registry.get_agent_config() if registry else {}
+    agent_cfg = await asyncio.to_thread(registry.get_agent_config) if registry else {}
     data = json.dumps({"type": "agents", "data": agent_cfg})
     dead = set()
     for client in list(ws_clients):
@@ -1145,7 +1145,7 @@ async def _send_websocket_history(websocket: WebSocket, since_id: int | None, re
     }))
 
     # Send registered instances (used for pills/mentions)
-    agent_cfg = registry.get_agent_config() if registry else {}
+    agent_cfg = await asyncio.to_thread(registry.get_agent_config) if registry else {}
     await websocket.send_text(json.dumps({"type": "agents", "data": agent_cfg}))
 
     # Send base agent colors (used for message coloring, no pills)
@@ -1995,7 +1995,12 @@ async def set_agent_model(agent_name: str, request: Request):
     if not has_model and not has_effort:
         return JSONResponse({"error": "model or effort is required"}, status_code=400)
     base = instance["base"]
-    state = registry.get_agent_config().get(agent_name, {})
+    if base == "antigravity" and (not has_model or has_effort):
+        return JSONResponse({"error": "select a model variant to set Antigravity effort"}, status_code=400)
+    state = (await asyncio.to_thread(registry.get_agent_config, agent_name)).get(agent_name, {})
+    live = registry.get_instance(agent_name)
+    if not live or live["identity_id"] != instance["identity_id"] or live["state"] != "active":
+        return JSONResponse({"error": "agent is not active"}, status_code=404)
     models = state.get("models", [])
     model = body.get("model")
     effort = body.get("effort")
@@ -2024,6 +2029,10 @@ async def set_agent_model(agent_name: str, request: Request):
             commands.append(f"/model {model}")
         if has_effort:
             commands.append(f"/effort {effort}")
+    elif base == "antigravity":
+        commands = [f"/model {model}"]
+        current_effort = model_options[model]["embedded_effort"]
+        effort = current_effort or ""
     else:
         return JSONResponse({"error": "model switching is not supported for this agent"}, status_code=400)
 
