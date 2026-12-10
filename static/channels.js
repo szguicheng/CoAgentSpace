@@ -85,7 +85,7 @@ function renderChannelSidebar() {
         select.appendChild(label);
 
         const unread = window.channelUnread[name] || 0;
-        if (unread > 0 && name !== window.activeChannel) {
+        if (unread > 0) {
             const dot = document.createElement('span');
             dot.className = 'channel-sidebar-row-unread';
             dot.textContent = unread > 99 ? '99+' : unread;
@@ -115,7 +115,7 @@ function renderChannelSidebar() {
 
 async function switchChannel(name) {
     window.closeCompactNavigation?.();
-    const leavingJob = window.leaveJobConversation?.() === true;
+    const leavingJob = window.leaveJobConversation?.(name === window.activeChannel) === true;
     if (name === window.activeChannel) {
         window.updateChannelHeading?.();
         return;

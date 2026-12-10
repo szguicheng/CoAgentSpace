@@ -418,10 +418,11 @@ function finishHistoryReplay() {
         markTimelineHistory(message);
         rememberMessageId(message);
         if (previousCursor !== null && id > previousCursor) {
-            if (timelineChannel(message) === activeChannel && !autoScroll) {
-                unreadCount++;
-            } else if (timelineChannel(message) !== activeChannel && message.type !== 'join' && message.type !== 'leave') {
-                channelUnread[timelineChannel(message)] = (channelUnread[timelineChannel(message)] || 0) + 1;
+            const channel = timelineChannel(message);
+            if (isChannelTimelineVisible(channel)) {
+                if (!autoScroll) unreadCount++;
+            } else if (message.type !== 'join' && message.type !== 'leave') {
+                channelUnread[channel] = (channelUnread[channel] || 0) + 1;
                 backgroundUnread = true;
             }
         }
@@ -508,7 +509,7 @@ function connectWebSocket() {
             if (soundEnabled && !document.hasFocus() && event.data.type !== 'join' && event.data.type !== 'leave' && event.data.type !== 'summary' && event.data.sender && event.data.sender.toLowerCase() !== username.toLowerCase()) {
                 playNotificationSound(event.data.sender);
             }
-            if (!document.hasFocus() && timelineChannel(event.data) === activeChannel &&
+            if (!document.hasFocus() && isChannelTimelineVisible(timelineChannel(event.data)) &&
                 event.data.type !== 'join' && event.data.type !== 'leave' && event.data.type !== 'summary' &&
                 event.data.sender && event.data.sender.toLowerCase() !== username.toLowerCase()) {
                 awayUnread++;
@@ -604,6 +605,7 @@ function connectWebSocket() {
                 renderChannelSidebar();
                 // Ensure refresh/reconnect lands on the latest visible message.
                 requestAnimationFrame(() => {
+                    if (!isChannelTimelineVisible(activeChannel)) return;
                     autoScroll = reconnectWasAtBottom;
                     if (reconnectWasAtBottom) scrollToBottom(true);
                     else updateScrollAnchor();
@@ -1165,6 +1167,10 @@ function dayFloatRefresh() {
 
 // --- Messages ---
 
+function isChannelTimelineVisible(channel) {
+    return channel === activeChannel && !document.getElementById('channel-view').hidden;
+}
+
 function appendMessage(msg, { detached = false, replace = false, history = false } = {}) {
     const container = document.getElementById('messages');
 
@@ -1180,19 +1186,19 @@ function appendMessage(msg, { detached = false, replace = false, history = false
         : null;
     if (existing && !replace && !detached) return existing;
     if (replace && !existing && !detached) return null;
+    const live = soundEnabled && !history && !detached && !replace;
+    const visibleChannel = isChannelTimelineVisible(msgChannel);
+    if (live && !visibleChannel && msg.type !== 'join' && msg.type !== 'leave') {
+        channelUnread[msgChannel] = (channelUnread[msgChannel] || 0) + 1;
+        renderChannelSidebar();
+        if (document.hasFocus() && msg.type === 'chat' && msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
+            playCrossChannelSound();
+        }
+    }
     if (!appendToCurrentWindow && !detached && !replace) {
-        if (soundEnabled) {
-            if (msgChannel === activeChannel) {
-                unreadCount++;
-                updateScrollAnchor();
-            } else if (msg.type !== 'join' && msg.type !== 'leave') {
-                channelUnread[msgChannel] = (channelUnread[msgChannel] || 0) + 1;
-                renderChannelSidebar();
-                if (document.hasFocus() && msg.type === 'chat' &&
-                    msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
-                    playCrossChannelSound();
-                }
-            }
+        if (live && visibleChannel) {
+            unreadCount++;
+            updateScrollAnchor();
             updateDocumentTitle();
         }
         return null;
@@ -1362,16 +1368,6 @@ function appendMessage(msg, { detached = false, replace = false, history = false
     // Hide messages from other channels
     if (msgChannel !== activeChannel) {
         el.style.display = 'none';
-        // Track unread for background channels (skip joins/leaves and initial history load)
-        if (soundEnabled && msg.type !== 'join' && msg.type !== 'leave') {
-            channelUnread[msgChannel] = (channelUnread[msgChannel] || 0) + 1;
-            renderChannelSidebar();
-            updateDocumentTitle();
-            // Play soft pluck for cross-channel chat messages from others (only when focused)
-            if (document.hasFocus() && msg.type === 'chat' && msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
-                playCrossChannelSound();
-            }
-        }
     }
 
     container.appendChild(el);
@@ -1382,7 +1378,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
     }
     trimTimelineWindow(msgChannel);
 
-    if (msgChannel !== activeChannel || !soundEnabled || history) return;  // history replay scrolls once on connect
+    if (!visibleChannel || !live) return;
 
     if (autoScroll) {
         scrollToBottom(!soundEnabled);
@@ -1413,16 +1409,6 @@ function rememberMessageId(msg) {
 
 function reconnectCursorQuery() {
     return lastReceivedMessageId === null ? '' : `&since_id=${lastReceivedMessageId}`;
-}
-
-function getSenderClass(sender) {
-    const s = sender.toLowerCase();
-    if (s === 'system') return 'system';
-    if (resolveAgent(s)) return 'agent';
-    // Check base colors for offline agents
-    const base = s.replace(/-\d+$/, '');
-    if (base in baseColors) return 'agent';
-    return 'user';
 }
 
 function resolveAgent(name) {
@@ -1472,6 +1458,24 @@ function scrollToBottom(instant = false) {
 }
 window.scrollToBottom = scrollToBottom;
 window.appendMessage = appendMessage;
+
+function restoreChannelTimeline(position) {
+    const timeline = document.getElementById('timeline');
+    const hiddenUnread = channelUnread[activeChannel] || 0;
+    delete channelUnread[activeChannel];
+    autoScroll = position.atBottom;
+    if (autoScroll) {
+        scrollToBottom(true);
+    } else {
+        unreadCount += hiddenUnread;
+        const oldScrollBehavior = timeline.style.scrollBehavior;
+        timeline.style.scrollBehavior = 'auto';
+        timeline.scrollTop = position.top;
+        timeline.style.scrollBehavior = oldScrollBehavior;
+        updateScrollAnchor();
+    }
+    if (hiddenUnread) renderChannelSidebar();
+}
 
 function updateDocumentTitle() {
     const unread = Math.max(unreadCount, awayUnread) + Object.values(channelUnread).reduce((total, count) => total + count, 0);
@@ -1827,103 +1831,6 @@ function _showNextPendingName() {
         _showNextPendingName(); // skip stale entries
     }
 }
-
-function showAgentNameModal(opts) {
-    // opts: { name, label, color, base, mode: 'pending' | 'rename' }
-    _nameModalActive = true;
-    let modal = document.getElementById('agent-name-modal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'agent-name-modal';
-        modal.className = 'agent-name-modal hidden';
-        modal.innerHTML = `
-            <div class="agent-name-dialog">
-                <div class="agent-name-header">
-                    <div class="agent-name-avatar"></div>
-                    <h3 class="agent-name-title"></h3>
-                </div>
-                <p class="agent-name-subtitle"></p>
-                <input type="text" class="agent-name-input" maxlength="24" spellcheck="false" autocomplete="off" />
-                <div class="agent-name-actions">
-                    <button class="agent-name-cancel">Cancel</button>
-                    <button class="agent-name-confirm">Confirm</button>
-                </div>
-            </div>`;
-        // Close on backdrop click
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) _closeAgentNameModal();
-        });
-        document.body.appendChild(modal);
-    }
-
-    const avatarEl = modal.querySelector('.agent-name-avatar');
-    const titleEl = modal.querySelector('.agent-name-title');
-    const subtitleEl = modal.querySelector('.agent-name-subtitle');
-    const inputEl = modal.querySelector('.agent-name-input');
-    const cancelBtn = modal.querySelector('.agent-name-cancel');
-    const confirmBtn = modal.querySelector('.agent-name-confirm');
-
-    // Set agent color accent
-    modal.style.setProperty('--agent-color', opts.color);
-
-    // Avatar from brand
-    const brandKey = opts.base || opts.name.replace(/-\d+$/, '');
-    avatarEl.innerHTML = BRAND_AVATARS[brandKey] || USER_AVATAR;
-    avatarEl.style.background = opts.color;
-
-    if (opts.mode === 'pending') {
-        const familyLabel = (baseColors[opts.base] || {}).label || opts.base || 'agent';
-        titleEl.textContent = 'Name this agent';
-        subtitleEl.textContent = `A new ${familyLabel} instance connected`;
-    } else {
-        titleEl.textContent = 'Rename agent';
-        subtitleEl.textContent = `Current ID: @${opts.name}`;
-    }
-
-    inputEl.value = opts.label;
-    inputEl.placeholder = opts.label;
-
-    // Remove old listeners by cloning
-    const newCancel = cancelBtn.cloneNode(true);
-    cancelBtn.parentNode.replaceChild(newCancel, cancelBtn);
-    const newConfirm = confirmBtn.cloneNode(true);
-    confirmBtn.parentNode.replaceChild(newConfirm, confirmBtn);
-
-    newCancel.addEventListener('click', () => _closeAgentNameModal());
-    newConfirm.addEventListener('click', () => {
-        const label = inputEl.value.trim();
-        if (!label) return;
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            if (opts.mode === 'pending') {
-                ws.send(JSON.stringify({ type: 'name_pending', name: opts.name, label }));
-            } else {
-                ws.send(JSON.stringify({ type: 'rename_agent', name: opts.name, label }));
-            }
-        }
-        _closeAgentNameModal();
-    });
-
-    // Enter key confirms
-    inputEl.onkeydown = (e) => {
-        if (isImeComposing(e)) return;
-        if (e.key === 'Enter') { newConfirm.click(); e.preventDefault(); }
-        if (e.key === 'Escape') { _closeAgentNameModal(); e.preventDefault(); }
-    };
-
-    modal.classList.remove('hidden');
-    // Focus and select input text after animation frame
-    requestAnimationFrame(() => { inputEl.focus(); inputEl.select(); });
-}
-
-function _closeAgentNameModal() {
-    const modal = document.getElementById('agent-name-modal');
-    if (modal) modal.classList.add('hidden');
-    _nameModalActive = false;
-    // Show next pending if queued
-    setTimeout(_showNextPendingName, 200);
-}
-
-// --- Pill popover (rename + role) ---
 
 function showPillPopover(pillEl, opts) {
     if (opts.mode === 'pending') _nameModalActive = true;
@@ -2586,8 +2493,6 @@ function setupKeyboardShortcuts() {
         const modalOpen = modal && !modal.classList.contains('hidden');
 
         if (e.key === 'Escape') {
-            const nameModal = document.getElementById('agent-name-modal');
-            if (nameModal && !nameModal.classList.contains('hidden')) { _closeAgentNameModal(); return; }
             const convertModal = document.getElementById('convert-job-modal');
             if (convertModal && !convertModal.classList.contains('hidden')) { closeConvertJobModal(); return; }
             const deleteJobModal = document.getElementById('delete-job-modal');
@@ -3121,6 +3026,7 @@ function setupScroll() {
     const messages = document.getElementById('messages');
 
     timeline.addEventListener('scroll', () => {
+        if (!isChannelTimelineVisible(activeChannel)) return;
         const distFromBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight;
         autoScroll = distFromBottom < 60;
 
@@ -3142,21 +3048,16 @@ function setupScroll() {
 
     // Keep pinned to bottom when content changes (e.g. images load)
     const resizeObserver = new ResizeObserver(() => {
+        if (!isChannelTimelineVisible(activeChannel)) return;
         if (autoScroll && soundEnabled) {
             scrollToBottom(!soundEnabled);
+        } else {
+            repositionScrollAnchor();
         }
     });
     resizeObserver.observe(messages);
 
-    // Reposition scroll-anchor when window resizes or sidebars toggle
     window.addEventListener('resize', repositionScrollAnchor);
-    const contentArea = document.querySelector('.content-area');
-    if (contentArea) {
-        new ResizeObserver(repositionScrollAnchor).observe(contentArea);
-    }
-
-    // Support button label collapses via CSS overflow (grid column shrinks naturally).
-    // No JS measurement needed.
 }
 
 // --- Reply ---

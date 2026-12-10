@@ -46,7 +46,7 @@ window._messageRenderers['job_created'] = function (el, msg) {
         el.dataset.hiddenReason = 'no-job-data';
     }
     if (actId) {
-        el.innerHTML = `<span class="job-breadcrumb-link" onclick="openJobFromBreadcrumb(${actId})" title="Open job">
+        el.innerHTML = `<span class="job-breadcrumb-link" onclick="openJobFromBreadcrumb(${window.escapeJsArg(actId)})" title="Open job">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px;margin-right:4px;opacity:0.6"><rect x="2" y="1" width="5" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="8" width="5" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
             New job: <em>${window.escapeHtml(msg.text.replace('Job created: ', ''))}</em></span>`;
     } else {
@@ -68,13 +68,18 @@ function _unhideResolvedBreadcrumbs() {
     document.querySelectorAll('.job-breadcrumb[data-hidden-reason="no-job-data"]').forEach(el => {
         const link = el.querySelector('.job-breadcrumb-link');
         if (!link) return;
-        const onclick = link.getAttribute('onclick') || '';
-        const m = onclick.match(/openJobFromBreadcrumb\((\d+)\)/);
-        if (m && validIds.has(Number(m[1]))) {
+        const jobId = _getBreadcrumbJobId(link);
+        if (jobId !== null && validIds.has(jobId)) {
             el.style.display = '';
             delete el.dataset.hiddenReason;
         }
     });
+}
+
+function _getBreadcrumbJobId(link) {
+    const onclick = link.getAttribute('onclick') || '';
+    const match = onclick.match(/openJobFromBreadcrumb\((?:"(\d+)"|(\d+))\)/);
+    return match ? Number(match[1] || match[2]) : null;
 }
 
 function _collapseJobBreadcrumbs(container, newEl) {
@@ -309,14 +314,14 @@ function clearJobReplyTarget(event) {
 // Job conversation navigation
 // ---------------------------------------------------------------------------
 
-function leaveJobConversation() {
+function leaveJobConversation(restoreChannelScroll = true) {
     if (!activeJobId) return false;
     activeJobId = null;
     jobConversationRequest++;
     updateJobReplyTargetUI();
     renderJobsList();
     document.getElementById('jobs-conversation-view')?.classList.add('hidden');
-    window.showWorkspaceView?.('channel');
+    window.showWorkspaceView?.('channel', restoreChannelScroll);
     return true;
 }
 
@@ -365,19 +370,26 @@ function renderJobsList() {
     const active = jobs.filter(job => job.status === 'done');
     const closed = jobs.filter(job => job.status === 'archived');
 
-    list.innerHTML = (jobs.length ? '' :
-        '<button class="sb-ghost-card" type="button" onclick="showCreateJob()"><span class="sb-ghost-title">Create your first job</span><span class="sb-ghost-meta">Track a task with its own conversation.</span></button>') +
-        '<section class="jobs-section"><h3 class="jobs-section-label">To Do <span>' + open.length + '</span></h3>' +
-        open.map(job => _jobCardMarkup(job)).join('') + '</section>' +
-        '<section class="jobs-section"><h3 class="jobs-section-label">Active <span>' + active.length + '</span></h3>' +
-        active.map(job => _jobCardMarkup(job)).join('') + '</section>' +
-        (closed.length
-            ? '<button class="jobs-closed-toggle" type="button" aria-expanded="' + closedJobsExpanded + '" onclick="toggleClosedJobs()">View ' +
-                closed.length + ' closed ' + (closed.length === 1 ? 'task' : 'tasks') + '</button>' +
-                (closedJobsExpanded
-                    ? '<section class="jobs-section jobs-closed-list">' + closed.map(job => _jobCardMarkup(job, true)).join('') + '</section>'
-                    : '')
-            : '');
+    if (jobs.length === 0) {
+        list.innerHTML = form ? '' :
+            '<button class="sb-ghost-card" type="button" onclick="showCreateJob()"><span class="sb-ghost-title">Create your first job</span><span class="sb-ghost-meta">Track a task with its own conversation.</span></button>';
+    } else {
+        list.innerHTML = (open.length
+            ? '<section class="jobs-section"><h3 class="jobs-section-label">To Do <span>' + open.length + '</span></h3>' +
+                open.map(job => _jobCardMarkup(job)).join('') + '</section>'
+            : '') +
+            (active.length
+                ? '<section class="jobs-section"><h3 class="jobs-section-label">Active <span>' + active.length + '</span></h3>' +
+                    active.map(job => _jobCardMarkup(job)).join('') + '</section>'
+                : '') +
+            (closed.length
+                ? '<button class="jobs-closed-toggle" type="button" aria-expanded="' + closedJobsExpanded + '" onclick="toggleClosedJobs()">View ' +
+                    closed.length + ' closed ' + (closed.length === 1 ? 'task' : 'tasks') + '</button>' +
+                    (closedJobsExpanded
+                        ? '<section class="jobs-section jobs-closed-list">' + closed.map(job => _jobCardMarkup(job, true)).join('') + '</section>'
+                        : '')
+                : '');
+    }
 
     if (form) {
         list.prepend(form);
@@ -446,7 +458,6 @@ async function openJobConversation(jobId) {
     updateJobReplyTargetUI();
 
     // Switch views — instant swap (animation deferred to future Motion Guard impl)
-    convView.classList.remove('hidden');
     window.showWorkspaceView?.('job');
 
     // Pre-fill starter text for empty jobs
@@ -1001,8 +1012,7 @@ function handleJobEvent(action, data) {
         document.querySelectorAll('.job-breadcrumb').forEach(el => {
             const link = el.querySelector('.job-breadcrumb-link');
             if (link) {
-                const onclick = link.getAttribute('onclick') || '';
-                if (onclick.includes(`openJobFromBreadcrumb(${data.id})`)) {
+                if (_getBreadcrumbJobId(link) === Number(data.id)) {
                     const group = el.closest('.job-group');
                     el.remove();
                     if (group) _repairJobGroup(group);
@@ -1270,6 +1280,7 @@ async function requestChangesProposal(msgId) {
 // ---------------------------------------------------------------------------
 
 async function openJobFromBreadcrumb(jobId) {
+    jobId = Number(jobId);
     const job = jobsData.find(a => a.id === jobId);
     if (!job) return;
     await openJobConversation(jobId);

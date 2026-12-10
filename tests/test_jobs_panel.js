@@ -205,7 +205,11 @@ async function testJobViewsUseTheCentralWorkspace() {
     window.agentConfig = {};
     vm.runInContext('jobsData = [{id: 7, title: "Review", status: "done", messages: []}];', context);
     const views = [];
-    window.showWorkspaceView = view => views.push(view);
+    window.showWorkspaceView = (...args) => {
+        views.push(args);
+        if (args[0] === 'job') classes.delete('hidden');
+        else classes.add('hidden');
+    };
     context.markJobRead = () => {};
     context.updateJobReplyTargetUI = () => {};
     context.loadJobMessages = async () => [];
@@ -213,11 +217,15 @@ async function testJobViewsUseTheCentralWorkspace() {
     await context.openJobConversation(7);
     assert.equal(conversation.classList.contains('hidden'), false);
     assert.equal(select.value, 'done');
-    assert.deepEqual(views, ['job']);
+    assert.deepEqual(views, [['job']]);
 
-    context.leaveJobConversation();
+    context.leaveJobConversation(false);
     assert.equal(conversation.classList.contains('hidden'), true);
-    assert.deepEqual(views, ['job', 'channel']);
+    assert.deepEqual(views, [['job'], ['channel', false]]);
+
+    await context.openJobConversation(7);
+    context.leaveJobConversation();
+    assert.deepEqual(views, [['job'], ['channel', false], ['job'], ['channel', true]]);
 }
 
 function testJobListKeepsClosedJobsBehindAnExpandableCount() {
@@ -240,6 +248,80 @@ function testJobListKeepsClosedJobsBehindAnExpandableCount() {
 
     context.toggleClosedJobs();
     assert.match(list.innerHTML, /Old task/);
+
+    vm.runInContext('jobsData = [{id: 4, title: "Only task", status: "open", messages: []}];', context);
+    context.renderJobsList();
+    assert.match(list.innerHTML, /To Do/);
+    assert.doesNotMatch(list.innerHTML, /Active|closed task/);
+
+    vm.runInContext('jobsData = [{id: 5, title: "Only archived task", status: "archived", messages: []}];', context);
+    context.renderJobsList();
+    assert.doesNotMatch(list.innerHTML, /To Do|Active/);
+    assert.match(list.innerHTML, /View 1 closed task/);
+
+    vm.runInContext('jobsData = [];', context);
+    context.renderJobsList();
+    assert.match(list.innerHTML, /^<button class="sb-ghost-card"[^>]*onclick="showCreateJob\(\)">/);
+    assert.doesNotMatch(list.innerHTML, /jobs-section|To Do|Active/);
+    const ghostStyle = fs.readFileSync('static/jobs.css', 'utf8').match(/\.sb-ghost-card\s*\{[^}]*\}/)?.[0];
+    assert.ok(ghostStyle);
+    assert.doesNotMatch(ghostStyle, /opacity:/, 'the empty-state action remains fully visible');
+}
+
+async function testBreadcrumbUsesEscapedJobIdAndUnhidesAfterJobsLoad() {
+    let markup = '';
+    const classes = new Set();
+    const breadcrumb = {
+        style: { display: '' },
+        dataset: {},
+        classList: { add(name) { classes.add(name); } },
+        set innerHTML(value) { markup = value; },
+        querySelector(selector) {
+            if (selector !== '.job-breadcrumb-link') return null;
+            const onclick = markup.match(/onclick="([^"]+)"/)?.[1]?.replace(/&quot;/g, '"');
+            return { getAttribute(name) { return name === 'onclick' ? onclick : null; } };
+        },
+    };
+    const { context, window } = createContext();
+    window.escapeHtml = value => String(value).replace(/</g, '&lt;');
+    window.escapeJsArg = value => '&quot;' + JSON.stringify(String(value)).slice(1, -1) + '&quot;';
+    vm.runInContext('jobsData = [];', context);
+    window._messageRenderers.job_created(breadcrumb, {
+        text: 'Job created: Check the dashboard',
+        metadata: { job_id: 42 },
+    });
+    assert.equal(breadcrumb.dataset.hiddenReason, 'no-job-data');
+    assert.match(markup, /openJobFromBreadcrumb\(&quot;42&quot;\)/);
+
+    let openedJobId = null;
+    context.openJobConversation = async id => { openedJobId = id; };
+    vm.runInContext('jobsData = [{id: 42}];', context);
+    const onclick = markup.match(/onclick="([^"]+)"/)[1].replace(/&quot;/g, '"');
+    await vm.runInContext(onclick, context);
+    assert.equal(openedJobId, 42, 'the quoted HTML argument resolves to the numeric job ID');
+
+    context.document.querySelectorAll = selector =>
+        selector === '.job-breadcrumb[data-hidden-reason="no-job-data"]' ? [breadcrumb] : [];
+    context._unhideResolvedBreadcrumbs();
+    assert.equal(breadcrumb.style.display, '');
+    assert.equal(breadcrumb.dataset.hiddenReason, undefined);
+}
+
+function testBreadcrumbUsesEscapedIdForDeleteMatching() {
+    const { context } = createContext();
+    let removed = false;
+    const link = { getAttribute: () => 'openJobFromBreadcrumb("42")' };
+    const breadcrumb = {
+        querySelector: () => link,
+        closest: () => null,
+        remove() { removed = true; },
+    };
+    context.document.querySelectorAll = selector => selector === '.job-breadcrumb' ? [breadcrumb] : [];
+    context.updateJobsBadge = () => {};
+    context.renderJobsList = () => {};
+    vm.runInContext('jobsData = [{id: 42}]; activeJobId = null;', context);
+    context.handleJobEvent('delete', { id: 42 });
+    assert.equal(removed, true, 'job deletion recognizes the encoded breadcrumb ID');
 }
 
 function testJobMessagesAppendWhileTheCentralThreadIsOpen() {
@@ -302,6 +384,8 @@ async function testClosingAJobUpdatesItsStatusWithoutLeavingTheThread() {
     await testActiveJobUpdateRefreshesHeaderAndStatus();
     await testJobViewsUseTheCentralWorkspace();
     testJobListKeepsClosedJobsBehindAnExpandableCount();
+    await testBreadcrumbUsesEscapedJobIdAndUnhidesAfterJobsLoad();
+    testBreadcrumbUsesEscapedIdForDeleteMatching();
     testJobMessagesAppendWhileTheCentralThreadIsOpen();
     await testClosingAJobUpdatesItsStatusWithoutLeavingTheThread();
 })().catch(error => {

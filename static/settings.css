@@ -1,4 +1,5 @@
 #settings-dialog {
+    margin: auto;
     width: min(860px, calc(100vw - 32px));
     height: min(680px, calc(100dvh - 32px));
     max-width: none;
@@ -107,8 +108,12 @@
 
 .settings-sections > [data-settings-section="general"][hidden] { display: none; }
 
-[data-settings-section="general"] > h3,
-[data-settings-section="general"] > .settings-divider {
+#setting-rules-refresh {
+    width: 190px;
+    max-width: 100%;
+}
+
+[data-settings-section="general"] > h3 {
     grid-column: 1 / -1;
 }
 
@@ -195,8 +200,7 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    [data-settings-section="general"] > h3,
-    [data-settings-section="general"] > .settings-divider {
+    [data-settings-section="general"] > h3 {
         grid-column: 1;
     }
 }

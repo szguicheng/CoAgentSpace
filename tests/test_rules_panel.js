@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = fs.readFileSync('static/rules-panel.js', 'utf8');
+const settingsCss = fs.readFileSync('static/settings.css', 'utf8');
+const indexHtml = fs.readFileSync('static/index.html', 'utf8');
 const takeRuleEditor = source.match(/function _takeEditingRuleCard\([\s\S]*?^\}/m)?.[0];
 const restoreRuleEditor = source.match(/function _restoreEditingRuleFocus\([\s\S]*?^\}/m)?.[0];
 assert.ok(takeRuleEditor, 'rule editor capture helper is present');
@@ -53,6 +55,7 @@ function createPanelContext(card) {
         WebSocket: { OPEN: 1 },
         document: {
             activeElement: card?.field || null,
+            getElementById() { return { hidden: false }; },
             querySelector: () => card || null,
         },
         console: { error() {} },
@@ -107,6 +110,43 @@ function testOpenSocketSendsActionAndSendErrorIsReported() {
 testDisconnectedCreateKeepsRuleDraft();
 testDisconnectedEditAndDeleteKeepEditorState();
 testOpenSocketSendsActionAndSendErrorIsReported();
+
+function testRejectingRuleInJobViewDoesNotPrefillHiddenChannelComposer() {
+    const input = {
+        value: '',
+        focus() { this.focused = true; },
+        dispatchEvent() { this.changed = true; },
+    };
+    const channelView = { hidden: true };
+    const context = vm.createContext({
+        window: {
+            username: 'user',
+            rules: [{ id: 1, text: 'Original rule', author: 'reviewer' }],
+            ws: { readyState: 1, send() {} },
+        },
+        WebSocket: { OPEN: 1 },
+        document: {
+            getElementById: id => id === 'channel-view' ? channelView : (id === 'input' ? input : null),
+        },
+        Event: class {},
+        console: { error() {} },
+    });
+    vm.runInContext(source, context);
+
+    assert.equal(context.deleteRule(1), true);
+    assert.equal(input.value, '');
+    assert.equal(input.focused, undefined);
+    assert.equal(input.changed, undefined);
+}
+
+function testSettingsDialogStylesAndGeneralFields() {
+    assert.match(settingsCss, /#settings-dialog\s*\{[^}]*margin:\s*auto/s);
+    assert.match(settingsCss, /#setting-rules-refresh\s*\{[^}]*width:\s*(?:18|19|20)\dpx/s);
+    assert.doesNotMatch(indexHtml, /<div class="settings-divider"><\/div>/);
+}
+
+testRejectingRuleInJobViewDoesNotPrefillHiddenChannelComposer();
+testSettingsDialogStylesAndGeneralFields();
 
 function testSettingsTabSelectionAndRuleReadState() {
     const sections = ['general', 'rules', 'data'].map(name => ({

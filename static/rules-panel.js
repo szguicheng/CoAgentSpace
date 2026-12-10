@@ -521,6 +521,8 @@ function deleteRule(id) {
     const d = rules.find(r => r.id === id);
     if (!_sendRuleAction({ type: 'rule_delete', id })) return false;
 
+    if (document.getElementById('channel-view')?.hidden) return true;
+
     // Prefill a rejection message to the proposer
     const author = d?.author || d?.owner;
     if (d && author && author.toLowerCase() !== window.username.toLowerCase()) {
@@ -616,7 +618,6 @@ window.editRule = editRule;
 window.saveRuleEdit = saveRuleEdit;
 window.deleteRule = deleteRule;
 window.cancelRuleEdit = cancelRuleEdit;
-window.deleteRule = deleteRule;
 window.resolveRuleProposal = resolveRuleProposal;
 window.dismissRuleProposal = dismissRuleProposal;
 window.RulesPanel = { init: _rulesPanelInit };

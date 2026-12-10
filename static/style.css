@@ -103,7 +103,6 @@
     --sb-label-fs: 11px;
     --sb-meta-fw: 400;
     --sb-meta-lh: 1.35;
-    --sb-ghost-opacity: 0.5;
     --sb-motion-fast: 160ms;
     /* --- Colors not covered by the core palette --- */
     --white: #fff;
@@ -859,27 +858,6 @@ body.high-contrast {
     outline: none;
 }
 
-.settings-spacer {
-    flex: 1;
-}
-
-.settings-danger {
-    background: transparent;
-    color: var(--error-color);
-    border: 1px solid var(--error-color);
-    border-radius: var(--radius-sm);
-    padding: 4px 14px;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s;
-}
-
-.settings-danger:hover {
-    background: var(--error-soft);
-}
-
 /* Update available pill */
 .update-pill {
     display: inline-flex;
@@ -1500,37 +1478,6 @@ body.high-contrast {
     cursor: default;
 }
 
-/* --- Channel context menu (right-click for rename) --- */
-
-.channel-ctx-menu {
-    position: fixed;
-    background: var(--bg-header);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 4px;
-    z-index: 100;
-    min-width: 120px;
-    box-shadow: 0 4px 16px var(--black-40);
-}
-
-.channel-ctx-menu button {
-    display: block;
-    width: 100%;
-    background: none;
-    border: none;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 13px;
-    padding: 6px 12px;
-    text-align: left;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-}
-
-.channel-ctx-menu button:hover { background: var(--neutral-06); }
-.channel-ctx-menu button.danger { color: var(--error-color); }
-.channel-ctx-menu button.danger:hover { background: var(--error-soft); }
-
 .channel-sidebar-header-add {
     background: transparent;
     border: none;
@@ -1722,7 +1669,6 @@ body.high-contrast {
     flex-direction: column;
 }
 
-.rules-empty,
 .jobs-empty {
     padding: 24px 16px;
     color: var(--text-dim);
@@ -1865,52 +1811,9 @@ body.high-contrast {
     flex: 1;
 }
 
-.rule-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    opacity: 0;
-    transition: opacity 0.1s;
-    flex-shrink: 0;
-}
-
-.rule-card:hover .rule-actions { opacity: 0.6; }
-
-.rule-actions button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 2px 4px;
-    color: var(--text-dim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 3px;
-    transition: all 0.15s;
-}
-
-.rule-actions button:hover {
-    background: var(--neutral-06);
-}
-
-.rule-actions button.delete-btn:hover { opacity: 1; color: var(--danger); background: var(--danger-soft); }
-
-.rule-reason {
-    font-size: var(--sb-meta-fs);
-    color: var(--text-dim);
-    font-style: italic;
-    overflow-wrap: break-word;
-    margin-top: 2px;
-    padding-left: 12px;
-}
-
-
 /* Inline edit fields */
 
-.rule-card.editing .rule-text,
-.rule-card.editing .rule-reason {
-    display: none;
-}
+.rule-card.editing .rule-text { display: none; }
 
 .rule-edit-field {
     background: var(--bg-input);
@@ -2555,147 +2458,8 @@ pre:hover .code-copy-btn { opacity: 1; }
     font-weight: 600;
 }
 
-/* --- Agent naming lightbox --- */
+/* Agent role picker chips */
 
-.agent-name-modal {
-    position: fixed;
-    inset: 0;
-    background: var(--black-70);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-    animation: fadeIn 0.15s ease-out;
-}
-
-.agent-name-modal.hidden { display: none; }
-
-.agent-name-dialog {
-    background: var(--bg-header);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    padding: 28px 32px;
-    min-width: 320px;
-    max-width: 400px;
-    box-shadow: 0 8px 32px var(--black-50);
-    animation: modal-slide-in 0.2s ease-out;
-}
-
-@keyframes modal-slide-in {
-    from { opacity: 0; transform: translateY(-12px) scale(0.97); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.agent-name-header {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 8px;
-}
-
-.agent-name-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-full);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.agent-name-avatar svg {
-    width: 22px;
-    height: 22px;
-}
-
-.agent-name-title {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-}
-
-.agent-name-subtitle {
-    font-size: 13px;
-    color: var(--text-dim);
-    margin-bottom: 18px;
-}
-
-.agent-name-input {
-    width: 100%;
-    padding: 10px 14px;
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    color: var(--text);
-    font-size: 15px;
-    outline: none;
-    transition: border-color 0.2s;
-    font-family: inherit;
-}
-
-.agent-name-input:focus {
-    border-color: var(--agent-color, var(--accent));
-}
-
-.agent-name-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    margin-top: 18px;
-}
-
-.agent-name-actions button {
-    padding: 8px 18px;
-    border-radius: var(--radius-md);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    border: none;
-    transition: background 0.15s, opacity 0.15s;
-    font-family: inherit;
-}
-
-.agent-name-cancel {
-    background: var(--neutral-06);
-    color: var(--text-dim);
-}
-
-.agent-name-cancel:hover {
-    background: var(--neutral-10);
-    color: var(--text);
-}
-
-.agent-name-confirm {
-    background: var(--agent-color, var(--accent));
-    color: var(--text-on-accent);
-}
-
-.agent-name-confirm:hover {
-    opacity: 0.85;
-}
-
-/* --- Agent Roles --- */
-
-.agent-role-section {
-    margin-top: 14px;
-}
-
-.agent-role-label {
-    display: block;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 8px;
-}
-
-.agent-role-presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 8px;
-}
 
 .role-preset-chip {
     padding: 4px 10px;
@@ -2718,30 +2482,6 @@ pre:hover .code-copy-btn { opacity: 1; }
     background: var(--accent);
     color: var(--text-on-accent, var(--white));
     border-color: transparent;
-}
-
-.agent-role-input {
-    width: 100%;
-    padding: 8px 12px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--neutral-10);
-    background: var(--black-20);
-    color: var(--text);
-    font-size: 13px;
-    outline: none;
-    transition: border-color 0.2s;
-    box-sizing: border-box;
-    font-family: inherit;
-}
-
-.agent-role-input:focus {
-    border-color: var(--agent-color, var(--accent));
-}
-
-.role-tag {
-    margin-left: 4px;
-    font-size: 11px;
-    opacity: 0.7;
 }
 
 /* --- Bubble role pill (top-right of message, left of copy) --- */
@@ -4135,14 +3875,6 @@ footer {
     color: var(--text-dim);
     font-size: 14px;
 }
-.hg-mock-panel-badge {
-    background: var(--accent, #7c3aed);
-    color: var(--white);
-    font-size: 9px;
-    padding: 1px 5px;
-    border-radius: 99px;
-    font-weight: 700;
-}
 .hg-mock-panel-counter {
     font-size: 11px;
     font-weight: 400;
@@ -4272,28 +4004,6 @@ footer {
 }
 .hg-custom-session strong { color: var(--text); }
 
-/* Schedule mockup */
-.hg-mock-schedule-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 8px 12px;
-    background: var(--bg-input, #1a1a2e);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    margin-top: 8px;
-}
-.hg-mock-schedule-icon {
-    font-size: 14px;
-    color: var(--text-dim);
-    flex-shrink: 0;
-    margin-top: 1px;
-}
-.hg-mock-schedule-info {
-    font-size: 11px;
-    line-height: 1.5;
-    color: var(--text-dim);
-}
 .hg-mock-sched-entry {
     display: flex;
     align-items: center;
@@ -4358,12 +4068,6 @@ footer {
     pointer-events: none;
     animation: hgFadeIn 0.5s ease 0.4s both;
 }
-
-@keyframes helpPulse {
-    0%, 100% { box-shadow: none; }
-    50% { box-shadow: 0 0 8px 2px var(--accent); }
-}
-.help-pulse { animation: helpPulse 1s ease 3; }
 
 @media (hover: none) and (pointer: coarse) {
     .channel-sidebar-row-actions {

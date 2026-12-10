@@ -11,10 +11,12 @@
     const jobHeading = document.getElementById('jobs-conv-header');
     const channelView = document.getElementById('channel-view');
     const jobView = document.getElementById('jobs-conversation-view');
+    const timeline = document.getElementById('timeline');
     const renameButton = document.getElementById('channel-rename-action');
     const deleteButton = document.getElementById('channel-delete-action');
     const compact = matchMedia('(max-width: 899px)');
     const navigationKey = 'agentchattr-navigation-open';
+    let channelScroll = null;
 
     function syncWorkspaceOverlay() {
         const navigationOpen = !app.classList.contains('navigation-closed');
@@ -46,15 +48,28 @@
     window.setNavigationOpen = setNavigationOpen;
     window.closeCompactNavigation = closeCompactNavigation;
     window.syncWorkspaceOverlay = syncWorkspaceOverlay;
-    window.showWorkspaceView = view => {
+    window.showWorkspaceView = (view, restoreChannelScroll = true) => {
         const isJob = view === 'job';
+        if (isJob && !channelView.hidden) {
+            channelScroll = {
+                channel: window.activeChannel,
+                top: timeline.scrollTop,
+                atBottom: timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 60,
+            };
+        }
         channelHeading.hidden = isJob;
         channelView.hidden = isJob;
         jobHeading.hidden = !isJob;
         jobView.classList.toggle('hidden', !isJob);
         channelMenu.open = false;
         if (isJob) closeCompactNavigation();
-        if (!isJob) requestAnimationFrame(() => window.repositionScrollAnchor?.());
+        else {
+            if (restoreChannelScroll && channelScroll?.channel === window.activeChannel) {
+                window.restoreChannelTimeline?.(channelScroll);
+            }
+            channelScroll = null;
+            requestAnimationFrame(() => window.repositionScrollAnchor?.());
+        }
     };
 
     window.updateChannelHeading = () => {

@@ -63,3 +63,32 @@ window.showWorkspaceView('channel');
 assert.equal(element('channel-view').hidden, false);
 assert.equal(element('jobs-conv-header').hidden, true);
 assert.equal(element('jobs-conversation-view').classList.contains('hidden'), true);
+
+const timeline = element('timeline');
+timeline.scrollHeight = 1200;
+timeline.clientHeight = 300;
+const restored = [];
+window.restoreChannelTimeline = position => {
+    restored.push([position.top, position.atBottom]);
+    timeline.scrollTop = position.atBottom ? timeline.scrollHeight - timeline.clientHeight : position.top;
+};
+
+timeline.scrollTop = 215;
+window.showWorkspaceView('job');
+timeline.scrollTop = 0; // Chromium resets scrollTop when the timeline is hidden.
+window.showWorkspaceView('job'); // Selecting another job must preserve the original position.
+window.showWorkspaceView('channel');
+assert.equal(timeline.scrollTop, 215, 'returning to the same channel restores the scrolled-up position');
+assert.deepEqual(restored, [[215, false]]);
+
+timeline.scrollTop = 900;
+window.showWorkspaceView('job');
+timeline.scrollTop = 0;
+timeline.scrollHeight = 1500;
+window.showWorkspaceView('channel');
+assert.equal(timeline.scrollTop, 1200, 'a channel pinned to the bottom follows newly arrived content');
+assert.deepEqual(restored.at(-1), [900, true]);
+
+window.showWorkspaceView('job');
+window.showWorkspaceView('channel', false);
+assert.equal(restored.length, 2, 'switching to a different channel skips the previous channel snapshot');

@@ -309,13 +309,12 @@
 /* --- Ghost cards (Empty state onboarding) --- */
 
 .sb-ghost-card {
-    opacity: var(--sb-ghost-opacity);
     border: var(--sb-card-border-width) dashed var(--border);
     border-radius: var(--sb-card-radius);
     padding: var(--sb-padding);
     margin: 4px 16px; /* Match sidebar padding */
     cursor: pointer;
-    transition: opacity var(--sb-motion-fast), border-color var(--sb-motion-fast), transform var(--sb-motion-fast);
+    transition: border-color var(--sb-motion-fast), transform var(--sb-motion-fast);
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -323,7 +322,6 @@
 }
 
 .sb-ghost-card:hover {
-    opacity: 0.8;
     border-color: var(--accent);
     transform: translateY(-1px);
 }
@@ -1189,22 +1187,4 @@
 
 .job-group.expanded .job-group-list {
     display: block;
-}
-
-@media (max-width: 700px) {
-    #content-area #terminal-panel {
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: min(var(--panel-w), 100vw);
-        min-width: min(280px, 85vw);
-        max-width: 100vw;
-        margin-right: 0;
-        transform: translateX(0);
-    }
-
-    #content-area #terminal-panel.hidden {
-        transform: translateX(100%);
-    }
 }
