@@ -9,10 +9,12 @@ log = logging.getLogger(__name__)
 
 
 class AgentTrigger:
-    def __init__(self, registry, data_dir: str = "./data", retry_watchdog=None):
+    def __init__(self, registry, data_dir: str = "./data", retry_watchdog=None,
+                 on_error_clear=None):
         self._registry = registry
         self._data_dir = Path(data_dir)
         self._retry_watchdog = retry_watchdog
+        self._on_error_clear = on_error_clear
 
     def is_available(self, name: str) -> bool:
         return self._registry.is_registered(name)
@@ -26,13 +28,15 @@ class AgentTrigger:
             self._retry_watchdog.delivery_failed(name, message_id, job_id)
 
     def get_status(self) -> dict:
-        from mcp_bridge import is_online, is_active, get_role, needs_input
+        from mcp_bridge import is_online, is_active, get_role, needs_input, get_error_hint
         instances = self._registry.get_all()
         return {
             name: {
                 "available": is_online(name),
                 "busy": is_active(name),
                 "needs_input": needs_input(name),
+                "error": bool(error_hint := get_error_hint(name)),
+                "error_hint": error_hint,
                 "label": info["label"],
                 "color": info["color"],
                 "role": get_role(name),
@@ -62,6 +66,9 @@ class AgentTrigger:
                         msg_id=msg_id, source_sender=source_sender,
                         source_text=source_text, human=human,
                         is_retry=retry_id is not None, kind=kind)
+        from mcp_bridge import set_error_hint
+        if set_error_hint(agent_name, None) and self._on_error_clear:
+            self._on_error_clear()
 
     def _write(self, agent_name, message, channel, job_id, prompt, retry_id,
                *, msg_id=None, source_sender=None, source_text=None, human=None,

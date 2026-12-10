@@ -566,6 +566,16 @@ body.high-contrast {
 
 .status-pill.available .status-dot { background: var(--online); }
 .status-pill.offline .status-dot { background: var(--status-offline); opacity: 0.5; }
+.status-pill.working .status-dot { animation: working-dot-blink 1.2s ease-in-out infinite; }
+
+@keyframes working-dot-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .status-pill.working .status-dot { animation: none; }
+}
 
 
 .status-pill.pending {
@@ -623,7 +633,8 @@ body.high-contrast {
 .status-pill.has-model-state .status-role { max-width: 126px; }
 
 .status-role:not([hidden])::after { content: ' ·'; }
-.status-pill.needs-input .status-text { color: var(--warning); font-weight: 650; }
+.status-pill.needs-input .status-text,
+.status-pill.has-error .status-text { color: var(--warning); font-weight: 650; }
 .status-pill.offline { cursor: default; }
 .status-pill.offline .status-label { color: var(--text-dim); }
 .status-pill.terminal-active { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -646,6 +657,7 @@ body.high-contrast {
 }
 
 .status-pill.working .status-dot { background: var(--online); }
+.status-pill.has-error .status-dot { background: var(--warning); }
 
 .status-pill.working::before {
     content: '';

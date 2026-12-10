@@ -31,6 +31,7 @@ _presence: dict[str, float] = {}
 _activity: dict[str, bool] = {}   # True = screen changed on last poll
 _activity_ts: dict[str, float] = {}  # timestamp of last active=True heartbeat
 _needs_input_ts: dict[str, float] = {}
+_error_hints: dict[str, str] = {}
 ACTIVITY_TIMEOUT = 8  # auto-expire activity after 8s without a fresh active=True
 _presence_lock = threading.Lock()   # guards presence, activity and pending input
 _renamed_from: set[str] = set()    # old names from renames — suppress leave messages
@@ -532,6 +533,8 @@ def migrate_identity(old_name: str, new_name: str):
             _activity_ts[new_name] = _activity_ts.pop(old_name)
         if old_name in _needs_input_ts:
             _needs_input_ts[new_name] = _needs_input_ts.pop(old_name)
+        if old_name in _error_hints:
+            _error_hints[new_name] = _error_hints.pop(old_name)
         _renamed_from.add(old_name)  # suppress leave message for old name
     with _cursors_lock:
         if old_name in _cursors:
@@ -552,6 +555,7 @@ def purge_identity(name: str):
         _activity.pop(name, None)
         _activity_ts.pop(name, None)
         _needs_input_ts.pop(name, None)
+        _error_hints.pop(name, None)
     with _cursors_lock:
         _cursors.pop(name, None)
     with _roles_lock:
@@ -786,6 +790,24 @@ def set_active(name: str, active: bool):
         _activity[name] = active
         if active:
             _activity_ts[name] = __import__("time").time()
+            _error_hints.pop(name, None)
+
+
+def set_error_hint(name: str, error_hint: str | None) -> bool:
+    with _presence_lock:
+        previous = _error_hints.get(name, "")
+        if error_hint:
+            current = error_hint[:160]
+            _error_hints[name] = current
+        else:
+            _error_hints.pop(name, None)
+            current = ""
+        return previous != current
+
+
+def get_error_hint(name: str) -> str:
+    with _presence_lock:
+        return _error_hints.get(name, "")
 
 
 def is_active(name: str) -> bool:

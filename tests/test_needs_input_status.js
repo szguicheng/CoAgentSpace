@@ -49,9 +49,13 @@ const agentPill = {
     classList: {
         contains(name) { return classes.has(name); },
         toggle(name, active) { active ? classes.add(name) : classes.delete(name); },
+        add(...names) { names.forEach(name => classes.add(name)); },
+        remove(...names) { names.forEach(name => classes.delete(name)); },
     },
     querySelector(selector) { return elements[selector.slice(1)]; },
     setAttribute(name, value) { this[name] = value; },
+    dataset: {},
+    style: { setProperty() {} },
 };
 const agentContext = vm.createContext({
     agentConfig: { codex: { label: 'Codex' } },
@@ -92,6 +96,47 @@ assert.equal(elements['status-role'].textContent, 'gpt-5.6-terra · high');
 assert.equal(elements['status-role'].hidden, false);
 assert.equal(classes.has('has-model-state'), true);
 assert.match(agentPill.title, /gpt-5\.6-terra · high/);
+
+const updateStatus = extract('updateStatus', 'data');
+const statusContext = vm.createContext({
+    colorOverrides: {},
+    _agentRoles: {},
+    _syncBubbleRolePills() {},
+    document: { getElementById: () => agentPill },
+    updateNeedsInputIndicator(name, target, waiting) {
+        target.classList.toggle('needs-input', waiting);
+    },
+    updateAgentPill: agentContext.updateAgentPill,
+    window: { refreshTerminalAgents() {} },
+});
+vm.runInContext(updateStatus, statusContext);
+statusContext.updateStatus({
+    codex: { available: true, busy: false, needs_input: false, error: true, error_hint: 'connection lost' },
+});
+assert.equal(classes.has('has-error'), true);
+assert.equal(agentPill.dataset.errorHint, 'connection lost');
+statusContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-text'].textContent, 'Error');
+assert.match(agentPill.title, /Error.*connection lost/);
+statusContext.updateStatus({
+    codex: { available: false, busy: false, needs_input: false, error: true, error_hint: 'connection lost' },
+});
+assert.equal(classes.has('offline'), true);
+assert.equal(classes.has('has-error'), false, 'offline pills keep their offline state');
+classes.add('pending');
+statusContext.updateStatus({
+    codex: { available: true, busy: false, needs_input: false, error: true, error_hint: 'connection lost' },
+});
+assert.equal(classes.has('pending'), true);
+assert.equal(classes.has('has-error'), false, 'pending pills keep their pending state');
+classes.delete('pending');
+classes.add('available');
+const styles = fs.readFileSync('static/style.css', 'utf8');
+assert.match(styles, /\.status-pill\.working \.status-dot \{ animation: working-dot-blink/);
+assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*?\.status-pill\.working \.status-dot \{ animation: none; \}/);
+assert.match(styles, /\.status-pill\.has-error \.status-dot \{ background: var\(--warning\); \}/);
+classes.delete('has-error');
+agentPill.dataset.errorHint = '';
 
 const toggled = [];
 let permission = 0;
@@ -175,7 +220,8 @@ const colorContext = vm.createContext({
     colorOverrides: { antigravity: '#c799ff' },
     document: {
         getElementById: () => ({
-            classList: { add() {}, remove() {}, contains() { return false; } },
+            classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+            dataset: {},
             style: { setProperty(name, value) { pillColors.push([name, value]); } },
         }),
     },

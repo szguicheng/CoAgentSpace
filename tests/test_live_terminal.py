@@ -1,6 +1,7 @@
+import asyncio
 import tempfile
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from subprocess import CompletedProcess
 
 from fastapi.testclient import TestClient
@@ -30,7 +31,7 @@ class LiveTerminalTests(unittest.TestCase):
                  "agents": {"codex": {}}}, session_token="dashboard",
             )
         bridge = patch.multiple(mcp_bridge, _presence={}, _activity={}, _activity_ts={},
-                                _needs_input_ts={})
+                                _needs_input_ts={}, _error_hints={})
         bridge.start()
         self.addCleanup(bridge.stop)
         self.client = TestClient(test_app, base_url="http://127.0.0.1:8300", client=("127.0.0.1", 1234))
@@ -201,6 +202,27 @@ class LiveTerminalTests(unittest.TestCase):
             self.assertTrue(self.client.get("/api/status", headers=self.headers).json()["codex"]["needs_input"])
         with patch("mcp_bridge.monotonic", return_value=120):
             self.assertFalse(self.client.get("/api/status", headers=self.headers).json()["codex"]["needs_input"])
+
+    def test_error_hint_appears_in_status_and_clears_on_activity_or_trigger(self):
+        headers = {"Authorization": f"Bearer {self.reg['token']}"}
+        heartbeat = lambda body: self.client.post("/api/heartbeat/codex", json=body, headers=headers)
+        heartbeat({"active": False, "error_hint": "tmux send-keys failed"})
+        status = self.client.get("/api/status", headers=self.headers).json()["codex"]
+        self.assertTrue(status["error"])
+        self.assertEqual(status["error_hint"], "tmux send-keys failed")
+
+        heartbeat({"active": True})
+        status = self.client.get("/api/status", headers=self.headers).json()["codex"]
+        self.assertFalse(status["error"])
+        self.assertEqual(status["error_hint"], "")
+
+        heartbeat({"active": False, "error_hint": "terminal capture unavailable"})
+        with patch.object(app.agents, "_on_error_clear", new=Mock()) as on_error_clear:
+            asyncio.run(app.agents.trigger("codex", "A new prompt", kind="command"))
+        on_error_clear.assert_called_once_with()
+        status = self.client.get("/api/status", headers=self.headers).json()["codex"]
+        self.assertFalse(status["error"])
+        self.assertEqual(status["error_hint"], "")
 
     def test_slot_one_can_restart_without_moving_the_second_wrapper(self):
         second = self.client.post("/api/register", json={"base": "codex", "label": "Other"}).json()

@@ -310,7 +310,8 @@ def configure(cfg: dict, session_token: str = ""):
     )
     retry_watchdog = RetryWatchdog(cfg.get("retry", {}), store, jobs, router, registry,
                                   on_receipt=_on_mention_receipt)
-    agents = AgentTrigger(registry, data_dir=data_dir, retry_watchdog=retry_watchdog)
+    agents = AgentTrigger(registry, data_dir=data_dir, retry_watchdog=retry_watchdog,
+                          on_error_clear=_schedule_status_broadcast)
 
     # Sessions
     ROOT = Path(__file__).parent
@@ -528,6 +529,11 @@ _last_active_channel: str = "general"  # last channel any message was sent in
 # instead of the global last-active channel (which is usually #general and made
 # leave spam land in the wrong place).
 _agent_last_channel: dict[str, str] = {}
+
+
+def _schedule_status_broadcast():
+    if _event_loop:
+        asyncio.run_coroutine_threadsafe(broadcast_status(), _event_loop)
 
 
 def _migrate_agent_last_channel(old_name: str, new_name: str):
@@ -2420,17 +2426,25 @@ async def heartbeat(agent_name: str, request: Request):
         mcp_bridge._presence[current_name] = __import__("time").time()
     # Optional activity report from wrapper's terminal monitor
     _activity_changed = False
+    error_changed = False
     try:
         body = await request.json()
         if "active" in body:
             active_val = bool(body["active"])
             was_active = mcp_bridge._activity.get(current_name, False)
+            previous_error = mcp_bridge.get_error_hint(current_name)
             mcp_bridge.set_active(current_name, active_val)
             _activity_changed = was_active != active_val
+            error_changed = bool(active_val and previous_error)
     except Exception:
         body = None  # No body = plain heartbeat
     input_changed = False
     if auth_inst and isinstance(body, dict):
+        error_hint = body.get("error_hint")
+        if isinstance(error_hint, str) and not body.get("active", False):
+            previous_error = mcp_bridge.get_error_hint(current_name)
+            mcp_bridge.set_error_hint(current_name, error_hint)
+            error_changed = error_changed or previous_error != mcp_bridge.get_error_hint(current_name)
         tmux_session = body.get("tmux_session")
         if isinstance(tmux_session, str):
             server = config.get("server", {})
@@ -2447,7 +2461,7 @@ async def heartbeat(agent_name: str, request: Request):
                 current_name, body["active"], body.get("retry_id"), body.get("error_hint"),
             )
     # Immediately broadcast on activity state change (don't wait for background checker)
-    if _activity_changed or input_changed:
+    if _activity_changed or input_changed or error_changed:
         await broadcast_status()
     # Return canonical name so wrapper can track renames
     resp = {"ok": True, "name": current_name}

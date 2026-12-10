@@ -147,6 +147,7 @@ function notifyNeedsInput(name) {
 function getAgentPillStatus(pill) {
     if (pill.classList.contains('pending')) return 'Pending';
     if (pill.classList.contains('offline')) return 'Offline';
+    if (pill.classList.contains('has-error')) return 'Error';
     if (pill.classList.contains('needs-input')) return 'Waiting for you';
     if (pill.classList.contains('working')) return 'Working';
     if (pill.classList.contains('available')) return 'Idle';
@@ -163,15 +164,18 @@ function updateAgentPill(name, pill) {
     const modelEffort = modelConfigured ? `${model} · ${effort}` : '';
     const shortModel = model.length > 14 ? `${model.slice(0, 13)}…` : model;
     const status = getAgentPillStatus(pill);
+    const errorHint = pill.dataset.errorHint || '';
     const offline = status === 'Offline';
     pill.querySelector('.status-label').textContent = label;
-    pill.querySelector('.status-role').textContent = model ? `${shortModel} · ${effort}` : role;
+    pill.querySelector('.status-role').textContent = (model ? `${shortModel} · ${effort}` : role);
     pill.querySelector('.status-role').hidden = !modelEffort && !role;
     pill.querySelector('.status-text').textContent = status;
     pill.classList.toggle('has-model-state', !!modelEffort);
     pill.tabIndex = offline ? -1 : 0;
     pill.setAttribute('aria-disabled', String(offline));
-    const statusHint = status === 'Pending'
+    const statusHint = status === 'Error'
+        ? errorHint || 'agent reported an error'
+        : status === 'Pending'
         ? 'waiting to be named · shift-click to set up'
         : offline
             ? 'offline'
@@ -181,6 +185,7 @@ function updateAgentPill(name, pill) {
     pill.title = `@${name}${role && modelEffort ? ` · Role: ${role}` : ''}${modelEffort ? ` · Model · effort: ${modelEffort}` : ''} · ${status} · ${statusHint}`;
     pill.setAttribute('aria-label', label + (role ? ', ' + role : '') +
         (modelEffort ? ', ' + modelEffort : '') + '. ' + status + '. ' +
+        (status === 'Error' ? (errorHint ? 'Error: ' + errorHint + '. ' : '') : '') +
         (status === 'Pending'
             ? 'Shift-click to set up this agent.'
             : offline
@@ -2383,6 +2388,12 @@ function updateStatus(data) {
                 pill.classList.add('offline');
             }
         }
+        const online = info.available === true;
+        const pending = pill.classList.contains('pending');
+        const needsInput = online && !pending && info.needs_input === true;
+        const hasError = online && !pending && info.error === true;
+        pill.classList.toggle('has-error', hasError);
+        pill.dataset.errorHint = hasError ? (info.error_hint || '') : '';
 
         const color = colorOverrides[name] || info.color;
         if (color) pill.style.setProperty('--agent-color', color);
@@ -2392,7 +2403,7 @@ function updateStatus(data) {
             _agentRoles[name] = info.role;
             _syncBubbleRolePills(name);
         }
-        updateNeedsInputIndicator(name, pill, info.needs_input === true);
+        updateNeedsInputIndicator(name, pill, needsInput);
     }
     window.refreshTerminalAgents?.();
 }
