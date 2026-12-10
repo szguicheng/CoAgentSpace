@@ -50,9 +50,9 @@ class AgentTrigger:
                      retry_id: str | None = None,
                      source_sender: str | None = None,
                      source_text: str | None = None,
-                     human: bool | None = None, **kwargs):
+                     human: bool | None = None, kind: str | None = None, **kwargs):
         """Write to the agent's queue file. The worker terminal picks it up."""
-        if self._retry_watchdog and retry_id is None:
+        if self._retry_watchdog and retry_id is None and kind != "command":
             self._retry_watchdog.enqueue(
                 self._write, agent_name, message, channel, job_id, prompt, msg_id, after_id,
                 source_sender, source_text,
@@ -61,11 +61,11 @@ class AgentTrigger:
             self._write(agent_name, message, channel, job_id, prompt, retry_id,
                         msg_id=msg_id, source_sender=source_sender,
                         source_text=source_text, human=human,
-                        is_retry=retry_id is not None)
+                        is_retry=retry_id is not None, kind=kind)
 
     def _write(self, agent_name, message, channel, job_id, prompt, retry_id,
                *, msg_id=None, source_sender=None, source_text=None, human=None,
-               is_retry=False):
+               is_retry=False, kind=None):
         queue_file = self._data_dir / f"{agent_name}_queue.jsonl"
         self._data_dir.mkdir(parents=True, exist_ok=True)
         sender = source_sender or (message.split(":", 1)[0].strip() if ":" in message else "?")
@@ -96,8 +96,11 @@ class AgentTrigger:
             entry["job_id"] = job_id
         if retry_id is not None:
             entry["retry_id"] = retry_id
+        if kind is not None:
+            entry["kind"] = kind
 
         append_trigger(queue_file, entry)
 
-        log.info("Queued @%s trigger (ch=%s, job=%s): %s", agent_name, channel, job_id, message[:80])
+        log.info("Queued @%s %s (ch=%s, job=%s): %s", agent_name,
+                 kind or "trigger", channel, job_id, message[:80])
         return entry

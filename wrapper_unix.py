@@ -168,6 +168,10 @@ def _capture_pane_tail(session_name: str, max_lines: int = 25) -> str:
     return "\n".join(lines[-max_lines:])
 
 
+def capture_pane(session_name: str) -> str:
+    return _capture_pane_tail(session_name)
+
+
 def _check_tmux():
     """Verify tmux is installed, exit with helpful message if not."""
     if shutil.which("tmux"):

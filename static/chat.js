@@ -1586,6 +1586,8 @@ function openAvatarAgentSettings(wrap) {
         label: target.agent.label || target.name,
         color: target.agent.color || '#888',
         base: target.agent.base || '',
+        models: target.agent.models || [],
+        current_model: target.agent.current_model || '',
         mode: 'rename',
     });
 }
@@ -1779,7 +1781,8 @@ function buildStatusPills() {
             const mode = cfg.state === 'pending' ? 'pending' : 'rename';
             showPillPopover(pill, {
                 name, label: cfg.label || name, color: cfg.color || '#888',
-                base: cfg.base || '', mode,
+                base: cfg.base || '', models: cfg.models || [],
+                current_model: cfg.current_model || '', mode,
             });
         };
         pill.addEventListener('click', (e) => {
@@ -1851,6 +1854,16 @@ function showPillPopover(pillEl, opts) {
         .map(r =>
             `<button class="role-preset-chip pill-role-chip pill-custom-chip ${currentRole === r.toLowerCase() ? 'active' : ''}" data-role="${escapeHtml(r)}"><span class="pill-custom-label">${escapeHtml(r)}</span><span class="pill-custom-trash"><svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 4h10M6 4V3h4v1M5 4v8.5h6V4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="pill-custom-confirm"><span class="pill-confirm-yes">&#10003;</span><span class="pill-confirm-no">&#10005;</span></span></button>`
         ).join('');
+    const models = Array.isArray(opts.models) ? opts.models : [];
+    const modelSection = opts.mode !== 'pending' && models.length ? `
+        <div class="pill-popover-section">
+            <label class="pill-popover-label">Model</label>
+            <select class="pill-popover-model" aria-label="Model">
+                <option value="" disabled ${opts.current_model ? '' : 'selected'}>${opts.current_model ? escapeHtml(opts.current_model) : 'Default'}</option>
+                ${models.map(model => `<option value="${escapeHtml(model)}" ${opts.current_model === model ? 'selected' : ''}>${escapeHtml(model)}</option>`).join('')}
+            </select>
+            ${opts.base === 'claude' ? '<p class="pill-popover-note">Claude model changes also update the global default model.</p>' : ''}
+        </div>` : '';
 
     popover.innerHTML = `
         <div class="pill-popover-section">
@@ -1871,6 +1884,7 @@ function showPillPopover(pillEl, opts) {
                 <input type="text" class="pill-popover-custom-input" placeholder="Custom role..." maxlength="20" />
             </div>
         </div>
+        ${modelSection}
         ${(() => {
             // Resolve the actual current color: override → pill CSS var → config → fallback
             let current = colorOverrides[opts.name] || '';
@@ -1910,6 +1924,29 @@ function showPillPopover(pillEl, opts) {
             setTimeout(_showNextPendingName, 200);
         }
     };
+
+    const modelSelect = popover.querySelector('.pill-popover-model');
+    if (modelSelect) modelSelect.addEventListener('change', async () => {
+        const model = modelSelect.value;
+        modelSelect.disabled = true;
+        try {
+            const response = await fetch(`/api/agent/${encodeURIComponent(opts.name)}/model`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Session-Token': SESSION_TOKEN },
+                body: JSON.stringify({ model }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Model switch failed');
+            opts.current_model = model;
+            if (agentConfig[opts.name]) agentConfig[opts.name].current_model = model;
+            showToast(`Model switch queued: ${model}`, 'success');
+        } catch (error) {
+            modelSelect.value = opts.current_model || '';
+            showToast(error.message || 'Model switch failed', 'error');
+        } finally {
+            modelSelect.disabled = false;
+        }
+    });
 
     const outsideClickHandler = (e) => {
         if (!popover.contains(e.target) && !(pillEl && pillEl.contains(e.target))) {

@@ -495,7 +495,7 @@ def _human_trigger_line(entry):
 def _latest_queue_entries(entries, *, collect_source=False):
     """Return the latest valid queue record for every delivery scope."""
     latest = {}
-    for entry in entries:
+    for index, entry in enumerate(entries):
         if isinstance(entry, str):
             line = entry.strip()
             if not line:
@@ -508,20 +508,22 @@ def _latest_queue_entries(entries, *, collect_source=False):
             data = entry
         if not isinstance(data, dict):
             continue
-        scope = (data.get("channel", "general"), data.get("job_id"))
+        scope = (None, index) if data.get("kind") == "command" else (
+            data.get("channel", "general"), data.get("job_id")
+        )
         previous = latest.pop(scope, None)
         if collect_source:
             # Deferred entries already contain the ordered excerpt from their earlier poll.
             current = data.get("_trigger_text")
             if current is None:
                 current = _human_trigger_line(data)
-            earlier = previous.get("_trigger_text", "") if previous else ""
+            earlier = previous[1].get("_trigger_text", "") if previous else ""
             excerpt = "\n".join(text for text in (earlier, current) if text)
             if len(excerpt) > TRIGGER_TEXT_LIMIT:
                 excerpt = excerpt[:TRIGGER_TEXT_LIMIT - 1] + "…"
             data = {**data, "_trigger_text": excerpt}
-        latest[scope] = data
-    return list(latest.values())
+        latest[scope] = (index, data)
+    return [data for _, data in sorted(latest.values(), key=lambda item: item[0])]
 
 
 def _trigger_excerpt_for_injection(trigger, enabled, retry_excerpts):
@@ -543,6 +545,13 @@ def _queue_retry_report(retry_state, retry_id, error_hint):
     reports = retry_state.setdefault("pending_reports", [])
     if not any(report_id == retry_id for report_id, _ in reports):
         reports.append((retry_id, error_hint))
+
+
+def _inject_command(text, inject_fn, capture_fn):
+    inject_fn(text)
+    time.sleep(1.5)
+    if capture_fn and "Switch model?" in capture_fn():
+        inject_fn("")
 
 
 def _report_trigger_error(server_port, agent_name, retry_id, error_hint, token):
@@ -568,7 +577,8 @@ def _report_trigger_error(server_port, agent_name, retry_id, error_hint, token):
 
 def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = False, trigger_flag=None,
                    server_port: int = 8300, agent_name: str = "", get_token_fn=None,
-                   refresh_interval: int = 10, workspace_dir: str = "", retry_state=None):
+                   refresh_interval: int = 10, workspace_dir: str = "", retry_state=None,
+                   capture_fn=None):
     """Poll queue file and inject an MCP read task when triggered."""
     first_mention = True
     last_rules_epoch = 0  # 0 = unknown/cold start — will inject on first trigger
@@ -583,6 +593,18 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
                 if not retry_state["idle_reported"].is_set():
                     elapsed = time.monotonic() - retry_state["awaiting_since"]
                     if elapsed < 10:
+                        _, queue_file = get_identity_fn()
+                        pending = _latest_queue_entries(
+                            deferred_entries + take_triggers(queue_file), collect_source=True,
+                        )
+                        deferred_entries = [entry for entry in pending if entry.get("kind") != "command"]
+                        commands = [entry for entry in pending if entry.get("kind") == "command"]
+                        for index, entry in enumerate(commands):
+                            try:
+                                _inject_command(entry.get("text", ""), inject_fn, capture_fn)
+                            except OSError:
+                                deferred_entries.extend(commands[index:])
+                                break
                         time.sleep(1)
                         continue
                     retry_id = retry_state.get("retry_id")
@@ -600,6 +622,13 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
             )
             deferred_entries = []
             for index, trigger_data in enumerate(trigger_entries):
+                if trigger_data.get("kind") == "command":
+                    try:
+                        _inject_command(trigger_data.get("text", ""), inject_fn, capture_fn)
+                    except OSError:
+                        deferred_entries = trigger_entries[index:]
+                        break
+                    continue
                 if retry_state and retry_state.get("awaiting_idle"):
                     if not retry_state["idle_reported"].is_set():
                         deferred_entries = trigger_entries[index:]
@@ -1046,7 +1075,8 @@ def main():
             kwargs={"is_multi_instance": _is_multi_instance, "trigger_flag": _trigger_flag,
                     "server_port": server_port, "agent_name": assigned_name,
                     "get_token_fn": get_token, "refresh_interval": _refresh_interval,
-                    "workspace_dir": _workspace_hint, "retry_state": _watcher_retry_state},
+                    "workspace_dir": _workspace_hint, "retry_state": _watcher_retry_state,
+                    "capture_fn": command_capture},
             daemon=True,
         )
         _watcher_thread.start()
@@ -1062,7 +1092,8 @@ def main():
                     kwargs={"is_multi_instance": _is_multi_instance, "trigger_flag": _trigger_flag,
                             "server_port": server_port, "agent_name": assigned_name,
                             "get_token_fn": get_token, "refresh_interval": _refresh_interval,
-                            "workspace_dir": _workspace_hint, "retry_state": _watcher_retry_state},
+                            "workspace_dir": _workspace_hint, "retry_state": _watcher_retry_state,
+                            "capture_fn": command_capture},
                     daemon=True,
                 )
                 _watcher_thread.start()
@@ -1164,17 +1195,20 @@ def main():
     threading.Thread(target=_activity_monitor, daemon=True).start()
 
     _agent_pid = [None]
+    command_capture = None
 
     if sys.platform == "win32":
-        from wrapper_windows import get_activity_checker, run_agent
+        from wrapper_windows import capture_pane, get_activity_checker, run_agent
 
         _set_activity_checker(get_activity_checker(_agent_pid, agent_name=assigned_name, trigger_flag=_trigger_flag))
+        command_capture = capture_pane
     else:
-        from wrapper_unix import get_activity_checker, run_agent
+        from wrapper_unix import capture_pane, get_activity_checker, run_agent
 
         _set_activity_checker(get_activity_checker(
             unix_session_name, trigger_flag=_trigger_flag, retry_state=_retry_state
         ))
+        command_capture = lambda: capture_pane(unix_session_name)
 
     run_kwargs = dict(
         command=command,

@@ -1,0 +1,103 @@
+import json
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import app
+import mcp_bridge
+import wrapper
+
+
+class ModelSwitchTests(unittest.TestCase):
+    _routes = tuple(app.app.router.routes)
+    MODEL = "gpt-6-luna --reasoning=max"
+
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.data = Path(workspace.name)
+        test_app = FastAPI()
+        test_app.router.routes.extend(self._routes)
+        for attr in (
+            "app", "session_token", "config", "registry", "retry_watchdog", "store",
+            "router", "rules", "summaries", "jobs", "schedules", "agents",
+            "session_store", "session_engine", "room_settings", "ws_clients",
+            "agent_hats", "_event_loop",
+        ):
+            patcher = patch.object(app, attr, test_app if attr == "app" else getattr(app, attr))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with patch("threading.Thread.start"):
+            app.configure(
+                {"server": {"data_dir": workspace.name},
+                 "agents": {"codex": {"models": [self.MODEL]}}},
+                session_token="dashboard",
+            )
+        bridge = patch.multiple(mcp_bridge, _presence={}, _activity={}, _activity_ts={})
+        bridge.start()
+        self.addCleanup(bridge.stop)
+        self.client = TestClient(test_app, base_url="http://127.0.0.1:8300",
+                                 client=("127.0.0.1", 1234))
+        self.addCleanup(self.client.close)
+        self.headers = {"x-session-token": "dashboard"}
+        self.registration = self.client.post("/api/register", json={"base": "codex"}).json()
+
+    def _queue(self):
+        path = self.data / "codex_queue.jsonl"
+        return [json.loads(line) for line in path.read_text("utf-8").splitlines()] if path.exists() else []
+
+    def test_model_endpoint_whitelists_and_queues_a_command(self):
+        endpoint = "/api/agent/codex/model"
+        self.assertEqual(self.client.post(endpoint, json={"model": self.MODEL}).status_code, 403)
+        denied = self.client.post(endpoint, json={"model": "unlisted"}, headers=self.headers)
+        self.assertEqual(denied.status_code, 400)
+        self.assertEqual(self._queue(), [])
+
+        response = self.client.post(endpoint, json={"model": self.MODEL}, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._queue()[-1]["kind"], "command")
+        self.assertEqual(self._queue()[-1]["text"], f"/model {self.MODEL}")
+        self.assertEqual(app.registry.get_agent_config()["codex"]["current_model"], self.MODEL)
+
+    def test_wrapper_injects_command_raw_and_accepts_model_confirmation(self):
+        entries = wrapper._latest_queue_entries([
+            {"channel": "general", "text": "mention"},
+            {"channel": "general", "kind": "command", "text": "/model opus"},
+        ])
+        self.assertEqual([entry["text"] for entry in entries], ["mention", "/model opus"])
+
+        injected = []
+        idle_reported = threading.Event()
+        retry_state = {
+            "awaiting_idle": True,
+            "awaiting_since": time.monotonic(),
+            "retry_id": "in-flight",
+            "report": (None, None),
+            "idle_reported": idle_reported,
+        }
+
+        def stop_after_command_wait(seconds):
+            if seconds != 1.5:
+                raise KeyboardInterrupt
+
+        with patch.object(wrapper, "take_triggers", side_effect=[
+            [json.dumps({"kind": "command", "channel": "general", "text": "/model opus"})], []
+        ]), patch.object(wrapper.time, "sleep", side_effect=stop_after_command_wait):
+            with self.assertRaises(KeyboardInterrupt):
+                wrapper._queue_watcher(
+                    lambda: ("codex", self.data / "codex_queue.jsonl"),
+                    injected.append,
+                    capture_fn=lambda: "Switch model? 1. Yes, switch",
+                    retry_state=retry_state,
+                )
+        self.assertEqual(injected, ["/model opus", ""])
+
+
+if __name__ == "__main__":
+    unittest.main()

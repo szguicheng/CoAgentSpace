@@ -32,6 +32,7 @@ class Instance:
     registered_at: float = field(default_factory=time.time)
     tmux_session: str | None = None
     wrapper_pid: int | None = None
+    current_model: str | None = None
 
 
 class RuntimeRegistry:
@@ -546,12 +547,25 @@ class RuntimeRegistry:
             return {n: _inst_dict(i) for n, i in self._instances.items()}
 
     def get_agent_config(self) -> dict[str, dict]:
-        """For WebSocket 'agents' message: {name: {color, label, base, state}}."""
+        """For WebSocket 'agents' message, including model options when configured."""
         with self._lock:
-            return {
-                n: {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
-                for n, i in self._instances.items()
-            }
+            result = {}
+            for n, i in self._instances.items():
+                entry = {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
+                models = self._bases.get(i.base, {}).get("models", [])
+                if isinstance(models, list) and models:
+                    entry.update(models=models, current_model=i.current_model)
+                result[n] = entry
+            return result
+
+    def set_current_model(self, name: str, model: str) -> bool:
+        with self._lock:
+            inst = self._instances.get(name)
+            if not inst:
+                return False
+            inst.current_model = model
+        self._notify()
+        return True
 
     def get_all_names(self) -> list[str]:
         with self._lock:

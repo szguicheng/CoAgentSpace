@@ -253,6 +253,27 @@ kernel32.ReadConsoleOutputW.argtypes = [
 kernel32.ReadConsoleOutputW.restype = wintypes.BOOL
 
 
+def capture_pane():
+    handle = kernel32.GetStdHandle(STD_OUTPUT_HANDLE)
+    info = _CONSOLE_SCREEN_BUFFER_INFO()
+    if not kernel32.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)):
+        return ""
+    rect = info.srWindow
+    width = rect.Right - rect.Left + 1
+    height = rect.Bottom - rect.Top + 1
+    if width <= 0 or height <= 0:
+        return ""
+    size = _COORD(width, height)
+    chars = (_CHAR_INFO * (width * height))()
+    read_rect = _SMALL_RECT(rect.Left, rect.Top, rect.Right, rect.Bottom)
+    if not kernel32.ReadConsoleOutputW(handle, chars, size, _COORD(0, 0), ctypes.byref(read_rect)):
+        return ""
+    return "\n".join(
+        "".join(chars[y * width + x].Char.UnicodeChar for x in range(width)).rstrip()
+        for y in range(height)
+    )
+
+
 def get_activity_checker(pid_holder, agent_name="unknown", trigger_flag=None):
     """Return a callable that detects agent activity by diffing visible characters.
 

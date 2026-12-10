@@ -1974,6 +1974,25 @@ async def trigger_agent_silent(request: Request):
     return {"ok": True, "triggered": targets}
 
 
+@app.post("/api/agent/{agent_name}/model")
+async def set_agent_model(agent_name: str, request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    instance = registry.get_instance(agent_name) if registry else None
+    if not instance or instance.get("state") != "active":
+        return JSONResponse({"error": "agent is not active"}, status_code=404)
+    base_config = registry.get_base_config(instance["base"]) or {}
+    models = base_config.get("models", [])
+    model = body.get("model") if isinstance(body, dict) else None
+    if not isinstance(models, list) or not isinstance(model, str) or model not in models:
+        return JSONResponse({"error": "model is not allowed"}, status_code=400)
+    agents.trigger_sync(agent_name, f"/model {model}", kind="command")
+    registry.set_current_model(agent_name, model)
+    return {"ok": True, "model": model}
+
+
 @app.post("/api/jobs")
 async def create_job(request: Request):
     """Create a new job."""

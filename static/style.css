@@ -2594,6 +2594,21 @@ pre:hover .code-copy-btn { opacity: 1; }
     margin-bottom: var(--space-md, 12px);
 }
 .pill-popover-section:last-child { margin-bottom: 0; }
+.pill-popover-model {
+    width: 100%;
+    background: var(--bg-input, var(--black-20));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 6px 8px;
+    color: var(--text);
+    font: inherit;
+}
+.pill-popover-note {
+    margin: 6px 0 0;
+    color: var(--text-dim);
+    font-size: 11px;
+    line-height: 1.4;
+}
 .pill-popover-label {
     display: block;
     font-size: 11px;
