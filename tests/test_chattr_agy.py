@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import chattr
+import coagent
 
 
 class ChattrAntigravityLaunchTests(unittest.TestCase):
@@ -33,11 +33,11 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
     def launch_detached(self, project_meta, args=None):
         process = type("Process", (), {"pid": 4321, "poll": lambda self: None})()
         with (
-            mock.patch.object(chattr, "_start_server", return_value=False),
-            mock.patch.object(chattr.subprocess, "Popen", return_value=process) as popen,
-            mock.patch.object(chattr.time, "sleep"),
+            mock.patch.object(coagent, "_start_server", return_value=False),
+            mock.patch.object(coagent.subprocess, "Popen", return_value=process) as popen,
+            mock.patch.object(coagent.time, "sleep"),
         ):
-            chattr._cmd_agent(project_meta, "agy", args or ["-d", "--no-open"])
+            coagent._cmd_agent(project_meta, "agy", args or ["-d", "--no-open"])
         return popen
 
     def test_project_b_can_start_while_project_a_antigravity_is_running(self):
@@ -59,13 +59,13 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
         (project_a_root / "meta.json").write_text(json.dumps(project_a))
 
         def sessions(prefix=None):
-            all_sessions = ["agentchattr-project-a-antigravity"]
+            all_sessions = ["coagentspace-project-a-antigravity"]
             return [s for s in all_sessions if prefix is None or s.startswith(prefix)]
 
         with (
-            mock.patch.object(chattr, "PROJECTS_ROOT", projects_root),
-            mock.patch.object(chattr, "_list_tmux_sessions", side_effect=sessions),
-            mock.patch.object(chattr, "_stop_single_agent") as stop_agent,
+            mock.patch.object(coagent, "PROJECTS_ROOT", projects_root),
+            mock.patch.object(coagent, "_list_tmux_sessions", side_effect=sessions),
+            mock.patch.object(coagent, "_stop_single_agent") as stop_agent,
         ):
             popen = self.launch_detached(self.meta, ["-d", "--no-open", "--switch"])
 
@@ -73,14 +73,14 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
         stop_agent.assert_not_called()
 
     def test_same_project_duplicate_antigravity_is_rejected(self):
-        session = f"agentchattr-{self.meta['session_prefix']}-antigravity"
+        session = f"coagentspace-{self.meta['session_prefix']}-antigravity"
         with (
-            mock.patch.object(chattr, "_start_server") as start_server,
-            mock.patch.object(chattr.subprocess, "Popen") as popen,
-            mock.patch.object(chattr, "_list_tmux_sessions", return_value=[session]),
+            mock.patch.object(coagent, "_start_server") as start_server,
+            mock.patch.object(coagent.subprocess, "Popen") as popen,
+            mock.patch.object(coagent, "_list_tmux_sessions", return_value=[session]),
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
-            chattr._cmd_agent(self.meta, "agy", ["--switch", "-d", "--no-open"])
+            coagent._cmd_agent(self.meta, "agy", ["--switch", "-d", "--no-open"])
 
         self.assertIn("already running in this project", output.getvalue())
         start_server.assert_not_called()
@@ -88,29 +88,29 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
 
     def test_stopping_antigravity_removes_its_workspace_and_legacy_entries(self):
         with (
-            mock.patch.object(chattr, "_find_instance_state", return_value=None),
-            mock.patch.object(chattr, "_legacy_instance_state", return_value={
+            mock.patch.object(coagent, "_find_instance_state", return_value=None),
+            mock.patch.object(coagent, "_legacy_instance_state", return_value={
                 "base": "antigravity", "name": "antigravity", "pid": None,
                 "tmux_session": None, "legacy_pids": [],
             }),
-            mock.patch.object(chattr, "_list_tmux_sessions", return_value=[]),
-            mock.patch.object(chattr, "cleanup_workspace_plugin") as cleanup_plugin,
-            mock.patch.object(chattr, "cleanup_legacy_mcp_config") as cleanup_global,
+            mock.patch.object(coagent, "_list_tmux_sessions", return_value=[]),
+            mock.patch.object(coagent, "cleanup_workspace_plugin") as cleanup_plugin,
+            mock.patch.object(coagent, "cleanup_legacy_mcp_config") as cleanup_global,
         ):
-            chattr._cmd_stop_agent(self.meta, "agy")
+            coagent._cmd_stop_agent(self.meta, "agy")
 
         cleanup_plugin.assert_called_once_with(Path(self.meta["project_dir"]))
         cleanup_global.assert_called_once_with(self.meta["mcp_http_port"])
 
     def test_stopping_project_removes_runtime_plugin(self):
         with (
-            mock.patch.object(chattr, "_list_tmux_sessions", return_value=[]),
-            mock.patch.object(chattr.subprocess, "run"),
-            mock.patch.object(chattr, "_stop_server"),
-            mock.patch.object(chattr, "cleanup_workspace_plugin") as cleanup_plugin,
-            mock.patch.object(chattr, "cleanup_legacy_mcp_config") as cleanup_global,
+            mock.patch.object(coagent, "_list_tmux_sessions", return_value=[]),
+            mock.patch.object(coagent.subprocess, "run"),
+            mock.patch.object(coagent, "_stop_server"),
+            mock.patch.object(coagent, "cleanup_workspace_plugin") as cleanup_plugin,
+            mock.patch.object(coagent, "cleanup_legacy_mcp_config") as cleanup_global,
         ):
-            chattr._stop_project(self.meta)
+            coagent._stop_project(self.meta)
 
         cleanup_plugin.assert_called_once_with(Path(self.meta["project_dir"]))
         cleanup_global.assert_called_once_with(self.meta["mcp_http_port"])
@@ -125,24 +125,24 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
         config.write_text(json.dumps(data))
         with (
             mock.patch.object(Path, "home", return_value=self.root),
-            mock.patch.object(chattr, "_list_tmux_sessions", return_value=[]),
-            mock.patch.object(chattr.subprocess, "run"),
-            mock.patch.object(chattr, "_stop_server"),
+            mock.patch.object(coagent, "_list_tmux_sessions", return_value=[]),
+            mock.patch.object(coagent.subprocess, "run"),
+            mock.patch.object(coagent, "_stop_server"),
         ):
-            chattr._stop_project(self.meta)
+            coagent._stop_project(self.meta)
             self.assertEqual(json.loads(config.read_text()), data)
 
             data["mcpServers"]["agentchattr"]["url"] = (
                 f"http://127.0.0.1:{self.meta['mcp_http_port']}/mcp"
             )
             config.write_text(json.dumps(data))
-            chattr._stop_project(self.meta)
+            coagent._stop_project(self.meta)
 
         self.assertEqual(json.loads(config.read_text()), {"mcpServers": {"other": {"command": "other"}}})
 
     def test_help_describes_per_project_antigravity_and_switch_compatibility(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            chattr._print_help()
+            coagent._print_help()
 
         self.assertIn("one instance per project", output.getvalue())
         self.assertIn("accepted for compatibility", output.getvalue())

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description="Start agentchattr (web UI + MCP server).",
+        description="Start CoAgentSpace (web UI + MCP server).",
         epilog="Flags override config.toml for this invocation. The same flags "
                "are also accepted by wrapper.py and wrapper_api.py so a launcher "
                "can isolate per-project instances by passing matching values to "
@@ -46,10 +46,8 @@ def main():
     # wrappers use identical extraction logic.
     cli_args = _parse_args()
     import html as html_lib
-    import os
-    room_title = cli_args.title or os.environ.get("AGENTCHATTR_TITLE") or Path.cwd().name
-
-    from config_loader import apply_cli_overrides, load_config
+    from config_loader import apply_cli_overrides, get_env_override, load_config
+    room_title = cli_args.title or get_env_override("TITLE") or Path.cwd().name
     apply_cli_overrides()
 
     config_path = ROOT / "config.toml"
@@ -58,7 +56,7 @@ def main():
         sys.exit(1)
 
     config = load_config(ROOT)
-    prefix = cli_args.session_prefix or os.environ.get("AGENTCHATTR_SESSION_PREFIX")
+    prefix = cli_args.session_prefix or get_env_override("SESSION_PREFIX")
     if prefix:
         config.setdefault("server", {})["session_prefix"] = prefix
 
@@ -117,8 +115,8 @@ def main():
         html = (static_dir / "index.html").read_text("utf-8")
         if room_title:
             safe_title = html_lib.escape(room_title)
-            html = html.replace("<title>agentchattr</title>", f"<title>{safe_title}</title>", 1)
-            html = html.replace('<h1 id="room-title">agentchattr</h1>', f'<h1 id="room-title">{safe_title}</h1>', 1)
+            html = html.replace("<title>CoAgentSpace</title>", f"<title>{safe_title}</title>", 1)
+            html = html.replace('<h1 id="room-title">CoAgentSpace</h1>', f'<h1 id="room-title">{safe_title}</h1>', 1)
         injected = html.replace(
             "</head>",
             f'<script>window.__SESSION_TOKEN__="{session_token}";</script>\n</head>',
@@ -143,7 +141,7 @@ def main():
     # --- Security: warn if binding to a non-localhost address ---
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(f"\n  !! SECURITY WARNING — binding to {host} !!")
-        print("  This exposes agentchattr to your local network.")
+        print("  This exposes CoAgentSpace to your local network.")
         print()
         print("  Risks:")
         print("  - No TLS: traffic (including session token) is plaintext")
@@ -165,7 +163,7 @@ def main():
                 print("  Aborted.\n")
                 sys.exit(1)
 
-    print(f"\n  agentchattr")
+    print(f"\n  CoAgentSpace")
     print(f"  Web UI:  http://{host}:{port}")
     print(f"  MCP HTTP: http://{host}:{http_port}/mcp  (Claude, Codex)")
     print(f"  MCP SSE:  http://{host}:{sse_port}/sse   (Gemini)")

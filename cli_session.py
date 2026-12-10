@@ -84,7 +84,7 @@ class CliSession:
         self.resuming = bool(self.session_id)
         if self.agent == "antigravity" and not any(arg.split("=", 1)[0] == "--log-file" for arg in extra_args):
             # This log is exclusive to the launched process, even if two TUIs share the cwd.
-            with tempfile.NamedTemporaryFile(prefix="agentchattr-agy-", suffix=".log", delete=False) as log:
+            with tempfile.NamedTemporaryFile(prefix="coagentspace-agy-", suffix=".log", delete=False) as log:
                 self._agy_log = Path(log.name)
             extra_args = ["--log-file", str(self._agy_log), *extra_args]
         if self.resuming:

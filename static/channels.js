@@ -128,7 +128,7 @@ async function switchChannel(name) {
     // Swap the sticky @-mention toggles to this channel's remembered set
     if (window._onChannelSwitchMentions) window._onChannelSwitchMentions(prevChannel, name);
     window.channelUnread[name] = 0;
-    localStorage.setItem('agentchattr-channel', name);
+    localStorage.setItem('coagentspace-channel', name);
     window.onMessageSearchChannelChanged?.();
     window.updateDocumentTitle?.();
     filterMessagesByChannel();
@@ -276,7 +276,7 @@ function showChannelRenameDialog(oldName, mode = 'sidebar') {
             window.ws.send(JSON.stringify({ type: 'channel_rename', old_name: oldName, new_name: newName }));
             if (window.activeChannel === oldName) {
                 window._setActiveChannel(newName);
-                localStorage.setItem('agentchattr-channel', newName);
+                localStorage.setItem('coagentspace-channel', newName);
                 Store.set('activeChannel', newName);
             }
         }

@@ -1,4 +1,4 @@
-/* agentchattr — WebSocket client */
+/* CoAgentSpace WebSocket client */
 
 // Session token injected by the server into the HTML page.
 // Sent with every API call and WebSocket connection to authenticate.
@@ -36,18 +36,18 @@ let unreadCount = 0;    // messages received while scrolled up
 let lastMessageDate = null;  // track date for dividers (general channel)
 let lastMessageDates = {};  // { channel: dateString } for per-channel dividers
 let soundEnabled = false;  // suppress sounds during initial history load
-let activeChannel = localStorage.getItem('agentchattr-channel') || 'general';
+let activeChannel = window.readCoAgentPreference('coagentspace-channel') || 'general';
 let channelList = ['general'];
 let channelUnread = {};  // { channelName: count }
 let agentHats = {};  // { agent_name: svg_string }
 window.customRoles = [];  // saved custom roles from settings
-let colorOverrides = JSON.parse(localStorage.getItem('agentchattr-color-overrides') || '{}');
+let colorOverrides = JSON.parse(window.readCoAgentPreference('coagentspace-color-overrides') || '{}');
 let schedulesList = [];  // array of schedule objects from server
 let documentTitle = document.title;
 let needsInputByAgent = Object.create(null);
 let awayUnread = 0;  // active-channel messages from others while the tab is unfocused
 window.addEventListener('focus', () => { awayUnread = 0; updateDocumentTitle(); });
-let needsInputPermissionRequested = localStorage.getItem('agentchattr-needs-input-notification-requested') === '1';
+let needsInputPermissionRequested = window.readCoAgentPreference('coagentspace-needs-input-notification-requested') === '1';
 
 // Expose globals that extracted modules (sessions.js, jobs.js) read via window.*
 // Using defineProperty so live values are always returned.
@@ -99,7 +99,7 @@ const SOUND_OPTIONS = [
 ];
 const DEFAULT_SOUND = 'soft-chime';
 const CROSS_CHANNEL_SOUND = 'pluck';
-let soundPrefs = JSON.parse(localStorage.getItem('agentchattr-sounds') || '{}');
+let soundPrefs = JSON.parse(window.readCoAgentPreference('coagentspace-sounds') || '{}');
 const soundCache = {};
 
 function playNotificationSound(sender) {
@@ -130,7 +130,7 @@ function requestNeedsInputNotificationPermission() {
     if (!window.Notification || window.Notification.permission !== 'default' ||
         needsInputPermissionRequested) return;
     needsInputPermissionRequested = true;
-    localStorage.setItem('agentchattr-needs-input-notification-requested', '1');
+    localStorage.setItem('coagentspace-needs-input-notification-requested', '1');
     window.Notification.requestPermission();
 }
 
@@ -140,7 +140,7 @@ function notifyNeedsInput(name) {
     const label = agentConfig[name]?.label || name;
     new window.Notification(`${label} is waiting for your input`, {
         body: 'Click its status pill to open the live terminal.',
-        tag: `agentchattr-needs-input-${name}`,
+        tag: `coagentspace-needs-input-${name}`,
     });
 }
 
@@ -251,7 +251,7 @@ function buildSoundSettings() {
         select.addEventListener('change', () => {
             const val = select.value;
             soundPrefs[name] = val;
-            localStorage.setItem('agentchattr-sounds', JSON.stringify(soundPrefs));
+            localStorage.setItem('coagentspace-sounds', JSON.stringify(soundPrefs));
             if (val && val !== 'none') {
                 if (!soundCache[val]) soundCache[val] = new Audio(`/static/sounds/${val}.mp3`);
                 soundCache[val].currentTime = 0;
@@ -299,41 +299,6 @@ function getAvatarSvg(sender) {
     return USER_AVATAR;
 }
 
-// --- Update check ---
-
-async function checkForUpdate() {
-    try {
-        const resp = await fetch('/api/version_check', {
-            headers: { 'X-Session-Token': SESSION_TOKEN },
-        });
-        if (!resp.ok) return;
-        const data = await resp.json();
-        const pill = document.getElementById('update-pill');
-        if (!pill) return;
-
-        const dismissed = localStorage.getItem('agentchattr-dismissed-version');
-        if (data.state === 'current' || data.state === 'unknown' || dismissed === data.latest) {
-            pill.classList.add('hidden');
-            return;
-        }
-
-        const label = data.state === 'upstream_update' ? 'Upstream update available' : 'Update available';
-        pill.href = data.url || 'https://github.com/bcurts/agentchattr/releases';
-        pill.innerHTML = `<span>${label}</span><button class="update-dismiss" onclick="dismissUpdate(event, ${escapeJsArg(data.latest)})" title="Dismiss">&times;</button>`;
-        pill.classList.remove('hidden');
-    } catch {
-        // Silent fail -- version check should never block the UI
-    }
-}
-
-function dismissUpdate(e, version) {
-    e.preventDefault();
-    e.stopPropagation();
-    localStorage.setItem('agentchattr-dismissed-version', version);
-    const pill = document.getElementById('update-pill');
-    if (pill) pill.classList.add('hidden');
-}
-
 // --- Init ---
 
 function init() {
@@ -353,7 +318,6 @@ function init() {
     Jobs.init();
     Sessions.init();
     Channels.init();
-    checkForUpdate();
 }
 
 let serverPlatform = 'win32';  // default, updated on connect
@@ -674,7 +638,7 @@ function connectWebSocket() {
             // Update active channel if we were on the renamed one
             if (activeChannel === event.old_name) {
                 activeChannel = event.new_name;
-                localStorage.setItem('agentchattr-channel', event.new_name);
+                localStorage.setItem('coagentspace-channel', event.new_name);
                 Store.set('activeChannel', event.new_name);
             }
             updateDocumentTitle();
@@ -2113,7 +2077,7 @@ function showPillPopover(pillEl, opts) {
     // --- Color picker handlers ---
     const applyColorOverride = (color) => {
         colorOverrides[opts.name] = color;
-        localStorage.setItem('agentchattr-color-overrides', JSON.stringify(colorOverrides));
+        localStorage.setItem('coagentspace-color-overrides', JSON.stringify(colorOverrides));
         // Update pill color
         const pillToUpdate = document.getElementById(`status-${opts.name}`);
         if (pillToUpdate) pillToUpdate.style.setProperty('--agent-color', color);
@@ -2156,7 +2120,7 @@ function showPillPopover(pillEl, opts) {
         resetBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             delete colorOverrides[opts.name];
-            localStorage.setItem('agentchattr-color-overrides', JSON.stringify(colorOverrides));
+            localStorage.setItem('coagentspace-color-overrides', JSON.stringify(colorOverrides));
             const defaultColor = opts.color || '#888';
             const pillToUpdate = document.getElementById(`status-${opts.name}`);
             if (pillToUpdate) pillToUpdate.style.setProperty('--agent-color', defaultColor);
@@ -2467,7 +2431,7 @@ function applySettings(data) {
         // If active channel was deleted, switch to general
         if (!channelList.includes(activeChannel)) {
             activeChannel = 'general';
-            localStorage.setItem('agentchattr-channel', 'general');
+            localStorage.setItem('coagentspace-channel', 'general');
             Store.set('activeChannel', 'general');
             filterMessagesByChannel();
         }
@@ -2585,7 +2549,7 @@ async function exportHistory() {
         const blob = await resp.blob();
         const disposition = resp.headers.get('Content-Disposition') || '';
         const match = disposition.match(/filename="(.+?)"/);
-        const filename = match ? match[1] : 'agentchattr-export.zip';
+        const filename = match ? match[1] : 'coagentspace-export.zip';
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = filename;

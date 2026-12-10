@@ -7,7 +7,7 @@ const TERMINAL_COLORS = [
 const TERMINAL_PASTE_LIMIT = 4096;
 const TERMINAL_CTRL_C_CONFIRM_MS = 1200;
 const TERMINAL_LAYOUT_SETTLE_MS = 220;
-const TERMINAL_WIDTH_KEY = 'agentchattr-terminal-width';
+const TERMINAL_WIDTH_KEY = 'coagentspace-terminal-width';
 
 let screenSocket = null;
 let terminalAgent = '';
@@ -619,7 +619,7 @@ function setupTerminalPanel() {
     const panel = document.getElementById('terminal-panel');
     const grip = document.getElementById('terminal-grip');
     const app = document.getElementById('app');
-    const savedWidth = Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY));
+    const savedWidth = Number(window.readCoAgentPreference(TERMINAL_WIDTH_KEY));
     if (savedWidth > 0 && Number.isFinite(savedWidth)) {
         terminalWidthPreferenceSaved = true;
         app.style.setProperty('--terminal-pane-width', savedWidth + 'px');

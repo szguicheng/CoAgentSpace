@@ -7,14 +7,14 @@ Per-invocation overrides: the following environment variables, if set,
 override values from config.toml. This lets dotfiles/launcher layers run
 isolated instances per project without editing the repo's config file.
 
-  AGENTCHATTR_DATA_DIR        → server.data_dir
-  AGENTCHATTR_PORT            → server.port           (int)
-  AGENTCHATTR_MCP_HTTP_PORT   → mcp.http_port         (int)
-  AGENTCHATTR_MCP_SSE_PORT    → mcp.sse_port          (int)
-  AGENTCHATTR_UPLOAD_DIR      → images.upload_dir
+  COAGENTSPACE_DATA_DIR        → server.data_dir
+  COAGENTSPACE_PORT            → server.port           (int)
+  COAGENTSPACE_MCP_HTTP_PORT   → mcp.http_port         (int)
+  COAGENTSPACE_MCP_SSE_PORT    → mcp.sse_port          (int)
+  COAGENTSPACE_UPLOAD_DIR      → images.upload_dir
 
 Relative paths in env var overrides resolve against the current working
-directory (where the user invoked the command from), not agentchattr's
+directory (where the user invoked the command from), not CoAgentSpace's
 install directory.
 """
 
@@ -29,28 +29,33 @@ ROOT = Path(__file__).parent
 
 # Mapping: env var name → (config section, key, is_int)
 _ENV_OVERRIDES = [
-    ("AGENTCHATTR_DATA_DIR",      "server", "data_dir",   False),
-    ("AGENTCHATTR_PORT",          "server", "port",       True),
-    ("AGENTCHATTR_MCP_HTTP_PORT", "mcp",    "http_port",  True),
-    ("AGENTCHATTR_MCP_SSE_PORT",  "mcp",    "sse_port",   True),
-    ("AGENTCHATTR_UPLOAD_DIR",    "images", "upload_dir", False),
+    ("COAGENTSPACE_DATA_DIR",      "server", "data_dir",   False),
+    ("COAGENTSPACE_PORT",          "server", "port",       True),
+    ("COAGENTSPACE_MCP_HTTP_PORT", "mcp",    "http_port",  True),
+    ("COAGENTSPACE_MCP_SSE_PORT",  "mcp",    "sse_port",   True),
+    ("COAGENTSPACE_UPLOAD_DIR",    "images", "upload_dir", False),
 ]
 
 # Mapping: CLI flag → env var (for apply_cli_overrides)
 CLI_OVERRIDE_FLAGS = [
-    ("--data-dir",      "AGENTCHATTR_DATA_DIR"),
-    ("--port",          "AGENTCHATTR_PORT"),
-    ("--mcp-http-port", "AGENTCHATTR_MCP_HTTP_PORT"),
-    ("--mcp-sse-port",  "AGENTCHATTR_MCP_SSE_PORT"),
-    ("--upload-dir",    "AGENTCHATTR_UPLOAD_DIR"),
+    ("--data-dir",      "COAGENTSPACE_DATA_DIR"),
+    ("--port",          "COAGENTSPACE_PORT"),
+    ("--mcp-http-port", "COAGENTSPACE_MCP_HTTP_PORT"),
+    ("--mcp-sse-port",  "COAGENTSPACE_MCP_SSE_PORT"),
+    ("--upload-dir",    "COAGENTSPACE_UPLOAD_DIR"),
 ]
 
 
-def tmux_room_prefix(port: int, session_prefix: str | None = None) -> str:
+def get_env_override(suffix: str) -> str | None:
+    return os.environ.get(f"COAGENTSPACE_{suffix}", os.environ.get(f"AGENTCHATTR_{suffix}"))
+
+
+def tmux_room_prefix(port: int, session_prefix: str | None = None, *, legacy: bool = False) -> str:
+    product = "agentchattr" if legacy else "coagentspace"
     if session_prefix:
         safe_prefix = re.sub(r"[^A-Za-z0-9_-]+", "-", session_prefix).strip("-")
-        return f"agentchattr-{safe_prefix}-"
-    return "agentchattr-" if port == 8300 else f"agentchattr-{port}-"
+        return f"{product}-{safe_prefix}-"
+    return f"{product}-" if port == 8300 else f"{product}-{port}-"
 
 
 def agent_tmux_names(prefix: str, instance: dict) -> set[str]:
@@ -71,7 +76,7 @@ def apply_cli_overrides(argv: list[str] | None = None) -> None:
 
     Arguments after a literal `--` are treated as pass-through (e.g. for the
     agent CLI in wrapper.py) and are NOT scanned — `python wrapper.py claude
-    -- --port 9999` sets `--port 9999` on the agent, not on agentchattr.
+    -- --port 9999` sets `--port 9999` on the agent, not on CoAgentSpace.
     """
     if argv is None:
         argv = sys.argv
@@ -95,9 +100,9 @@ def apply_cli_overrides(argv: list[str] | None = None) -> None:
 
 
 def _apply_env_overrides(config: dict) -> None:
-    """Apply AGENTCHATTR_* env vars to the config dict in-place."""
+    """Apply COAGENTSPACE_* env vars to the config dict in-place."""
     for env_var, section, key, is_int in _ENV_OVERRIDES:
-        raw = os.environ.get(env_var)
+        raw = get_env_override(env_var.removeprefix("COAGENTSPACE_"))
         if raw is None or raw == "":
             continue
         if is_int:
@@ -108,7 +113,7 @@ def _apply_env_overrides(config: dict) -> None:
                 continue
         else:
             # Path values: resolve relative paths against current working dir,
-            # not against agentchattr's install directory.
+            # not against CoAgentSpace's install directory.
             p = Path(raw)
             if not p.is_absolute():
                 p = (Path.cwd() / p).resolve()
@@ -124,7 +129,7 @@ def load_config(root: Path | None = None) -> dict:
     Only the [agents] section is merged — local entries are added alongside
     (not replacing) the agents defined in config.toml.
 
-    AGENTCHATTR_* environment variables override values from config.toml
+    COAGENTSPACE_* environment variables override values from config.toml
     (see module docstring for the list).
     """
     root = root or ROOT

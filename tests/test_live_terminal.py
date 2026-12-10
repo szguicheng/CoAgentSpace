@@ -52,12 +52,12 @@ class LiveTerminalTests(unittest.TestCase):
         capture = AsyncMock(return_value="\x1b[32mReady\x1b[0m")
         with patch.object(app, "_capture_terminal", capture):
             self.assertEqual(self.client.get(url).status_code, 403)
-            self.assertEqual(self.heartbeat("agentchattr-other-codex").status_code, 200)
+            self.assertEqual(self.heartbeat("coagentspace-other-codex").status_code, 200)
             self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
-            self.heartbeat("agentchattr-room-ab12-codex-2")
+            self.heartbeat("coagentspace-room-ab12-codex-2")
             self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
             capture.assert_not_awaited()
-            self.heartbeat("agentchattr-room-ab12-codex")
+            self.heartbeat("coagentspace-room-ab12-codex")
             capture.return_value = {
                 "data": "\x1b[32mReady\x1b[0m",
                 "cols": 132,
@@ -66,8 +66,8 @@ class LiveTerminalTests(unittest.TestCase):
             self.assertEqual(self.client.get(url, headers=self.headers).json(), {
                 "type": "screen", "data": "\x1b[32mReady\x1b[0m", "cols": 132, "rows": 40,
             })
-            capture.assert_awaited_once_with("agentchattr-room-ab12-codex")
-            self.assertEqual(self.client.get("/api/agent/agentchattr-other-codex/screen", headers=self.headers).status_code, 404)
+            capture.assert_awaited_once_with("coagentspace-room-ab12-codex")
+            self.assertEqual(self.client.get("/api/agent/coagentspace-other-codex/screen", headers=self.headers).status_code, 404)
 
     def test_stream_authenticates_and_skips_unchanged_frames(self):
         path = "/ws/agent/codex/screen"
@@ -75,7 +75,7 @@ class LiveTerminalTests(unittest.TestCase):
             with self.client.websocket_connect(path) as stream:
                 stream.receive_json()
         self.assertEqual(denied.exception.code, 4003)
-        self.heartbeat("agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex")
         capture = AsyncMock(side_effect=[
             {"data": "start", "cols": 80, "rows": 24},
             {"data": "start", "cols": 80, "rows": 24},
@@ -92,7 +92,7 @@ class LiveTerminalTests(unittest.TestCase):
             self.assertEqual(capture.await_count, 3)
 
     def test_stream_sends_frame_when_tmux_dimensions_change(self):
-        self.heartbeat("agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex")
         capture = AsyncMock(side_effect=[
             {"data": "same", "cols": 80, "rows": 24},
             {"data": "same", "cols": 80, "rows": 24},
@@ -115,7 +115,7 @@ class LiveTerminalTests(unittest.TestCase):
         self.assertEqual(capture.await_count, 4)
 
     def test_stream_resizes_tmux_to_the_drawer_and_releases_on_close(self):
-        self.heartbeat("agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex")
         tmux = AsyncMock()
         with patch.object(app, "_capture_terminal", AsyncMock(return_value={
             "data": "x", "cols": 80, "rows": 24,
@@ -125,20 +125,20 @@ class LiveTerminalTests(unittest.TestCase):
                 stream.receive_json()
                 stream.send_json({"type": "resize", "cols": 5000, "rows": 40})
                 stream.send_json({"type": "resize", "cols": 132, "rows": 40})
-        target = "=agentchattr-room-ab12-codex:"
+        target = "=coagentspace-room-ab12-codex:"
         self.assertEqual([c.args[0] for c in tmux.await_args_list], [
             ["resize-window", "-t", target, "-x", "132", "-y", "40"],
             ["set-option", "-w", "-u", "-t", target, "window-size"],
         ])
 
     def test_capture_command_returns_screen_and_pane_dimensions(self):
-        self.heartbeat("agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex")
         proc = AsyncMock()
         proc.returncode = 0
         proc.communicate.return_value = (
-            b"AGENTCHATTR_FRAME 132 40\n\x1b[32mReady\x1b[0m\n", None,
+            b"COAGENTSPACE_FRAME 132 40\n\x1b[32mReady\x1b[0m\n", None,
         )
-        target = "=agentchattr-room-ab12-codex:"
+        target = "=coagentspace-room-ab12-codex:"
         with patch.object(app.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)) as run_tmux:
             response = self.client.get("/api/agent/codex/screen", headers=self.headers)
         self.assertEqual(response.json(), {
@@ -146,7 +146,7 @@ class LiveTerminalTests(unittest.TestCase):
         })
         run_tmux.assert_awaited_once_with(
             "tmux", "display-message", "-p", "-t", target,
-            "AGENTCHATTR_FRAME #{window_width} #{window_height}", ";",
+            "COAGENTSPACE_FRAME #{window_width} #{window_height}", ";",
             "capture-pane", "-t", target, "-p", "-e", "-S", "-120",
             stdout=app.asyncio.subprocess.PIPE, stderr=app.asyncio.subprocess.DEVNULL,
         )
@@ -159,7 +159,7 @@ class LiveTerminalTests(unittest.TestCase):
         self.assertEqual(denied.exception.code, 4003)
 
     def test_terminal_keys_are_validated_limited_and_bound_to_the_open_pane(self):
-        self.heartbeat("agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex")
         tmux = AsyncMock()
         with patch.object(app, "_capture_terminal", AsyncMock(return_value={
             "data": "Ready", "cols": 80, "rows": 24,
@@ -171,7 +171,7 @@ class LiveTerminalTests(unittest.TestCase):
                 stream.send_json({"type": "keys", "keys": [{"text": "x" * 4097}]})
                 stream.send_json({"type": "keys", "keys": ["Up", "BTab", "y", {"text": "-ok\nnext\t\n"}, {"text": "你好"}, "Enter"]})
                 stream.send_json({"type": "keys", "keys": ["Down"] * 50})
-        target = "=agentchattr-room-ab12-codex:"
+        target = "=coagentspace-room-ab12-codex:"
         self.assertEqual([call.args[0] for call in tmux.await_args_list], [
             ["send-keys", "-t", target, "Up", "BTab"],
             ["send-keys", "-t", target, "-l", "--", "y"],
@@ -181,7 +181,7 @@ class LiveTerminalTests(unittest.TestCase):
         ])
 
     def test_terminal_input_does_not_follow_a_changed_binding(self):
-        self.heartbeat("agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex")
         tmux = AsyncMock()
         with patch.object(app, "_capture_terminal", AsyncMock(return_value={
             "data": "Ready", "cols": 80, "rows": 24,
@@ -232,8 +232,8 @@ class LiveTerminalTests(unittest.TestCase):
         self.assertEqual(app.registry.get_instance("codex-2")["identity_id"], second["identity_id"])
         again = self.client.post("/api/register", json={"base": "codex", "slot": 1, "label": "Primary"}).json()
         self.assertEqual((again["name"], again["slot"], again["label"]), ("codex-1", 1, "Primary"))
-        self.heartbeat("agentchattr-room-ab12-codex", again["token"])
-        self.assertEqual(app.registry.get_instance("codex-1")["tmux_session"], "agentchattr-room-ab12-codex")
+        self.heartbeat("coagentspace-room-ab12-codex", again["token"])
+        self.assertEqual(app.registry.get_instance("codex-1")["tmux_session"], "coagentspace-room-ab12-codex")
         self.assertEqual(app.registry.get_instance("codex-2")["label"], "Other")
 
 
@@ -262,15 +262,15 @@ class RegistryTerminalTests(unittest.TestCase):
         ) as tmux:
             run_agent("codex", [], ".", {}, None, "codex", True, lambda _: None)
         self.assertEqual(tmux.call_args_list[0].args[0],
-                         ["tmux", "kill-session", "-t", "=agentchattr-codex"])
+                         ["tmux", "kill-session", "-t", "=coagentspace-codex"])
 
     def test_terminal_binding_survives_renames_and_server_restart(self):
         with tempfile.TemporaryDirectory() as root:
             registry = RuntimeRegistry(root)
             registry.seed({"codex": {}})
             initial = registry.register("codex")
-            registry.set_terminal(initial["identity_id"], "agentchattr-room-codex", 123)
+            registry.set_terminal(initial["identity_id"], "coagentspace-room-codex", 123)
             registry.register("codex")
             rebound = RuntimeRegistry(root).resolve_token(initial["token"])
-            self.assertEqual(rebound["tmux_session"], "agentchattr-room-codex")
+            self.assertEqual(rebound["tmux_session"], "coagentspace-room-codex")
             self.assertEqual(rebound["wrapper_pid"], 123)

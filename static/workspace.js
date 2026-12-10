@@ -15,7 +15,7 @@
     const renameButton = document.getElementById('channel-rename-action');
     const deleteButton = document.getElementById('channel-delete-action');
     const compact = matchMedia('(max-width: 899px)');
-    const navigationKey = 'agentchattr-navigation-open';
+    const navigationKey = 'coagentspace-navigation-open';
     let channelScroll = null;
 
     function syncWorkspaceOverlay() {
@@ -42,7 +42,7 @@
     }
 
     function restoreNavigation() {
-        setNavigationOpen(!compact.matches && localStorage.getItem(navigationKey) !== 'false', false);
+        setNavigationOpen(!compact.matches && window.readCoAgentPreference(navigationKey) !== 'false', false);
     }
 
     window.setNavigationOpen = setNavigationOpen;

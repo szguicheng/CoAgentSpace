@@ -172,17 +172,17 @@ const titleContext = vm.createContext({
     unreadCount: 2,
     awayUnread: 0,
     channelUnread: { general: 1 },
-    documentTitle: 'agentchattr',
+    documentTitle: 'CoAgentSpace',
     document: { title: '' },
     needsInputByAgent: { codex: true },
     Object,
 });
 vm.runInContext(updateTitle, titleContext);
 vm.runInContext('updateDocumentTitle()', titleContext);
-assert.equal(titleContext.document.title, '⚠ (3) agentchattr', 'warning prefix keeps unread count');
+assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace', 'warning prefix keeps unread count');
 titleContext.needsInputByAgent.codex = false;
 vm.runInContext('updateDocumentTitle()', titleContext);
-assert.equal(titleContext.document.title, '(3) agentchattr');
+assert.equal(titleContext.document.title, '(3) CoAgentSpace');
 
 let permissionRequests = 0;
 const saved = [];
@@ -198,7 +198,7 @@ vm.runInContext(requestPermission, context);
 vm.runInContext('requestNeedsInputNotificationPermission()', context);
 vm.runInContext('requestNeedsInputNotificationPermission()', context);
 assert.equal(permissionRequests, 1, 'browser permission is requested at most once');
-assert.deepEqual(saved, [['agentchattr-needs-input-notification-requested', '1']]);
+assert.deepEqual(saved, [['coagentspace-needs-input-notification-requested', '1']]);
 
 let soundCalls = 0;
 const shown = [];

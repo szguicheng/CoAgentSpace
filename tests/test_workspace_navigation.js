@@ -18,7 +18,10 @@ function element(id) {
 
 const media = { matches: false, addEventListener(type, callback) { this[type] = callback; } };
 const preferences = new Map();
-const window = { activeChannel: 'review' };
+const window = {
+    activeChannel: 'review',
+    readCoAgentPreference(key) { return preferences.get(key) ?? null; },
+};
 const document = { getElementById: element, addEventListener(type, callback) { this[type] = callback; } };
 element('terminal-panel').classList.toggle('hidden', true);
 
@@ -32,13 +35,13 @@ assert.equal(element('sidebar-open').hidden, true);
 element('sidebar-close').click();
 assert.equal(element('channel-sidebar').inert, true);
 assert.equal(element('sidebar-open').hidden, false);
-assert.equal(preferences.get('agentchattr-navigation-open'), 'false');
+assert.equal(preferences.get('coagentspace-navigation-open'), 'false');
 element('sidebar-open').click();
-assert.equal(preferences.get('agentchattr-navigation-open'), 'true');
+assert.equal(preferences.get('coagentspace-navigation-open'), 'true');
 media.matches = true;
 media.change();
 assert.equal(element('channel-sidebar').inert, true);
-assert.equal(preferences.get('agentchattr-navigation-open'), 'true', 'narrow mode preserves the desktop preference');
+assert.equal(preferences.get('coagentspace-navigation-open'), 'true', 'narrow mode preserves the desktop preference');
 element('sidebar-open').click();
 assert.equal(element('workspace').inert, true);
 assert.equal(element('navigation-backdrop').hidden, false);

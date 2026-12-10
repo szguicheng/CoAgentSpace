@@ -1,4 +1,4 @@
-/* agentchattr design tokens */
+/* CoAgentSpace design tokens */
 
 :root {
     color-scheme: dark;
@@ -309,8 +309,6 @@ body.high-contrast {
     color: var(--text);
     font-size: 15px;
 }
-
-#channel-sidebar > .update-pill { margin: 0 10px 6px; }
 
 .workspace-nav-body {
     flex: 1;
@@ -889,50 +887,6 @@ body.high-contrast {
     border-color: var(--accent);
     box-shadow: none;
     outline: none;
-}
-
-/* Update available pill */
-.update-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--info);
-    font-size: 11px;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    padding: 3px 10px;
-    border: 1px solid color-mix(in srgb, var(--info) 35%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--info) 6%, transparent);
-    transition: background 0.15s, box-shadow 0.15s;
-}
-
-.update-pill:hover {
-    background: color-mix(in srgb, var(--info) 14%, transparent);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--info) 15%, transparent);
-}
-
-.update-pill .update-dismiss {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 14px;
-    height: 14px;
-    border: none;
-    background: none;
-    color: inherit;
-    opacity: 0.5;
-    cursor: pointer;
-    padding: 0;
-    font-size: 13px;
-    line-height: 1;
-    transition: opacity 0.15s;
-}
-.update-pill.hidden { display: none; }
-
-.update-pill .update-dismiss:hover {
-    opacity: 1;
 }
 
 /* --- Timeline --- */

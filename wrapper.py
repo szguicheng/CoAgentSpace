@@ -40,7 +40,7 @@ from trigger_queue import take_triggers
 
 ROOT = Path(__file__).parent
 
-SERVER_NAME = "agentchattr"
+SERVER_NAME = "coagentspace"
 
 
 # ---------------------------------------------------------------------------
@@ -51,7 +51,7 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
                               *, token: str = "", http_key: str = "httpUrl") -> Path:
     """Write/merge a settings-style JSON file with nested mcpServers config.
 
-    Preserves existing servers in the file — only updates the agentchattr entry.
+    Preserves existing servers in the file — only updates the CoAgentSpace entry.
 
     Gemini CLI 0.32+ expects:
       - "httpUrl" key (not "url") for streamable-http transport
@@ -72,6 +72,7 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
         except Exception:
             pass
     servers = existing.get("mcpServers", {})
+    servers.pop("agentchattr", None)
     # Default: Gemini-style "httpUrl" for HTTP. Override with http_key="url"
     # for providers that follow the standard MCP shape (e.g. CodeBuddy).
     if transport in ("http", "streamable-http"):
@@ -102,7 +103,8 @@ def _read_project_mcp_servers(project_dir: Path) -> dict:
         try:
             data = json.loads(mcp_file.read_text("utf-8"))
             servers = data.get("mcpServers", {})
-            # Remove agentchattr — we'll add our own authenticated version
+            # Replace existing CoAgentSpace entries with the authenticated instance.
+            servers.pop("agentchattr", None)
             servers.pop(SERVER_NAME, None)
             return servers
         except Exception:
@@ -126,7 +128,7 @@ def _write_claude_mcp_config(
     # Start with other project servers (e.g. unity-mcp)
     servers = dict(project_servers or {})
 
-    # Add agentchattr with bearer token for direct server auth
+    # Add CoAgentSpace with bearer token for direct server auth
     entry: dict = {"type": "http", "url": url}
     if token:
         entry["headers"] = {"Authorization": f"Bearer {token}"}
@@ -792,9 +794,9 @@ def main():
     import urllib.error
     import urllib.request
 
-    from config_loader import agent_tmux_names, apply_cli_overrides, load_config, tmux_room_prefix
+    from config_loader import agent_tmux_names, apply_cli_overrides, get_env_override, load_config, tmux_room_prefix
 
-    # Apply AGENTCHATTR_* overrides (from CLI flags or env) BEFORE loading
+    # Apply COAGENTSPACE_* overrides (from CLI flags or env) BEFORE loading
     # config so the wrapper connects to the same data_dir/ports as a server
     # launched with matching flags.
     apply_cli_overrides()
@@ -826,7 +828,7 @@ def main():
 
     agent = args.agent
     agent_cfg = config.get("agents", {}).get(agent, {})
-    raw_cwd = args.cwd or os.environ.get("AGENTCHATTR_CWD")
+    raw_cwd = args.cwd or get_env_override("CWD")
     if raw_cwd:
         p_cwd = Path(raw_cwd).expanduser()
         if not p_cwd.is_absolute():
@@ -910,7 +912,7 @@ def main():
     unix_session_name = None
     if sys.platform != "win32":
         prefix = tmux_room_prefix(
-            server_port, args.session_prefix or os.environ.get("AGENTCHATTR_SESSION_PREFIX"),
+            server_port, args.session_prefix or get_env_override("SESSION_PREFIX"),
         )
         unix_session_name = args.tmux_session_name or f"{prefix}{assigned_name}"
         if unix_session_name not in agent_tmux_names(prefix, registration):

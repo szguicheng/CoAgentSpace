@@ -305,7 +305,7 @@ def run_agent(
     """Run agent inside a tmux session, inject via tmux send-keys."""
     _check_tmux()
 
-    session_name = session_name or f"agentchattr-{agent}"
+    session_name = session_name or f"coagentspace-{agent}"
     # Build env(1) prefix for the command INSIDE the tmux session.
     # subprocess.run(env=...) only affects the tmux client binary — the
     # session shell inherits from the tmux server instead.  Use env(1)
