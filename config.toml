@@ -12,7 +12,7 @@ command = "claude"
 cwd = ".."
 color = "#da7756"
 label = "Claude"
-models = ["opus", "sonnet"]
+models = ["opus", "sonnet", "haiku"]
 # max is session-only in Claude Code, so it is not offered as a persistent setting.
 efforts = ["low", "medium", "high", "xhigh"]
 default_model = "opus"
