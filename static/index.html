@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>agentchattr</title>
-    <link rel="stylesheet" href="/static/style.css?v=256">
-    <link rel="stylesheet" href="/static/sessions.css?v=223">
-    <link rel="stylesheet" href="/static/jobs.css?v=227">
-    <link rel="stylesheet" href="/static/message-search.css?v=1">
+    <script src="/static/theme.js?v=1"></script>
+    <link rel="stylesheet" href="/static/style.css?v=257">
+    <link rel="stylesheet" href="/static/sessions.css?v=224">
+    <link rel="stylesheet" href="/static/jobs.css?v=228">
+    <link rel="stylesheet" href="/static/message-search.css?v=2">
     <link rel="icon" href="/static/favicon.ico">
 </head>
 <body>
@@ -42,12 +43,6 @@
                         <path d="M5 8L7 10L11 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
                     </svg>
                     <span class="rules-badge hidden" id="rules-badge">0</span>
-                </button>
-                <button class="settings-btn" id="pins-toggle" onclick="togglePinsPanel()" title="Pinned messages">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                        <path d="M6 2.5h4l.5 4.5H9.5L8 14L6.5 7H5.5Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
-                        <line x1="4.5" y1="7" x2="11.5" y2="7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-                    </svg>
                 </button>
                 <button class="settings-btn" id="settings-toggle" onclick="toggleSettings()" title="Settings">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -98,6 +93,14 @@
                 </select>
             </div>
             <div class="settings-field">
+                <label for="setting-theme">Theme</label>
+                <select id="setting-theme">
+                    <option value="system">Follow system</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                </select>
+            </div>
+            <div class="settings-field">
                 <label for="setting-contrast">Contrast</label>
                 <select id="setting-contrast">
                     <option value="normal">Normal</option>
@@ -134,13 +137,6 @@
                     <input type="file" id="import-file" accept=".zip" style="display:none" onchange="importHistory(this)">
                 </div>
             </div>
-        </div>
-
-        <div id="pins-panel" class="hidden">
-            <div class="pins-header">
-                <span>Pinned</span>
-            </div>
-            <div id="pins-list"></div>
         </div>
 
         <div id="channel-bar">
@@ -253,7 +249,6 @@
         <div id="scroll-anchor" class="hidden" onclick="scrollToBottom()"><span class="unread-badge">0</span><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 
         <footer>
-            <div id="input-resize-grip" class="input-resize-grip" title="Drag to resize input height (double-click to reset)"></div>
             <div id="schedules-bar" class="hidden">
                 <div class="schedules-bar-summary">
                     <svg class="schedules-icon" width="14" height="14" viewBox="0 0 16 16" fill="none">
@@ -281,7 +276,8 @@
                     </svg>
                 </button>
                 <textarea id="input"
-                    placeholder="Type a message... (use @name to mention agents)"
+                    aria-label="Message"
+                    placeholder="Type a message…"
                     rows="1"
                     autofocus></textarea>
                 <button id="mic" type="button" onmousedown="event.preventDefault()" onclick="toggleVoice()" title="Voice typing (local speech-to-text)" aria-label="Voice typing" aria-pressed="false">
@@ -364,12 +360,12 @@
     <script src="/static/core.js?v=225"></script>
     <script src="/static/store.js?v=223"></script>
     <script src="/static/mention-receipts.js?v=1"></script>
-    <script src="/static/markdown.js?v=1"></script>
-    <script src="/static/sessions.js?v=226"></script>
-    <script src="/static/jobs.js?v=229"></script>
+    <script src="/static/markdown.js?v=2"></script>
+    <script src="/static/sessions.js?v=227"></script>
+    <script src="/static/jobs.js?v=230"></script>
     <script src="/static/channels.js?v=228"></script>
     <script src="/static/rules-panel.js?v=228"></script>
-    <script src="/static/chat.js?v=281"></script>
+    <script src="/static/chat.js?v=282"></script>
     <script src="/static/message-search.js?v=1"></script>
     <script src="/static/terminal.js?v=5"></script>
 </body>

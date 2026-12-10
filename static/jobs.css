@@ -17,6 +17,16 @@
 }
 
 #terminal-panel {
+    color-scheme: dark;
+    --bg-header: #14141f;
+    --border: #2a2a3e;
+    --border-strong: #3a3a55;
+    --text: #b8b8c8;
+    --text-dim: #9a9ab0;
+    --accent: #7c3aed;
+    --online: #4ade80;
+    --warning: #fbbf24;
+    --neutral-15: rgba(255, 255, 255, 0.15);
     --panel-w: 640px;
     width: var(--panel-w);
     min-width: min(320px, 85vw);
@@ -53,8 +63,8 @@
     top: 50%;
     left: 2px;
     height: 32px;
-    border-left: 1px solid var(--white-15);
-    border-right: 1px solid var(--white-15);
+    border-left: 1px solid var(--neutral-15);
+    border-right: 1px solid var(--neutral-15);
 }
 
 .terminal-header {
@@ -106,7 +116,7 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    background: #101017;
+    background: var(--terminal-bg);
 }
 
 #terminal-output {
@@ -116,7 +126,7 @@
     margin: 0;
     padding: 14px 16px;
     overflow: auto;
-    color: #dedee8;
+    color: var(--terminal-text);
     font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     white-space: pre;
     tab-size: 4;
@@ -134,7 +144,7 @@
     padding: 5px 10px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
-    background: #1c1c28;
+    background: var(--terminal-surface);
     color: var(--text);
     font: inherit;
     font-size: 11px;
@@ -251,7 +261,7 @@
 .job-card.reorder-dragging {
     opacity: 0.35;
     transform: scale(0.97);
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 8px 16px var(--black-30);
 }
 
 .job-card.reorder-target-before::before,
@@ -294,12 +304,12 @@
 }
 
 .job-type-badge.job {
-    background: rgba(96, 165, 250, 0.12);
+    background: color-mix(in srgb, var(--info) 12%, transparent);
     color: var(--info);
 }
 
 .job-type-badge.debate {
-    background: rgba(251, 191, 36, 0.12);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
     color: var(--warning);
 }
 
@@ -373,14 +383,14 @@
 
 .archive-selectable.archive-holding {
     transform: translateY(-2px) scale(1.012);
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.28);
-    background: color-mix(in srgb, var(--bg-msg-hover) 80%, var(--white-03));
+    box-shadow: 0 10px 20px var(--black-28);
+    background: color-mix(in srgb, var(--bg-msg-hover) 80%, var(--neutral-03));
     z-index: 2;
 }
 
 .archive-selectable.archive-selected {
-    outline: 1.5px solid rgba(248, 113, 113, 0.5);
-    background: rgba(248, 113, 113, 0.06);
+    outline: 1.5px solid color-mix(in srgb, var(--error-color) 50%, transparent);
+    background: color-mix(in srgb, var(--error-color) 6%, transparent);
 }
 
 .archive-selectable.archive-dragging {
@@ -405,9 +415,9 @@
     left: -9999px;
     pointer-events: none;
     border-radius: 10px;
-    border: 1px solid rgba(248, 113, 113, 0.28);
-    background: color-mix(in srgb, var(--bg-msg-hover) 86%, rgba(248, 113, 113, 0.08));
-    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.36);
+    border: 1px solid color-mix(in srgb, var(--error-color) 28%, transparent);
+    background: color-mix(in srgb, var(--bg-msg-hover) 86%, color-mix(in srgb, var(--error-color) 8%, transparent));
+    box-shadow: 0 14px 28px var(--black-36);
     transform: rotate(-1.2deg) scale(1.01);
     z-index: 9999;
 }
@@ -425,9 +435,9 @@ body.archive-no-select * {
     gap: 8px;
     padding: 10px;
     margin: 6px 0 2px;
-    border: 2px dashed rgba(248, 113, 113, 0.2);
+    border: 2px dashed color-mix(in srgb, var(--error-color) 20%, transparent);
     border-radius: var(--radius-lg);
-    color: rgba(248, 113, 113, 0.35);
+    color: color-mix(in srgb, var(--error-color) 35%, transparent);
     font-size: 0.72rem;
     opacity: 0;
     max-height: 0;
@@ -445,9 +455,9 @@ body.archive-no-select * {
 
 .archive-trash-zone.has-selection {
     cursor: pointer;
-    border-color: rgba(239, 68, 68, 0.5);
+    border-color: color-mix(in srgb, var(--danger) 50%, transparent);
     color: var(--danger);
-    background: rgba(239, 68, 68, 0.06);
+    background: color-mix(in srgb, var(--danger) 6%, transparent);
 }
 
 .archive-trash-zone.has-selection:hover,
@@ -455,9 +465,9 @@ body.archive-no-select * {
 .archive-trash-zone.drop-ready {
     border-color: var(--danger);
     color: var(--danger);
-    background: rgba(239, 68, 68, 0.12);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
     transform: translateY(0) scale(1.01);
-    filter: drop-shadow(0 0 6px rgba(248, 113, 113, 0.25));
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--error-color) 25%, transparent));
 }
 
 .archive-trash-zone.drop-ready {
@@ -474,8 +484,8 @@ body.archive-no-select * {
 }
 
 @keyframes archive-trash-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-    50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.09); }
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 9%, transparent); }
 }
 
 .job-card-meta {
@@ -568,7 +578,7 @@ body.archive-no-select * {
     order: 1;
 }
 
-.jobs-back-btn:hover { color: var(--text); background: var(--white-06); }
+.jobs-back-btn:hover { color: var(--text); background: var(--neutral-06); }
 
 .jobs-conv-title {
     order: 3;
@@ -585,7 +595,7 @@ body.archive-no-select * {
     padding: 2px 4px;
     margin: 0;
 }
-.jobs-conv-title:hover { background: rgba(255,255,255,0.05); }
+.jobs-conv-title:hover { background: var(--neutral-05); }
 
 .job-title-input {
     width: 100%;
@@ -593,13 +603,13 @@ body.archive-no-select * {
     font-size: 13px;
     font-weight: 600;
     color: var(--text);
-    background: var(--white-08);
-    border: 1px solid var(--white-15);
+    background: var(--neutral-08);
+    border: 1px solid var(--neutral-15);
     border-radius: var(--radius-sm);
     padding: 2px 4px;
     outline: none;
 }
-.job-title-input:focus { border-color: rgba(255,255,255,0.3); }
+.job-title-input:focus { border-color: var(--neutral-30); }
 
 .jobs-status-toggles {
     display: flex;
@@ -634,11 +644,11 @@ body.archive-no-select * {
 
 .job-toggle:hover {
     color: var(--text);
-    background: var(--white-06);
+    background: var(--neutral-06);
 }
 
 .job-toggle.active.open {
-    background: var(--white-08);
+    background: var(--neutral-08);
     color: var(--text);
 }
 
@@ -648,7 +658,7 @@ body.archive-no-select * {
 }
 
 .job-toggle.active.archived {
-    background: rgba(239, 68, 68, 0.15);
+    background: color-mix(in srgb, var(--danger) 15%, transparent);
     color: var(--danger);
 }
 
@@ -657,17 +667,17 @@ body.archive-no-select * {
     margin: 0;
     font-size: 12px;
     line-height: 1.5;
-    color: rgba(255, 255, 255, 0.75);
-    border-left: 3px solid rgba(168, 85, 247, 0.5);
-    background: rgba(168, 85, 247, 0.06);
+    color: var(--text-overlay-75);
+    border-left: 3px solid color-mix(in srgb, var(--job-accent) 50%, transparent);
+    background: color-mix(in srgb, var(--job-accent) 6%, transparent);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
 }
 .job-brief-card .job-brief-text p { margin: 0 0 4px; }
 .job-brief-card .job-brief-text p:last-child { margin-bottom: 0; }
-.job-brief-card .job-brief-text a { color: rgba(168, 85, 247, 0.9); }
+.job-brief-card .job-brief-text a { color: color-mix(in srgb, var(--job-accent) 90%, transparent); }
 .job-brief-card .job-brief-text code {
-    background: rgba(168, 85, 247, 0.1);
+    background: color-mix(in srgb, var(--job-accent) 10%, transparent);
     padding: 1px 4px;
     border-radius: 3px;
     font-size: 11px;
@@ -717,7 +727,7 @@ body.archive-no-select * {
     gap: 4px;
     opacity: 0;
     transition: opacity 0.12s ease;
-    background: linear-gradient(to left, var(--bg-header), rgba(20, 20, 31, 0));
+    background: linear-gradient(to left, var(--bg-header), transparent);
     padding-left: 12px;
     min-height: 20px;
 }
@@ -766,7 +776,7 @@ body.archive-no-select * {
 
 .job-msg-del-btn:hover {
     color: var(--error-color);
-    background: rgba(248, 113, 113, 0.1);
+    background: color-mix(in srgb, var(--error-color) 10%, transparent);
 }
 
 .job-msg-delete-label {
@@ -854,11 +864,11 @@ body.archive-no-select * {
 
 /* Suggestion messages in jobs */
 .job-suggestion {
-    border: 1px solid rgba(124, 58, 237, 0.2);
+    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
     border-radius: var(--radius-md);
     margin: 4px 8px;
     padding: 8px 10px;
-    background: rgba(124, 58, 237, 0.04);
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 
 .suggestion-pill {
@@ -880,8 +890,8 @@ body.archive-no-select * {
 }
 
 .suggestion-accept {
-    background: rgba(52, 211, 153, 0.15);
-    border: 1px solid rgba(52, 211, 153, 0.3);
+    background: color-mix(in srgb, var(--success) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
     color: var(--success);
     font-family: inherit;
     font-size: 11px;
@@ -893,7 +903,7 @@ body.archive-no-select * {
 }
 
 .suggestion-accept:hover {
-    background: rgba(52, 211, 153, 0.25);
+    background: color-mix(in srgb, var(--success) 25%, transparent);
 }
 
 .suggestion-dismiss {
@@ -939,7 +949,7 @@ body.archive-no-select * {
 
 .job-reply-target-btn {
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-    background: color-mix(in srgb, var(--accent) 8%, var(--white-02));
+    background: color-mix(in srgb, var(--accent) 8%, var(--neutral-02));
     color: var(--text);
     border-radius: var(--radius-full);
     padding: 2px 10px 2px 8px;
@@ -954,12 +964,12 @@ body.archive-no-select * {
 }
 
 .job-reply-target-btn:hover {
-    background: color-mix(in srgb, var(--accent) 14%, var(--white-02));
+    background: color-mix(in srgb, var(--accent) 14%, var(--neutral-02));
 }
 
 .job-reply-target-btn.no-target {
     border-color: color-mix(in srgb, var(--text-dim) 40%, var(--border));
-    background: color-mix(in srgb, var(--text-dim) 8%, var(--white-02));
+    background: color-mix(in srgb, var(--text-dim) 8%, var(--neutral-02));
 }
 
 .job-reply-target-btn.no-target .job-reply-target-dot {
@@ -968,7 +978,7 @@ body.archive-no-select * {
 
 .job-reply-target-clear {
     border: 1px solid var(--border);
-    background: var(--white-03);
+    background: var(--neutral-03);
     color: var(--text-dim);
     border-radius: var(--radius-full);
     width: 20px;
@@ -985,7 +995,7 @@ body.archive-no-select * {
 .job-reply-target-clear:hover {
     color: var(--text);
     border-color: color-mix(in srgb, var(--text) 45%, var(--border));
-    background: var(--white-06);
+    background: var(--neutral-06);
 }
 
 .job-reply-target-prefix {
@@ -1000,7 +1010,7 @@ body.archive-no-select * {
     height: 8px;
     border-radius: var(--radius-full);
     background: var(--accent);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 0 0 1px var(--black-25);
     flex-shrink: 0;
 }
 
@@ -1068,7 +1078,7 @@ body.archive-no-select * {
     background: var(--bg-header);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 -4px 16px var(--black-40);
     margin-bottom: 4px;
     z-index: 21;
 }
@@ -1188,7 +1198,7 @@ body.archive-no-select * {
     top: 6px;
     right: 30px;
     background: var(--bg-subtle);
-    border: 1px solid color-mix(in srgb, var(--bubble-color, #888) 40%, transparent);
+    border: 1px solid color-mix(in srgb, var(--bubble-color, var(--text-dim)) 40%, transparent);
     color: var(--bubble-color, var(--text-dim));
     cursor: pointer;
     padding: 1px 8px;
@@ -1205,8 +1215,8 @@ body.archive-no-select * {
 .convert-job-pill:hover {
     opacity: 1 !important;
     color: var(--bubble-color, var(--text));
-    border-color: var(--bubble-color, rgba(255, 255, 255, 0.3));
-    background: color-mix(in srgb, var(--bubble-color, #888) 15%, transparent);
+    border-color: var(--bubble-color, var(--neutral-30));
+    background: color-mix(in srgb, var(--bubble-color, var(--text-dim)) 15%, transparent);
 }
 
 
@@ -1215,7 +1225,7 @@ body.archive-no-select * {
 .convert-job-modal {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: var(--black-70);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1232,7 +1242,7 @@ body.archive-no-select * {
     padding: 24px 28px;
     min-width: 360px;
     max-width: 480px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 8px 32px var(--black-50);
     animation: modal-slide-in 0.2s ease-out;
 }
 
@@ -1252,13 +1262,13 @@ body.archive-no-select * {
 .convert-job-preview {
     max-height: 200px;
     overflow-y: auto;
-    background: var(--white-03);
+    background: var(--neutral-03);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: 10px 14px;
     font-size: 12px;
     line-height: 1.5;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--text-overlay-70);
     margin-bottom: 14px;
 }
 
@@ -1312,12 +1322,12 @@ body.archive-no-select * {
 }
 
 .convert-job-cancel {
-    background: var(--white-06);
+    background: var(--neutral-06);
     color: var(--text-dim);
 }
 
 .convert-job-cancel:hover {
-    background: var(--white-10);
+    background: var(--neutral-10);
     color: var(--text);
 }
 
@@ -1338,8 +1348,8 @@ body.archive-no-select * {
     margin-top: 4px;
     padding: 10px 12px;
     border-radius: var(--radius-lg);
-    background: rgba(239, 68, 68, 0.08);
-    border: 1px solid rgba(239, 68, 68, 0.18);
+    background: color-mix(in srgb, var(--danger) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger) 18%, transparent);
     color: var(--text);
     font-size: 13px;
     line-height: 1.35;
@@ -1365,7 +1375,7 @@ body.archive-no-select * {
     cursor: pointer;
     padding: 4px 10px;
     border-radius: var(--radius-md);
-    background: var(--white-03);
+    background: var(--neutral-03);
     border: 1px solid var(--border-subtle);
     transition: background 0.15s, border-color 0.15s;
     display: inline-block;
@@ -1374,8 +1384,8 @@ body.archive-no-select * {
 }
 
 .job-breadcrumb-link:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: var(--white-12);
+    background: var(--neutral-07);
+    border-color: var(--neutral-12);
     color: var(--text);
 }
 
@@ -1392,7 +1402,7 @@ body.archive-no-select * {
     cursor: pointer;
     padding: 4px 10px;
     border-radius: var(--radius-md);
-    background: var(--white-03);
+    background: var(--neutral-03);
     border: 1px solid var(--border-subtle);
     display: inline-block;
     font-size: 12px;
@@ -1405,8 +1415,8 @@ body.archive-no-select * {
 }
 
 .job-group-summary:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: var(--white-12);
+    background: var(--neutral-07);
+    border-color: var(--neutral-12);
     color: var(--text);
 }
 

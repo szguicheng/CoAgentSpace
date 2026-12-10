@@ -15,7 +15,7 @@
 #session-bar.hidden { display: none; }
 
 #session-bar.session-elsewhere {
-    background: linear-gradient(90deg, #161624 0%, #1b1b2b 100%);
+    background: linear-gradient(90deg, var(--session-away-start) 0%, var(--session-away-end) 100%);
     border-bottom-color: var(--border-strong);
 }
 
@@ -54,8 +54,8 @@
 
 .session-jump-btn {
     background: none;
-    border: 1px solid rgba(124, 156, 255, 0.25);
-    color: #a8b7ff;
+    border: 1px solid color-mix(in srgb, var(--session-link-strong) 25%, transparent);
+    color: var(--session-link);
     font-size: var(--fs-md);
     font-weight: var(--fw-semibold);
     padding: 3px var(--space-md);
@@ -66,13 +66,13 @@
 }
 
 .session-jump-btn:hover {
-    background: rgba(124, 156, 255, 0.12);
-    border-color: #7c9cff;
+    background: color-mix(in srgb, var(--session-link-strong) 12%, transparent);
+    border-color: var(--session-link-strong);
 }
 
 .session-end-btn {
     background: none;
-    border: 1px solid rgba(248, 113, 113, 0.25);
+    border: 1px solid color-mix(in srgb, var(--error-color) 25%, transparent);
     color: var(--error-color);
     font-size: var(--fs-md);
     font-weight: var(--fw-semibold);
@@ -119,7 +119,7 @@
 
 .session-inline-confirm button:hover,
 .session-tmpl-delete-confirm button:hover {
-    background: var(--white-08);
+    background: var(--neutral-08);
 }
 
 .session-inline-confirm-yes {
@@ -155,7 +155,7 @@
 .session-launcher-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--black-60);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -277,18 +277,18 @@
     font-weight: var(--fw-semibold);
     padding: 3px 10px;
     border-radius: var(--radius-full);
-    border: 1px solid rgba(248, 113, 113, 0.35);
-    background: rgba(248, 113, 113, 0.08);
-    color: #fca5a5;
+    border: 1px solid color-mix(in srgb, var(--error-color) 35%, transparent);
+    background: color-mix(in srgb, var(--error-color) 8%, transparent);
+    color: var(--error-text-soft);
     cursor: pointer;
 }
 
 .session-tmpl-delete:hover {
-    background: rgba(248, 113, 113, 0.16);
+    background: color-mix(in srgb, var(--error-color) 16%, transparent);
 }
 
 .session-tmpl-delete.confirming {
-    background: rgba(248, 113, 113, 0.16);
+    background: color-mix(in srgb, var(--error-color) 16%, transparent);
 }
 
 .session-tmpl-delete-confirm {
@@ -303,7 +303,7 @@
     border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
-    border: 1px solid rgba(124, 58, 237, 0.25);
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 /* Session banners in timeline */
@@ -315,13 +315,13 @@
 }
 
 .session-banner-start {
-    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.08), transparent);
-    border: 1px solid rgba(124, 58, 237, 0.19);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 8%, transparent), transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
 }
 
 .session-banner-end {
-    background: linear-gradient(90deg, transparent, rgba(85, 85, 112, 0.08), transparent);
-    border: 1px solid rgba(85, 85, 112, 0.19);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--system-color) 8%, transparent), transparent);
+    border: 1px solid color-mix(in srgb, var(--system-color) 19%, transparent);
 }
 
 /* Cast preview step */
@@ -356,7 +356,7 @@
 .session-cast-phase {
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--white-02);
+    background: var(--neutral-02);
     padding: 10px var(--space-md);
     display: flex;
     flex-direction: column;
@@ -434,8 +434,8 @@
 .session-start-btn:hover { opacity: 0.85; }
 
 .session-banner-phase {
-    background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.03), transparent);
-    border: 1px dashed rgba(124, 58, 237, 0.15);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 3%, transparent), transparent);
+    border: 1px dashed color-mix(in srgb, var(--accent) 15%, transparent);
     font-size: var(--fs-sm);
     color: var(--text-dim);
 }
@@ -443,7 +443,7 @@
 /* Output highlighting */
 .session-output {
     border-left: 3px solid var(--accent);
-    background: rgba(124, 58, 237, 0.03);
+    background: color-mix(in srgb, var(--accent) 3%, transparent);
 }
 
 .session-output-flash {
@@ -452,7 +452,7 @@
 
 @keyframes session-output-pulse {
     0% { background: var(--accent-hover); }
-    100% { background: rgba(124, 58, 237, 0.03); }
+    100% { background: color-mix(in srgb, var(--accent) 3%, transparent); }
 }
 
 .session-output-link {
@@ -480,8 +480,8 @@
 }
 
 .session-draft-invalid .session-proposal-card {
-    border-color: rgba(248, 113, 113, 0.38);
-    background: rgba(248, 113, 113, 0.06);
+    border-color: color-mix(in srgb, var(--error-color) 38%, transparent);
+    background: color-mix(in srgb, var(--error-color) 6%, transparent);
 }
 
 .session-draft-superseded .session-proposal-card {
@@ -546,9 +546,9 @@
 }
 
 .session-draft-btn-save.saved {
-    background: rgba(124, 58, 237, 0.14);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
     color: var(--accent);
-    border-color: rgba(124, 58, 237, 0.35);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
     cursor: default;
 }
 
@@ -611,8 +611,8 @@
     font-size: 10px;
     font-weight: var(--fw-medium);
     color: var(--text-muted);
-    background: var(--white-06);
-    border: 1px solid var(--white-10);
+    background: var(--neutral-06);
+    border: 1px solid var(--neutral-10);
 }
 
 .session-draft-phase-prompt {

@@ -154,9 +154,9 @@
                 const color = window.markdownMentionColor?.(match[2]);
                 if (!color) return null;
                 const mention = document.createElement('span');
-                mention.className = 'mention';
+                mention.className = 'mention sender-ink';
                 mention.textContent = '@' + match[2];
-                mention.style.color = color;
+                mention.style.setProperty('--sender-color', color);
                 return withPrefix(match[1], mention);
             },
         );

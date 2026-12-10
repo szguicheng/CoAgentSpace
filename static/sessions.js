@@ -85,7 +85,7 @@ window._messageRenderers['session_draft'] = function (el, msg) {
             <div class="proposal-card session-proposal-card session-proposal-invalid">
                 <div class="proposal-header">
                     <span class="proposal-pill">Session Proposal</span>
-                    <span class="proposal-author" style="color: ${window.escapeHtml(proposedByColor)}">${window.escapeHtml(proposedBy)}</span>
+                    <span class="proposal-author sender-ink" style="--sender-color: ${window.escapeHtml(proposedByColor)}">${window.escapeHtml(proposedBy)}</span>
                 </div>
                 <div class="proposal-title">Invalid session draft</div>
                 <div class="proposal-body session-proposal-desc">This draft needs changes before it can be run or saved.</div>
@@ -120,7 +120,7 @@ window._messageRenderers['session_draft'] = function (el, msg) {
             <div class="proposal-card session-proposal-card">
                 <div class="proposal-header">
                     <span class="proposal-pill">Session Proposal</span>
-                    <span class="proposal-author" style="color: ${window.escapeHtml(proposedByColor)}">${window.escapeHtml(proposedBy)}</span>
+                    <span class="proposal-author sender-ink" style="--sender-color: ${window.escapeHtml(proposedByColor)}">${window.escapeHtml(proposedBy)}</span>
                     ${metaLabel ? `<span class="session-draft-meta">${metaLabel}</span>` : ''}
                 </div>
                 <div class="proposal-title">${window.escapeHtml(tmpl.name || '?')}</div>

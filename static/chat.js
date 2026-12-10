@@ -27,7 +27,6 @@ let reconnectTimer = null;
 let username = 'user';
 let agentConfig = {};  // { name: { color, label } } — registered instances (used for pills)
 let baseColors = {};   // { name: { color, label } } — base agent colors (for message coloring)
-let todos = {};  // { msg_id: "todo" | "done" }
 let rules = [];  // array of rule objects from server
 let activeMentions = new Set();  // agent names with pre-@ toggled on (for the active channel)
 let _channelMentions = {};  // channel -> array of toggled agent names (per-channel memory of activeMentions)
@@ -513,7 +512,7 @@ function connectWebSocket() {
                 if (senderEl && senderEl.textContent === event.old_name) {
 
                     senderEl.textContent = event.new_name;
-                    senderEl.style.color = newColor;
+                    senderEl.style.setProperty('--sender-color', newColor);
                     // Update bubble accent color
                     const bubble = el.querySelector('.chat-bubble');
                     if (bubble) bubble.style.setProperty('--bubble-color', newColor);
@@ -547,7 +546,7 @@ function connectWebSocket() {
                 if (joinText && joinText.textContent === event.old_name) {
 
                     joinText.textContent = event.new_name;
-                    joinText.style.color = newColor;
+                    joinText.style.setProperty('--sender-color', newColor);
                     const joinDot = el.querySelector('.join-dot');
                     if (joinDot) joinDot.style.background = newColor;
                 }
@@ -557,19 +556,6 @@ function connectWebSocket() {
             applyAgentConfig(event.data);
         } else if (event.type === 'base_colors') {
             baseColors = event.data || {};
-        } else if (event.type === 'todos') {
-            todos = {};
-            for (const [id, status] of Object.entries(event.data)) {
-                todos[parseInt(id)] = status;
-            }
-        } else if (event.type === 'todo_update') {
-            const d = event.data;
-            if (d.status === null) {
-                delete todos[d.id];
-            } else {
-                todos[d.id] = d.status;
-            }
-            updateTodoState(d.id, d.status);
         } else if (event.type === 'status') {
             if (!replaySupportsHistoryEnd) finishHistoryReplay();
             updateStatus(event.data);
@@ -1186,11 +1172,11 @@ function appendMessage(msg, { detached = false, replace = false, history = false
     if (msg.type === 'join' || msg.type === 'leave') {
         el.classList.add('join-msg');
         const color = getColor(msg.sender);
-        el.innerHTML = `<span class="join-dot" style="background: ${escapeHtml(color)}"></span><span class="join-text"><strong style="color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</strong> ${msg.type === 'join' ? 'joined' : 'left'}</span>`;
+        el.innerHTML = `<span class="join-dot" style="background: ${escapeHtml(color)}"></span><span class="join-text"><strong class="sender-ink" style="--sender-color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</strong> ${msg.type === 'join' ? 'joined' : 'left'}</span>`;
     } else if (msg.type === 'summary') {
         el.classList.add('summary-msg');
         const color = getColor(msg.sender);
-        el.innerHTML = `<div class="summary-card"><span class="summary-pill">Summary</span><span class="summary-author" style="color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</span><div class="summary-text">${escapeHtml(msg.text)}</div></div>`;
+        el.innerHTML = `<div class="summary-card"><span class="summary-pill">Summary</span><span class="summary-author sender-ink" style="--sender-color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</span><div class="summary-text">${escapeHtml(msg.text)}</div></div>`;
     } else if (msg.type === 'job_proposal') {
         el.classList.add('proposal-msg');
         const meta = msg.metadata || {};
@@ -1206,7 +1192,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
             <div class="proposal-card ${isPending ? '' : 'proposal-resolved'}">
                 <div class="proposal-header">
                     <span class="proposal-pill">Job Proposal</span>
-                    <span class="proposal-author" style="color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</span>
+                    <span class="proposal-author sender-ink" style="--sender-color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</span>
                 </div>
                 <div class="proposal-title">${title}</div>
                 ${body ? `<div class="proposal-body">${body}</div>` : ''}
@@ -1232,7 +1218,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
             <div class="proposal-card rule-proposal-card ${isPending ? '' : 'proposal-resolved'}">
                 <div class="proposal-header">
                     <span class="proposal-pill rule-proposal-pill">Rule Proposal</span>
-                    <span class="proposal-author" style="color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</span>
+                    <span class="proposal-author sender-ink" style="--sender-color: ${escapeHtml(color)}">${escapeHtml(msg.sender)}</span>
                 </div>
                 <div class="rule-proposal-text">${ruleText}</div>
                 ${isPending ? `
@@ -1282,8 +1268,6 @@ function appendMessage(msg, { detached = false, replace = false, history = false
             attachmentsHtml += '</div>';
         }
 
-        const todoStatus = todos[msg.id] || null;
-
         // Reply quote (if this message is a reply)
         let replyHtml = '';
         if (msg.reply_to !== undefined && msg.reply_to !== null) {
@@ -1293,8 +1277,8 @@ function appendMessage(msg, { detached = false, replace = false, history = false
                 const parentSender = parentMessage?.sender || parentEl?.querySelector('.msg-sender')?.textContent || '?';
                 const parentText = parentMessage?.text || parentEl?.dataset.rawText || parentEl?.querySelector('.msg-text')?.textContent || '';
                 const truncated = parentText.length > 80 ? parentText.slice(0, 80) + '...' : parentText;
-                const parentColor = parentMessage ? getColor(parentSender) : parentEl.querySelector('.msg-sender')?.style.color || 'var(--text-dim)';
-                replyHtml = `<div class="reply-quote" onclick="scrollToMessage(${msg.reply_to})"><span class="reply-sender" style="color: ${escapeHtml(parentColor)}">${escapeHtml(parentSender)}</span> ${escapeHtml(truncated)}</div>`;
+                const parentColor = parentMessage ? getColor(parentSender) : parentEl.querySelector('.msg-sender')?.style.getPropertyValue('--sender-color') || 'var(--text-dim)';
+                replyHtml = `<div class="reply-quote" onclick="scrollToMessage(${msg.reply_to})"><span class="reply-sender sender-ink" style="--sender-color: ${escapeHtml(parentColor)}">${escapeHtml(parentSender)}</span> ${escapeHtml(truncated)}</div>`;
             }
         }
 
@@ -1303,7 +1287,6 @@ function appendMessage(msg, { detached = false, replace = false, history = false
         const hatHtml = hatSvg ? `<div class="hat-overlay" data-agent="${escapeHtml(agentKey)}">${hatSvg}</div>` : '';
         const avatarHtml = `<div class="avatar-wrap" data-agent="${escapeHtml(agentKey)}" data-sender="${escapeHtml(msg.sender.toLowerCase())}"><div class="avatar" style="background-color: ${senderColor}">${getAvatarSvg(msg.sender)}</div>${hatHtml}</div>`;
 
-        const statusLabel = todoStatusLabel(todoStatus);
         el.dataset.rawText = msg.text;
         const senderRole = _agentRoles[msg.sender] || '';
         const roleClass = senderRole ? 'bubble-role has-role' : 'bubble-role';
@@ -1321,8 +1304,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
                 ).join('') + '</div>';
             }
         }
-        el.innerHTML = `<div class="todo-strip"></div>${isSelf ? '' : avatarHtml}<div class="chat-bubble" style="--bubble-color: ${senderColor}">${replyHtml}<div class="bubble-header"><span class="msg-sender" style="color: ${senderColor}">${escapeHtml(msg.sender)}</span>${rolePillHtml}<span class="msg-time">${escapeHtml(msg.time || '')}</span><span class="msg-num">#${msg.id}</span></div><div class="msg-text">${textHtml}</div>${choicesHtml}${attachmentsHtml}<button class="convert-job-pill" onclick="startJobFromMessage(${msg.id}); event.stopPropagation();" title="Convert to job">convert to job</button><button class="bubble-copy" onclick="copyMessage(${msg.id}, event)" title="Copy message"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div><div class="msg-actions"><button class="reply-btn" onclick="startReply(${msg.id}, event)">reply</button><button class="todo-hint" onclick="todoCycle(${msg.id}); event.stopPropagation();">${statusLabel}</button><button class="delete-btn" onclick="deleteClick(${msg.id}, event)" title="Delete">del</button></div>`;
-        if (todoStatus) el.classList.add('msg-todo', `msg-todo-${todoStatus}`);
+        el.innerHTML = `${isSelf ? '' : avatarHtml}<div class="chat-bubble" style="--bubble-color: ${senderColor}">${replyHtml}<div class="bubble-header"><span class="msg-sender sender-ink" style="--sender-color: ${senderColor}">${escapeHtml(msg.sender)}</span>${rolePillHtml}<span class="msg-time">${escapeHtml(msg.time || '')}</span><span class="msg-num">#${msg.id}</span></div><div class="msg-text">${textHtml}</div>${choicesHtml}${attachmentsHtml}<button class="convert-job-pill" onclick="startJobFromMessage(${msg.id}); event.stopPropagation();" title="Convert to job">convert to job</button><button class="bubble-copy" onclick="copyMessage(${msg.id}, event)" title="Copy message"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div><div class="msg-actions"><button class="reply-btn" onclick="startReply(${msg.id}, event)">reply</button><button class="delete-btn" onclick="deleteClick(${msg.id}, event)" title="Delete">del</button></div>`;
         if (msg.metadata?.session_output) el.classList.add('session-output');
 
         // Add copy buttons to code blocks
@@ -1514,7 +1496,7 @@ function recolorMessages() {
         if (!sender) continue;
         const name = sender.textContent.trim();
         const color = getColor(name);
-        sender.style.color = color;
+        sender.style.setProperty('--sender-color', color);
         // Update bubble color
         const bubble = el.querySelector('.chat-bubble');
         if (bubble) bubble.style.setProperty('--bubble-color', color);
@@ -2383,6 +2365,7 @@ function applySettings(data) {
         document.body.classList.add('font-' + data.font);
         document.getElementById('setting-font').value = data.font;
     }
+    if (data.username || data.font) syncInputHeight();
     if (data.max_agent_hops !== undefined) {
         document.getElementById('setting-hops').value = data.max_agent_hops;
     }
@@ -2536,9 +2519,10 @@ function setupSettingsKeys() {
     }
 
     // Auto-save on change for selects, escape to close
-    for (const id of ['setting-font', 'setting-history', 'setting-contrast', 'setting-rules-refresh']) {
+    for (const id of ['setting-font', 'setting-history', 'setting-contrast', 'setting-rules-refresh', 'setting-theme']) {
         const el = document.getElementById(id);
         el.addEventListener('change', () => {
+            if (id === 'setting-theme') return; // Theme is saved locally by theme.js.
             // Apply contrast immediately (don't wait for server round-trip)
             if (id === 'setting-contrast') {
                 document.body.classList.toggle('high-contrast', el.value === 'high');
@@ -2737,6 +2721,7 @@ function updateSlashMenu(text) {
 function selectSlashCommand(cmd) {
     const input = document.getElementById('input');
     input.value = cmd;
+    syncInputHeight(input);
     input.focus();
     document.getElementById('slash-menu').classList.add('hidden');
     slashMenuVisible = false;
@@ -2834,6 +2819,7 @@ function selectMention(name) {
     const after = text.slice(cursor);
     const mention = `@${name} `;
     input.value = before + mention + after;
+    syncInputHeight(input);
     const newPos = mentionMenuStart + mention.length;
     input.setSelectionRange(newPos, newPos);
     input.focus();
@@ -2843,79 +2829,26 @@ function selectMention(name) {
 
 // --- Input ---
 
-let _manualInputHeight = (() => {
-    const saved = parseInt(localStorage.getItem('agentchattr-input-height') || '', 10);
-    return Number.isFinite(saved) && saved >= 40 ? saved : null;
-})();
-
 function _getMaxInputHeight() {
-    return Math.max(120, Math.floor(window.innerHeight * 0.6));
+    return Math.max(40, Math.floor(window.innerHeight * 0.4));
 }
 
 function syncInputHeight(input) {
     const el = input || document.getElementById('input');
     if (!el) return;
-    if (_manualInputHeight !== null) {
-        const clamped = Math.max(40, Math.min(_manualInputHeight, _getMaxInputHeight()));
-        el.style.height = clamped + 'px';
-    } else {
-        el.style.height = 'auto';
-        el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+    if (!el.value) {
+        el.style.height = '';
+        return;
     }
-}
-
-function setupInputResizeGrip(input) {
-    const grip = document.getElementById('input-resize-grip');
-    if (!grip || !input) return;
-
-    let dragging = false;
-    let startY = 0;
-    let startHeight = 0;
-
-    grip.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        dragging = true;
-        startY = e.clientY;
-        startHeight = input.getBoundingClientRect().height;
-        grip.classList.add('dragging');
-        document.body.style.cursor = 'row-resize';
-        document.body.style.userSelect = 'none';
-    });
-
-    document.addEventListener('mousemove', (e) => {
-        if (!dragging) return;
-        const delta = startY - e.clientY;
-        const nextHeight = Math.round(Math.max(40, Math.min(startHeight + delta, _getMaxInputHeight())));
-        _manualInputHeight = nextHeight;
-        input.style.height = nextHeight + 'px';
-    });
-
-    document.addEventListener('mouseup', () => {
-        if (!dragging) return;
-        dragging = false;
-        grip.classList.remove('dragging');
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        if (_manualInputHeight !== null) {
-            localStorage.setItem('agentchattr-input-height', String(_manualInputHeight));
-        }
-    });
-
-    grip.addEventListener('dblclick', () => {
-        _manualInputHeight = null;
-        localStorage.removeItem('agentchattr-input-height');
-        syncInputHeight(input);
-    });
-
-    window.addEventListener('resize', () => {
-        if (_manualInputHeight !== null) syncInputHeight(input);
-    });
+    el.style.height = 'auto';
+    const borderHeight = el.offsetHeight - el.clientHeight;
+    el.style.height = Math.min(el.scrollHeight + borderHeight, _getMaxInputHeight()) + 'px';
 }
 
 function setupInput() {
     const input = document.getElementById('input');
-    setupInputResizeGrip(input);
     syncInputHeight(input);
+    window.addEventListener('resize', () => syncInputHeight(input));
 
     input.addEventListener('keydown', (e) => {
         if (isImeComposing(e)) return;
@@ -2998,6 +2931,7 @@ function setupInput() {
     setInterval(() => {
         if (input.value !== _lastInputVal) {
             _lastInputVal = input.value;
+            syncInputHeight(input);
             updateSendButton();
         }
     }, 300);
@@ -3315,7 +3249,7 @@ function renderReplyPreview() {
     }
     const truncated = replyingTo.text.length > 100 ? replyingTo.text.slice(0, 100) + '...' : replyingTo.text;
     const color = getColor(replyingTo.sender);
-    container.innerHTML = `<span class="reply-preview-label">replying to</span> <span style="color: ${escapeHtml(color)}; font-weight: 600">${escapeHtml(replyingTo.sender)}</span>: ${escapeHtml(truncated)} <button class="dismiss-btn reply-cancel" onclick="cancelReply()">&times;</button>`;
+    container.innerHTML = `<span class="reply-preview-label">replying to</span> <span class="sender-ink" style="--sender-color: ${escapeHtml(color)}; font-weight: 600">${escapeHtml(replyingTo.sender)}</span>: ${escapeHtml(truncated)} <button class="dismiss-btn reply-cancel" onclick="cancelReply()">&times;</button>`;
 }
 
 function cancelReply() {
@@ -3437,60 +3371,6 @@ async function scrollToMessage(msgId) {
     setTimeout(() => el.classList.remove('highlight'), 1500);
 }
 window.scrollToMessage = scrollToMessage;
-
-// --- Todos ---
-
-function todoStatusLabel(status) {
-    if (!status) return 'pin';
-    if (status === 'todo') return 'done?';
-    return 'unpin';
-}
-
-function todoCycle(msgId) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    const status = todos[msgId] || null;
-    if (!status) {
-        ws.send(JSON.stringify({ type: 'todo_add', id: msgId }));
-    } else if (status === 'todo') {
-        ws.send(JSON.stringify({ type: 'todo_toggle', id: msgId }));
-    } else {
-        // done → remove
-        ws.send(JSON.stringify({ type: 'todo_remove', id: msgId }));
-    }
-}
-
-function todoAdd(msgId) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'todo_add', id: msgId }));
-}
-
-function todoToggle(msgId) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'todo_toggle', id: msgId }));
-}
-
-function todoRemove(msgId) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'todo_remove', id: msgId }));
-}
-
-function updateTodoState(msgId, status) {
-    const el = document.querySelector(`.message[data-id="${msgId}"]`);
-    if (el) {
-        el.classList.remove('msg-todo', 'msg-todo-todo', 'msg-todo-done');
-        if (status === 'todo') {
-            el.classList.add('msg-todo', 'msg-todo-todo');
-        } else if (status === 'done') {
-            el.classList.add('msg-todo', 'msg-todo-done');
-        }
-        const hint = el.querySelector('.todo-hint');
-        if (hint) hint.textContent = todoStatusLabel(status);
-    }
-
-    // Update panel if open
-    const panel = document.getElementById('pins-panel');
-    if (panel && !panel.classList.contains('hidden')) renderTodosPanel();
-}
 
 // --- Delete mode ---
 
@@ -3682,78 +3562,9 @@ function handleDeleteBroadcast(ids) {
         const el = document.querySelector('.message[data-id="' + Number(id) + '"]');
         if (el) removeTimelineElement(el);
         removeTimelineMessage(id);
-        // Clean from todos
-        delete todos[id];
     }
     cleanupTimelineDateDividers(activeChannel);
     updateDocumentTitle();
-    // Refresh todos panel if open
-    const panel = document.getElementById('pins-panel');
-    if (panel && !panel.classList.contains('hidden')) renderTodosPanel();
-}
-
-function togglePinsPanel() {
-    _preserveScroll(() => {
-        const panel = document.getElementById('pins-panel');
-        panel.classList.toggle('hidden');
-        document.getElementById('pins-toggle').classList.toggle('active', !panel.classList.contains('hidden'));
-        if (!panel.classList.contains('hidden')) {
-            renderTodosPanel();
-        }
-    });
-}
-
-async function renderTodosPanel() {
-    const list = document.getElementById('pins-list');
-    if (!list) return;
-    list.replaceChildren();
-
-    const todoIds = Object.keys(todos);
-    if (todoIds.length === 0) {
-        list.innerHTML = '<div class="pins-empty">No pinned messages</div>';
-        return;
-    }
-
-    const sorted = todoIds.map(Number).sort((a, b) => a - b);
-    list.innerHTML = '<div class="pins-empty">Loading pinned messages…</div>';
-    const messages = await Promise.all(sorted.map(fetchTimelineMessage));
-    if (list !== document.getElementById('pins-list') ||
-        document.getElementById('pins-panel').classList.contains('hidden')) return;
-    list.replaceChildren();
-    const pinned = messages.filter(Boolean);
-    if (!pinned.length) {
-        list.innerHTML = '<div class="pins-empty">No pinned messages</div>';
-        return;
-    }
-
-    for (const message of pinned) {
-        const id = Number(message.id);
-        const status = todos[id];
-        if (!status) continue;
-        const item = document.createElement('div');
-        item.className = `todo-item ${status === 'done' ? 'todo-done' : ''}`;
-
-        const msgChannel = timelineChannel(message);
-        const sender = message.sender || 'unknown';
-        const text = document.createElement('div');
-        text.innerHTML = window.renderMarkdown(message.text || '');
-        const plainText = text.textContent || '';
-        const senderColor = getColor(sender);
-
-        const check = status === 'done' ? '&#10003;' : '&#9675;';
-        const checkClass = status === 'done' ? 'todo-check done' : 'todo-check';
-        item.innerHTML = `<button class="${checkClass}" onclick="todoToggle(${id})">${check}</button><span class="msg-time" style="color:var(--accent);font-weight:600;margin-right:4px">#${escapeHtml(msgChannel)}</span> <span class="msg-time">${escapeHtml(message.time || '')}</span> <span class="msg-sender" style="color: ${escapeHtml(senderColor)}">${escapeHtml(sender)}</span> <span class="msg-text">${escapeHtml(plainText)}</span><button class="dismiss-btn danger" onclick="todoRemove(${id})" title="Remove from todos">&times;</button>`;
-        item.addEventListener('click', async (e) => {
-            if (e.target.closest('button')) return;
-            const el = await ensureTimelineMessage(id, message);
-            if (!el) return;
-            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            el.classList.add('highlight');
-            setTimeout(() => el.classList.remove('highlight'), 1500);
-            togglePinsPanel();
-        });
-        list.appendChild(item);
-    }
 }
 
 // --- Mention toggles ---
@@ -4507,21 +4318,21 @@ function _helpCardDefs() {
             '<div class="hg-mock-row">' +
                 '<div class="hg-mock-pill hg-pill-available">' +
                     '<span class="hg-mock-dot" style="background:#f97316"></span>' +
-                    '<span style="color:#f97316">claude</span>' +
+                    '<span class="sender-ink" style="--sender-color:#f97316">claude</span>' +
                 '</div>' +
                 '<span class="hg-mock-label">Online</span>' +
             '</div>' +
             '<div class="hg-mock-row">' +
                 '<div class="hg-mock-pill hg-pill-working">' +
                     '<span class="hg-mock-dot" style="background:#4ade80"></span>' +
-                    '<span style="color:#34d399">codex</span>' +
+                    '<span class="sender-ink" style="--sender-color:#34d399">codex</span>' +
                 '</div>' +
                 '<span class="hg-mock-label">Working &mdash; spinning border</span>' +
             '</div>' +
             '<div class="hg-mock-row">' +
                 '<div class="hg-mock-pill hg-pill-offline">' +
                     '<span class="hg-mock-dot" style="background:#555"></span>' +
-                    '<span style="color:#555">gemini</span>' +
+                    '<span class="sender-ink" style="--sender-color:var(--text-dim)">gemini</span>' +
                 '</div>' +
                 '<span class="hg-mock-label">Offline</span>' +
             '</div>' +
@@ -4537,7 +4348,7 @@ function _helpCardDefs() {
             '<div class="hg-mock-message">' +
                 '<div class="hg-mock-avatar" style="background:#f97316"></div>' +
                 '<div class="hg-mock-msg-body">' +
-                    '<span class="hg-mock-sender" style="color:#f97316">claude</span>' +
+                    '<span class="hg-mock-sender sender-ink" style="--sender-color:#f97316">claude</span>' +
                     '<span class="hg-mock-text">The auth module needs refactoring before we can add SSO support.</span>' +
                 '</div>' +
                 '<span class="hg-mock-convert-pill">convert to job</span>' +

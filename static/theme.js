@@ -1,0 +1,24 @@
+(() => {
+    const key = 'agentchattr-theme';
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    const saved = localStorage.getItem(key);
+    let preference = saved === 'dark' || saved === 'light' ? saved : 'system';
+
+    function applyTheme() {
+        document.documentElement.dataset.theme = preference === 'system'
+            ? (system.matches ? 'dark' : 'light')
+            : preference;
+    }
+
+    applyTheme();
+    system.addEventListener('change', applyTheme);
+    document.addEventListener('DOMContentLoaded', () => {
+        const control = document.getElementById('setting-theme');
+        control.value = preference;
+        control.addEventListener('change', () => {
+            preference = control.value;
+            localStorage.setItem(key, preference);
+            applyTheme();
+        });
+    });
+})();

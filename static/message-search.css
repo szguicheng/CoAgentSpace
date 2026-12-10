@@ -38,7 +38,7 @@
     border-radius: 10px;
     background: var(--bg-header);
     color: var(--text);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 8px 28px var(--black-42);
 }
 
 .message-search-panel[hidden] {
