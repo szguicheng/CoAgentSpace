@@ -626,11 +626,7 @@ The session token is displayed in the terminal on startup and is only accessible
 
 > **`--allow-network` warning:** Network mode binds to a LAN IP, which exposes the server to your local network over unencrypted HTTP. Anyone on the same network can sniff the session token and gain full access — including the ability to @mention agents and trigger tool execution. If agents are running with auto-approve flags, this effectively grants remote code execution on your machine. **Only use `--allow-network` on a trusted home network. Never on public or shared WiFi.**
 
-## Community
-
-Join the [Discord](https://discord.gg/qzfn5YTT9a) for help, feature ideas, and to see what people are building with CoAgentSpace.
-
-## Acknowledgments
+## Acknowledgments / Upstream
 
 CoAgentSpace is based on [agentchattr](https://github.com/bcurts/agentchattr), an MIT-licensed project by Ben Curtis. The original copyright and permission notice is preserved in the license below.
 
