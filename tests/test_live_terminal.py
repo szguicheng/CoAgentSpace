@@ -1,0 +1,172 @@
+import tempfile
+import unittest
+from unittest.mock import AsyncMock, patch
+from subprocess import CompletedProcess
+
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+import app
+import mcp_bridge
+from registry import RuntimeRegistry
+from wrapper_unix import run_agent
+
+
+class LiveTerminalTests(unittest.TestCase):
+    _routes = tuple(app.app.router.routes)
+
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        test_app = app.FastAPI()
+        test_app.router.routes.extend(self._routes)
+        for attr in ("session_token", "config", "registry", "retry_watchdog", "store", "router"):
+            patcher = patch.object(app, attr, getattr(app, attr))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with patch.object(app, "app", test_app), patch("threading.Thread.start"):
+            app.configure(
+                {"server": {"data_dir": workspace.name, "session_prefix": "room-ab12"},
+                 "agents": {"codex": {}}}, session_token="dashboard",
+            )
+        bridge = patch.multiple(mcp_bridge, _presence={}, _activity={}, _activity_ts={},
+                                _needs_input_ts={})
+        bridge.start()
+        self.addCleanup(bridge.stop)
+        self.client = TestClient(test_app, base_url="http://127.0.0.1:8300", client=("127.0.0.1", 1234))
+        self.addCleanup(self.client.close)
+        self.headers = {"x-session-token": "dashboard"}
+        self.origin = {"origin": "http://127.0.0.1:8300"}
+        self.reg = self.client.post("/api/register", json={"base": "codex"}).json()
+
+    def heartbeat(self, session, token=None):
+        return self.client.post(
+            "/api/heartbeat/codex", json={"active": False, "tmux_session": session},
+            headers={"Authorization": f"Bearer {token or self.reg['token']}"},
+        )
+
+    def test_snapshot_requires_room_token_and_accepts_only_the_bound_room_pane(self):
+        url = "/api/agent/codex/screen"
+        capture = AsyncMock(return_value="\x1b[32mReady\x1b[0m")
+        with patch.object(app, "_capture_terminal", capture):
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.heartbeat("agentchattr-other-codex").status_code, 200)
+            self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
+            self.heartbeat("agentchattr-room-ab12-codex-2")
+            self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
+            capture.assert_not_awaited()
+            self.heartbeat("agentchattr-room-ab12-codex")
+            self.assertEqual(self.client.get(url, headers=self.headers).json(), {
+                "type": "screen", "data": "\x1b[32mReady\x1b[0m",
+            })
+            capture.assert_awaited_once_with("agentchattr-room-ab12-codex")
+            self.assertEqual(self.client.get("/api/agent/agentchattr-other-codex/screen", headers=self.headers).status_code, 404)
+
+    def test_stream_authenticates_and_skips_unchanged_frames(self):
+        path = "/ws/agent/codex/screen"
+        with self.assertRaises(WebSocketDisconnect) as denied:
+            with self.client.websocket_connect(path) as stream:
+                stream.receive_json()
+        self.assertEqual(denied.exception.code, 4003)
+        self.heartbeat("agentchattr-room-ab12-codex")
+        capture = AsyncMock(side_effect=["start", "start", "working"])
+        with patch.object(app, "_capture_terminal", capture), patch.object(app, "TERMINAL_REFRESH", 0.01):
+            with self.client.websocket_connect(f"{path}?token=dashboard", headers=self.origin) as stream:
+                self.assertEqual(stream.receive_json(), {"type": "screen", "data": "start"})
+                self.assertEqual(stream.receive_json(), {"type": "screen", "data": "working"})
+            self.assertEqual(capture.await_count, 3)
+
+    def test_stream_resizes_tmux_to_the_drawer_and_releases_on_close(self):
+        self.heartbeat("agentchattr-room-ab12-codex")
+        tmux = AsyncMock()
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value="x")), patch.object(app, "_tmux", tmux):
+            with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
+                                               headers=self.origin) as stream:
+                stream.receive_json()
+                stream.send_json({"type": "resize", "cols": 5000, "rows": 40})
+                stream.send_json({"type": "resize", "cols": 132, "rows": 40})
+        target = "=agentchattr-room-ab12-codex:"
+        self.assertEqual([c.args[0] for c in tmux.await_args_list], [
+            ["resize-window", "-t", target, "-x", "132", "-y", "40"],
+            ["set-option", "-w", "-u", "-t", target, "window-size"],
+        ])
+
+    def test_terminal_stream_allows_only_the_dashboard_origin(self):
+        path = "/ws/agent/codex/screen?token=dashboard"
+        with self.assertRaises(WebSocketDisconnect) as denied:
+            with self.client.websocket_connect(path, headers={"origin": "https://example.com"}) as stream:
+                stream.receive_json()
+        self.assertEqual(denied.exception.code, 4003)
+
+    def test_terminal_keys_are_validated_limited_and_bound_to_the_open_pane(self):
+        self.heartbeat("agentchattr-room-ab12-codex")
+        tmux = AsyncMock()
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value="Ready")), patch.object(app, "_tmux", tmux):
+            with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
+                                               headers=self.origin) as stream:
+                stream.receive_json()
+                stream.send_json({"type": "keys", "keys": ["C-z"]})
+                stream.send_json({"type": "keys", "keys": [{"text": "x" * 4097}]})
+                stream.send_json({"type": "keys", "keys": ["Up", "BTab", "y", {"text": "-ok\nnext\t\n"}, "Enter"]})
+                stream.send_json({"type": "keys", "keys": ["Down"] * 50})
+        target = "=agentchattr-room-ab12-codex:"
+        self.assertEqual([call.args[0] for call in tmux.await_args_list], [
+            ["send-keys", "-t", target, "Up", "BTab"],
+            ["send-keys", "-t", target, "-l", "--", "y"],
+            ["send-keys", "-t", target, "-l", "--", "-ok next "],
+            ["send-keys", "-t", target, "Enter"],
+        ])
+
+    def test_terminal_input_does_not_follow_a_changed_binding(self):
+        self.heartbeat("agentchattr-room-ab12-codex")
+        tmux = AsyncMock()
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value="Ready")), patch.object(app, "_tmux", tmux):
+            with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
+                                               headers=self.origin) as stream:
+                stream.receive_json()
+                app.registry.set_terminal(self.reg["identity_id"], "another-session", 123)
+                stream.send_json({"type": "keys", "keys": ["Enter"]})
+        tmux.assert_not_awaited()
+
+    def test_authenticated_waiting_state_appears_in_status_and_clears(self):
+        with patch("mcp_bridge.monotonic", return_value=100):
+            response = self.client.post(
+                "/api/heartbeat/codex", json={"needs_input": True},
+                headers={"Authorization": f"Bearer {self.reg['token']}"},
+            )
+            self.assertTrue(response.is_success)
+            self.assertTrue(self.client.get("/api/status", headers=self.headers).json()["codex"]["needs_input"])
+        with patch("mcp_bridge.monotonic", return_value=120):
+            self.assertFalse(self.client.get("/api/status", headers=self.headers).json()["codex"]["needs_input"])
+
+    def test_slot_one_can_restart_without_moving_the_second_wrapper(self):
+        second = self.client.post("/api/register", json={"base": "codex", "label": "Other"}).json()
+        stop = self.client.post("/api/deregister/codex-1", headers={"Authorization": f"Bearer {self.reg['token']}"})
+        self.assertEqual(stop.status_code, 200)
+        self.assertEqual(app.registry.get_instance("codex-2")["identity_id"], second["identity_id"])
+        again = self.client.post("/api/register", json={"base": "codex", "slot": 1, "label": "Primary"}).json()
+        self.assertEqual((again["name"], again["slot"], again["label"]), ("codex-1", 1, "Primary"))
+        self.heartbeat("agentchattr-room-ab12-codex", again["token"])
+        self.assertEqual(app.registry.get_instance("codex-1")["tmux_session"], "agentchattr-room-ab12-codex")
+        self.assertEqual(app.registry.get_instance("codex-2")["label"], "Other")
+
+
+class RegistryTerminalTests(unittest.TestCase):
+    def test_wrapper_cleanup_never_prefix_matches_another_session(self):
+        with patch("wrapper_unix._check_tmux"), patch("builtins.print"), patch(
+            "wrapper_unix.subprocess.run", return_value=CompletedProcess([], 1),
+        ) as tmux:
+            run_agent("codex", [], ".", {}, None, "codex", True, lambda _: None)
+        self.assertEqual(tmux.call_args_list[0].args[0],
+                         ["tmux", "kill-session", "-t", "=agentchattr-codex"])
+
+    def test_terminal_binding_survives_renames_and_server_restart(self):
+        with tempfile.TemporaryDirectory() as root:
+            registry = RuntimeRegistry(root)
+            registry.seed({"codex": {}})
+            initial = registry.register("codex")
+            registry.set_terminal(initial["identity_id"], "agentchattr-room-codex", 123)
+            registry.register("codex")
+            rebound = RuntimeRegistry(root).resolve_token(initial["token"])
+            self.assertEqual(rebound["tmux_session"], "agentchattr-room-codex")
+            self.assertEqual(rebound["wrapper_pid"], 123)

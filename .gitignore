@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# runtime state: chat history, uploads, tokens
+data/
+config.local.toml

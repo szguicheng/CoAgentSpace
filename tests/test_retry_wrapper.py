@@ -1,0 +1,458 @@
+import json
+import os
+import subprocess
+import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from trigger_queue import append_trigger, take_triggers
+from wrapper import _latest_queue_entries, _queue_watcher
+from wrapper_unix import detect_transient_error, get_activity_checker, inject
+from wrapper_api import _read_job_messages, _send_job_message
+
+
+class RetryWrapperTests(unittest.TestCase):
+    def test_queue_watcher_waits_for_baseline_capture_before_injection(self):
+        class BaselineReady:
+            def __init__(self):
+                self.event = threading.Event()
+                self.waiting = threading.Event()
+
+            def clear(self):
+                self.event.clear()
+                self.waiting.clear()
+
+            def wait(self, timeout):
+                self.waiting.set()
+                return self.event.wait(timeout)
+
+            def set(self):
+                self.event.set()
+
+        with TemporaryDirectory() as temp_dir:
+            queue_file = Path(temp_dir) / "codex_queue.jsonl"
+            queue_file.write_text(
+                '{"channel":"general","retry_id":"attempt-queue-test",'
+                '"prompt":"continue"}\n',
+                encoding="utf-8",
+            )
+            baseline_ready = BaselineReady()
+            retry_state = {
+                "retry_id": None, "report": (None, None), "prompt": "",
+                "baseline_ready": baseline_ready,
+            }
+            trigger_flag = [False]
+            injected = threading.Event()
+
+            def inject(prompt):
+                injected.set()
+                raise SystemExit()
+
+            with patch("wrapper._fetch_role", return_value=None), patch(
+                "wrapper._fetch_active_rules", return_value=None
+            ):
+                watcher = threading.Thread(
+                    target=_queue_watcher,
+                    args=(lambda: ("codex", queue_file), inject),
+                    kwargs={"trigger_flag": trigger_flag, "retry_state": retry_state},
+                    daemon=True,
+                )
+                watcher.start()
+                self.assertTrue(baseline_ready.waiting.wait(timeout=1))
+                self.assertTrue(trigger_flag[0])
+                self.assertFalse(injected.is_set())
+                baseline_ready.set()
+                self.assertTrue(injected.wait(timeout=1))
+                watcher.join(timeout=1)
+
+        self.assertFalse(watcher.is_alive())
+
+    def test_detects_a_fresh_rate_limit_error(self):
+        hint = detect_transient_error(
+            "working\nHTTP 429 Too Many Requests\n",
+            "working\n",
+        )
+        self.assertEqual(hint, "rate limit (HTTP 429)")
+
+    def test_detects_codex_429_after_the_old_error_scrolls_off(self):
+        hint = detect_transient_error(
+            "Stable output\nFinished old attempt\nStarting a new request\n"
+            "■ unexpected status 429 Too Many Requests: fresh failure\nReconnecting... 1/5\n",
+            "Old request\n■ unexpected status 429 Too Many Requests: stale from startup\n"
+            "Stable output\nFinished old attempt\n",
+        )
+        self.assertEqual(hint, "rate limit (HTTP 429)")
+
+    def test_ignores_preexisting_error_when_the_injected_prompt_changes_its_neighbors(self):
+        stale_error = "■ unexpected status 429 Too Many Requests: stale from startup"
+        hint = detect_transient_error(
+            f"{stale_error}\n❯ Continue with the requested task\n",
+            f"{stale_error}\n",
+            "Continue with the requested task",
+        )
+        self.assertIsNone(hint)
+
+    def test_ignores_identical_error_when_tail_shift_is_ambiguous(self):
+        error = "■ unexpected status 429 Too Many Requests"
+        hint = detect_transient_error(
+            f"New request\n{error}\nReconnect\n",
+            f"Old request\n{error}\nPrompt\n",
+        )
+        self.assertIsNone(hint)
+
+    def test_ignores_an_error_already_visible_before_the_trigger(self):
+        hint = detect_transient_error(
+            "❯ 503 Service Unavailable\n",
+            "503 Service Unavailable\n",
+        )
+        self.assertIsNone(hint)
+
+    def test_ignores_a_redrawn_error_with_a_changing_retry_counter(self):
+        hint = detect_transient_error(
+            "Request failed\nHTTP 503 Service Unavailable\nReconnecting... 2/5\n",
+            "Request failed\nHTTP 503 Service Unavailable\nReconnecting... 1/5\n",
+        )
+        self.assertIsNone(hint)
+
+    def test_ignores_error_quoted_in_the_injected_prompt(self):
+        prompt = "Continue after HTTP 429 Too Many Requests and reply"
+        hint = detect_transient_error(f"❯ {prompt}\n", "", prompt)
+        self.assertIsNone(hint)
+
+    def test_ignores_idle_text_without_a_transient_error(self):
+        self.assertIsNone(detect_transient_error("Ready for input", "Working"))
+        self.assertIsNone(detect_transient_error("Discuss the API rate limit policy", ""))
+        self.assertIsNone(detect_transient_error("Reconnecting... 1/5", ""))
+
+    def test_needs_input_waits_for_stable_codex_claude_and_agy_prompts(self):
+        captures = {
+            "codex": "? Do you want to run this command?\n› 1. Yes\n  2. No",
+            "claude": "Do you want to continue? (y/n)" + "\n" * 23,
+            "agy": "Permission required\nApprove once",
+        }
+        for agent, capture in captures.items():
+            with self.subTest(agent=agent):
+                clock = [0.0]
+                retry_state = {"needs_input": False}
+                checker = get_activity_checker("agent", retry_state=retry_state)
+                output = SimpleNamespace(stdout=capture.encode(), returncode=0)
+                with patch("wrapper_unix.time.monotonic", side_effect=lambda: clock[0]), patch(
+                    "wrapper_unix.subprocess.run", return_value=output
+                ):
+                    checker()
+                    self.assertFalse(retry_state["needs_input"])
+                    clock[0] = 2.99
+                    checker()
+                    self.assertFalse(retry_state["needs_input"])
+                    clock[0] = 3.0
+                    checker()
+                    self.assertTrue(retry_state["needs_input"])
+
+    def test_needs_input_ignores_stale_and_mid_sentence_prompts(self):
+        screens = [
+            "The transcript says Allow once, then the tool completed.",
+            "Do you want to continue? (y/n)\nReply recorded: y" + "\n" * 23,
+            "› 1. Allow\n" + "\n".join(f"ordinary output {i}" for i in range(15)),
+        ]
+        for capture in screens:
+            with self.subTest(capture=capture[:32]):
+                clock = [0.0]
+                retry_state = {"needs_input": False}
+                checker = get_activity_checker("agent", retry_state=retry_state)
+                output = SimpleNamespace(stdout=capture.encode(), returncode=0)
+                with patch("wrapper_unix.time.monotonic", side_effect=lambda: clock[0]), patch(
+                    "wrapper_unix.subprocess.run", return_value=output
+                ):
+                    checker()
+                    clock[0] = 4.0
+                    checker()
+                self.assertFalse(retry_state["needs_input"])
+
+    def test_needs_input_clears_when_the_screen_changes_or_capture_fails(self):
+        prompt = SimpleNamespace(stdout=b"Do you want to continue? (y/n)", returncode=0)
+        response = SimpleNamespace(stdout=b"Reply recorded: y", returncode=0)
+        capture_error = SimpleNamespace(stdout=b"", returncode=1)
+        clock = [0.0]
+        retry_state = {"needs_input": False}
+        checker = get_activity_checker("agent", retry_state=retry_state)
+        with patch("wrapper_unix.time.monotonic", side_effect=lambda: clock[0]), patch(
+            "wrapper_unix.subprocess.run",
+            side_effect=[prompt, prompt, response, prompt, prompt, capture_error],
+        ):
+            checker()
+            clock[0] = 3.0
+            checker()
+            self.assertTrue(retry_state["needs_input"])
+            clock[0] = 4.0
+            checker()
+            self.assertFalse(retry_state["needs_input"])
+            clock[0] = 5.0
+            checker()
+            clock[0] = 8.0
+            checker()
+            self.assertTrue(retry_state["needs_input"])
+            checker()
+            self.assertFalse(retry_state["needs_input"])
+
+    def test_failed_capture_does_not_report_an_error_for_the_attempt(self):
+        retry_state = {
+            "retry_id": "attempt-1", "report": (None, None),
+            "baseline_ready": threading.Event(),
+        }
+        trigger_flag = [True]
+        checker = get_activity_checker("agent", trigger_flag, retry_state=retry_state)
+        with patch("wrapper_unix.subprocess.run", side_effect=subprocess.TimeoutExpired("tmux", 2)):
+            self.assertFalse(checker())
+        self.assertEqual(retry_state["report"], (None, None))
+        self.assertFalse(retry_state["capture_ok"])
+        self.assertFalse(retry_state["baseline_ready"].is_set())
+
+    def test_stale_startup_error_is_baselined_before_prompt_injection(self):
+        stale_error = "■ unexpected status 429 Too Many Requests: stale from startup"
+        retry_state = {
+            "retry_id": "attempt-8", "prompt": "Continue the requested task",
+            "report": (None, None), "baseline_ready": threading.Event(), "pane": "",
+        }
+        checker = get_activity_checker("agent", [True], retry_state=retry_state)
+        before_injection = SimpleNamespace(stdout=f"{stale_error}\n".encode(), returncode=0)
+        after_injection = SimpleNamespace(
+            stdout=f"{stale_error}\n❯ Continue the requested task\n".encode(),
+            returncode=0,
+        )
+        with patch(
+            "wrapper_unix.subprocess.run",
+            side_effect=[before_injection, after_injection],
+        ):
+            self.assertTrue(checker())
+            self.assertTrue(retry_state["baseline_ready"].is_set())
+            self.assertEqual(retry_state["report"], (None, None))
+            self.assertTrue(checker())
+        self.assertEqual(retry_state["report"], (None, None))
+
+    def test_capture_started_before_trigger_cannot_acknowledge_its_baseline(self):
+        trigger_flag = [False]
+        retry_state = {
+            "retry_id": "attempt-9", "prompt": "Continue the task",
+            "report": (None, None), "baseline_ready": threading.Event(),
+        }
+        checker = get_activity_checker("agent", trigger_flag, retry_state=retry_state)
+        old_capture = SimpleNamespace(stdout=b"old cached pane", returncode=0)
+
+        def trigger_while_capturing(*args, **kwargs):
+            trigger_flag[0] = True
+            return old_capture
+
+        with patch("wrapper_unix.subprocess.run", side_effect=trigger_while_capturing):
+            checker()
+        self.assertTrue(trigger_flag[0])
+        self.assertFalse(retry_state["baseline_ready"].is_set())
+
+        startup_error = SimpleNamespace(
+            stdout=b"\xe2\x96\xa0 unexpected status 429 Too Many Requests: stale from startup",
+            returncode=0,
+        )
+        with patch("wrapper_unix.subprocess.run", return_value=startup_error):
+            self.assertTrue(checker())
+        self.assertFalse(trigger_flag[0])
+        self.assertTrue(retry_state["baseline_ready"].is_set())
+        self.assertEqual(retry_state["report"], (None, None))
+
+    def test_pairs_a_new_error_with_the_attempt_captured_before_injection(self):
+        retry_state = {
+            "retry_id": "attempt-7",
+            "prompt": "Continue the interrupted task",
+            "report": (None, None),
+            "baseline_ready": threading.Event(),
+        }
+        checker = get_activity_checker("agent", [True], retry_state=retry_state)
+        before_injection = SimpleNamespace(stdout=b"Ready for input\n", returncode=0)
+        after_injection = SimpleNamespace(
+            stdout="Ready for input\n■ unexpected status 429 Too Many Requests\nReconnecting... 1/5\n".encode(),
+            returncode=0,
+        )
+        with patch(
+            "wrapper_unix.subprocess.run",
+            side_effect=[before_injection, after_injection],
+        ):
+            self.assertTrue(checker())
+            self.assertTrue(retry_state["baseline_ready"].is_set())
+            self.assertEqual(retry_state["report"], (None, None))
+            self.assertTrue(checker())
+        self.assertEqual(retry_state["report"], ("attempt-7", "rate limit (HTTP 429)"))
+
+    def test_nonzero_capture_does_not_report_idle(self):
+        retry_state = {"retry_id": "attempt-1", "report": (None, None)}
+        checker = get_activity_checker("agent", retry_state=retry_state)
+        capture = SimpleNamespace(stdout=b"503 Service Unavailable", returncode=1)
+        with patch("wrapper_unix.subprocess.run", return_value=capture):
+            self.assertFalse(checker())
+        self.assertEqual(retry_state["report"], (None, None))
+        self.assertFalse(retry_state["capture_ok"])
+
+    def test_coalesced_queue_keeps_latest_entry_for_each_scope(self):
+        latest = _latest_queue_entries([
+            '{"channel":"general","prompt":"old general"}',
+            '{"channel":"design","prompt":"design"}',
+            '{"channel":"general","job_id":12,"prompt":"old job"}',
+            '{"channel":"general","prompt":"latest general"}',
+            '{"channel":"general","job_id":12,"prompt":"latest job"}',
+        ])
+        self.assertEqual(latest, [
+            {"channel": "design", "prompt": "design"},
+            {"channel": "general", "prompt": "latest general"},
+            {"channel": "general", "job_id": 12, "prompt": "latest job"},
+        ])
+
+    def test_watcher_injects_the_latest_prompt_for_every_scope(self):
+        with TemporaryDirectory() as temp_dir:
+            queue_file = Path(temp_dir) / "codex_queue.jsonl"
+            queue_file.write_text(
+                '{"channel":"general","prompt":"old general"}\n'
+                '{"channel":"design","prompt":"design task"}\n'
+                '{"channel":"general","prompt":"latest general"}\n'
+                '{"channel":"general","job_id":12,"prompt":"job task"}\n',
+                encoding="utf-8",
+            )
+            retry_state = {
+                "retry_id": None, "report": (None, None), "prompt": "",
+                "baseline_ready": threading.Event(),
+                "idle_reported": threading.Event(),
+            }
+            injected = []
+
+            def inject(prompt):
+                injected.append(prompt)
+                retry_state["idle_reported"].set()
+                if len(injected) == 3:
+                    raise SystemExit()
+
+            with patch("wrapper._fetch_role", return_value=None), patch(
+                "wrapper._fetch_active_rules", return_value=None
+            ):
+                watcher = threading.Thread(
+                    target=_queue_watcher,
+                    args=(lambda: ("codex", queue_file), inject),
+                    kwargs={"retry_state": retry_state},
+                    daemon=True,
+                )
+                watcher.start()
+                watcher.join(timeout=3)
+
+            self.assertFalse(watcher.is_alive())
+            self.assertEqual(len(injected), 3)
+            self.assertTrue(any("latest general" in prompt for prompt in injected))
+            self.assertFalse(any("old general" in prompt for prompt in injected))
+            self.assertTrue(any("design task" in prompt for prompt in injected))
+            self.assertTrue(any("job task" in prompt for prompt in injected))
+
+    def test_idle_ack_timeout_does_not_report_an_execution_failure(self):
+        with TemporaryDirectory() as temp_dir:
+            queue_file = Path(temp_dir) / "codex_queue.jsonl"
+            retry_state = {
+                "retry_id": "attempt-1",
+                "report": (None, None),
+                "idle_reported": threading.Event(),
+                "awaiting_idle": True,
+                "awaiting_since": 0,
+                "pending_reports": [],
+            }
+            with patch("wrapper.time.monotonic", return_value=100), patch(
+                "wrapper.time.sleep", side_effect=SystemExit
+            ):
+                with self.assertRaises(SystemExit):
+                    _queue_watcher(
+                        lambda: ("codex", queue_file),
+                        lambda prompt: None,
+                        retry_state=retry_state,
+                    )
+
+            self.assertTrue(retry_state["idle_reported"].is_set())
+            self.assertEqual(retry_state["pending_reports"], [])
+
+    def test_queue_detach_does_not_lose_a_concurrent_append(self):
+        with TemporaryDirectory() as temp_dir:
+            queue_file = Path(temp_dir) / "codex_queue.jsonl"
+            append_trigger(queue_file, {"channel": "general", "text": "first"})
+            detached = threading.Event()
+            release = threading.Event()
+            writer_started = threading.Event()
+            writer_done = threading.Event()
+            drained = []
+            real_replace = os.replace
+
+            def replace_and_pause(source, target):
+                real_replace(source, target)
+                detached.set()
+                self.assertTrue(release.wait(timeout=2))
+
+            def drain():
+                with patch("trigger_queue.os.replace", side_effect=replace_and_pause):
+                    drained.extend(take_triggers(queue_file))
+
+            def append():
+                writer_started.set()
+                append_trigger(queue_file, {"channel": "general", "text": "second"})
+                writer_done.set()
+
+            drainer = threading.Thread(target=drain)
+            drainer.start()
+            self.assertTrue(detached.wait(timeout=1))
+            writer = threading.Thread(target=append)
+            writer.start()
+            self.assertTrue(writer_started.wait(timeout=1))
+            self.assertFalse(writer_done.wait(timeout=0.05))
+            release.set()
+            drainer.join(timeout=2)
+            writer.join(timeout=2)
+
+            self.assertEqual(
+                [json.loads(line)["text"] for line in drained],
+                ["first"],
+            )
+            self.assertEqual(
+                [json.loads(line)["text"] for line in take_triggers(queue_file)],
+                ["second"],
+            )
+
+    def test_tmux_injection_checks_both_command_results(self):
+        with patch("wrapper_unix.time.sleep"):
+            with patch("wrapper_unix.subprocess.run", return_value=SimpleNamespace(returncode=1)) as run:
+                with self.assertRaises(OSError):
+                    inject("task", tmux_session="agent")
+                run.assert_called_once()
+
+            with patch("wrapper_unix.subprocess.run", side_effect=[
+                SimpleNamespace(returncode=0),
+                SimpleNamespace(returncode=1),
+            ]) as run:
+                with self.assertRaises(OSError):
+                    inject("task", tmux_session="agent")
+                self.assertEqual(run.call_count, 2)
+
+    def test_api_wrapper_uses_job_message_routes_with_bearer_auth(self):
+        get_response = MagicMock()
+        get_response.__enter__.return_value = get_response
+        get_response.read.return_value = b'[{"id":1},{"id":2}]'
+        post_response = MagicMock()
+        post_response.__enter__.return_value = post_response
+        post_response.read.return_value = b'{"id":3,"sender":"api-agent"}'
+
+        with patch("wrapper_api.urllib.request.urlopen", side_effect=[get_response, post_response]) as urlopen:
+            messages = _read_job_messages(8300, "registered-token", 42, 1)
+            sent = _send_job_message(8300, "registered-token", 42, "Job reply")
+
+        self.assertEqual(messages, [{"id": 2}])
+        self.assertEqual(sent, {"id": 3, "sender": "api-agent"})
+        get_request, post_request = (call.args[0] for call in urlopen.call_args_list)
+        self.assertEqual(get_request.full_url, "http://127.0.0.1:8300/api/jobs/42/messages")
+        self.assertEqual(post_request.full_url, get_request.full_url)
+        self.assertEqual(get_request.get_header("Authorization"), "Bearer registered-token")
+        self.assertEqual(post_request.get_header("Authorization"), "Bearer registered-token")
+        self.assertEqual(json.loads(post_request.data), {"text": "Job reply"})
+
+
+if __name__ == "__main__":
+    unittest.main()

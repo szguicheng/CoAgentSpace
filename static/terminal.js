@@ -1,0 +1,494 @@
+/* Live tmux output, subscribed to only while the drawer is open. */
+
+const TERMINAL_COLORS = [
+    '#262626', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#dcdfe4',
+    '#5c6370', '#ff7a85', '#b3e88c', '#ffda8a', '#74b9ff', '#d99bff', '#66d9e8', '#ffffff',
+];
+const TERMINAL_PASTE_LIMIT = 4096;
+const TERMINAL_CTRL_C_CONFIRM_MS = 1200;
+
+let screenSocket = null;
+let terminalAgent = '';
+let terminalFollow = true;
+let terminalWasOnline = false;
+let terminalGeneration = 0;
+let terminalReconnectTimer = null;
+let terminalHasScreen = false;
+let terminalInterruptPending = false;
+let terminalInterruptTimer = null;
+let terminalInputStatusTimer = null;
+
+function terminalKeysForEvent(event) {
+    if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return null;
+    if (event.key === 'Tab' && event.shiftKey) return ['BTab'];
+
+    const namedKeys = {
+        ArrowUp: 'Up',
+        ArrowDown: 'Down',
+        ArrowLeft: 'Left',
+        ArrowRight: 'Right',
+        Enter: 'Enter',
+        Escape: 'Escape',
+        Tab: 'Tab',
+        Backspace: 'BSpace',
+        ' ': 'Space',
+    };
+    if (namedKeys[event.key]) return [namedKeys[event.key]];
+    if (Array.from(event.key).length === 1 && !/[\u0000-\u001f\u007f]/.test(event.key)) {
+        return [event.key];
+    }
+    return null;
+}
+
+function terminalPasteWithinLimit(text) {
+    return new TextEncoder().encode(text).length <= TERMINAL_PASTE_LIMIT;
+}
+
+window.terminalKeysForEvent = terminalKeysForEvent;
+window.terminalPasteWithinLimit = terminalPasteWithinLimit;
+
+function terminalColor(code) {
+    if (code < TERMINAL_COLORS.length) return TERMINAL_COLORS[code];
+    if (code >= 232 && code <= 255) {
+        const gray = 8 + (code - 232) * 10;
+        return `rgb(${gray},${gray},${gray})`;
+    }
+    if (code >= 16 && code <= 231) {
+        const value = code - 16;
+        const component = [0, 95, 135, 175, 215, 255];
+        return `rgb(${component[Math.floor(value / 36)]},${component[Math.floor(value / 6) % 6]},${component[value % 6]})`;
+    }
+    return '';
+}
+
+function terminalSegments(input) {
+    const text = String(input).replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
+        .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, sequence => sequence.endsWith('m') ? sequence : '')
+        .replace(/\x1b(?!\[)/g, '')
+        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]/g, '');
+    const state = { color: '', background: '', bold: false, dim: false, underline: false };
+    const segments = [];
+    const sgr = /\x1b\[([0-9;]*)m/g;
+    let start = 0;
+    let match;
+
+    function append(value) {
+        if (!value) return;
+        const style = { ...state };
+        const previous = segments[segments.length - 1];
+        if (previous && Object.keys(style).every(key => previous[key] === style[key])) {
+            previous.text += value;
+        } else {
+            segments.push({ text: value, ...style });
+        }
+    }
+
+    while ((match = sgr.exec(text)) !== null) {
+        append(text.slice(start, match.index));
+        const codes = (match[1] || '0').split(';').map(value => Number(value || 0));
+        for (let i = 0; i < codes.length; i++) {
+            const code = codes[i];
+            if (code === 0) Object.assign(state, { color: '', background: '', bold: false, dim: false, underline: false });
+            else if (code === 1) state.bold = true;
+            else if (code === 2) state.dim = true;
+            else if (code === 4) state.underline = true;
+            else if (code === 22) { state.bold = false; state.dim = false; }
+            else if (code === 24) state.underline = false;
+            else if (code === 39) state.color = '';
+            else if (code === 49) state.background = '';
+            else if (code >= 30 && code <= 37) state.color = terminalColor(code - 30);
+            else if (code >= 90 && code <= 97) state.color = terminalColor(code - 90 + 8);
+            else if (code >= 40 && code <= 47) state.background = terminalColor(code - 40);
+            else if (code >= 100 && code <= 107) state.background = terminalColor(code - 100 + 8);
+            else if ((code === 38 || code === 48) && codes[i + 1] === 5) {
+                const value = terminalColor(codes[i + 2]);
+                if (value) state[code === 38 ? 'color' : 'background'] = value;
+                i += 2;
+            } else if ((code === 38 || code === 48) && codes[i + 1] === 2) {
+                const rgb = codes.slice(i + 2, i + 5).map(value => Math.min(255, Math.max(0, value)));
+                state[code === 38 ? 'color' : 'background'] = `rgb(${rgb.join(',')})`;
+                i += 4;
+            }
+        }
+        start = sgr.lastIndex;
+    }
+    append(text.slice(start));
+    return segments;
+}
+
+function renderTerminalText(text) {
+    const output = document.getElementById('terminal-output');
+    const wasAtBottom = terminalFollow;
+    const previousTop = output.scrollTop;
+    const fragment = document.createDocumentFragment();
+    for (const segment of terminalSegments(text)) {
+        const span = document.createElement('span');
+        span.textContent = segment.text;
+        span.style.color = segment.color || '';
+        span.style.backgroundColor = segment.background || '';
+        span.style.fontWeight = segment.bold ? '700' : '';
+        span.style.opacity = segment.dim ? '0.65' : '';
+        span.style.textDecoration = segment.underline ? 'underline' : '';
+        fragment.appendChild(span);
+    }
+    output.replaceChildren(fragment);
+    output.scrollTop = wasAtBottom ? output.scrollHeight : previousTop;
+    updateTerminalFollowButton();
+}
+
+function isTerminalAgentOnline(name) {
+    const pill = document.getElementById(`status-${name}`);
+    return Boolean(pill && !pill.classList.contains('offline') && !pill.classList.contains('pending'));
+}
+
+function closeScreenSocket() {
+    terminalGeneration++;
+    clearTerminalInputConfirmation();
+    if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
+    terminalInputStatusTimer = null;
+    const inputStatus = document.getElementById('terminal-input-status');
+    if (inputStatus && document.activeElement === document.getElementById('terminal-output')) {
+        inputStatus.textContent = terminalTypingStatus();
+        inputStatus.classList.remove('terminal-input-confirm');
+    }
+    terminalHasScreen = false;
+    if (terminalReconnectTimer !== null) {
+        clearTimeout(terminalReconnectTimer);
+        terminalReconnectTimer = null;
+    }
+    if (!screenSocket) return;
+    const previous = screenSocket;
+    screenSocket = null;
+    previous.close();
+}
+
+function clearTerminalInputConfirmation() {
+    terminalInterruptPending = false;
+    if (terminalInterruptTimer !== null) clearTimeout(terminalInterruptTimer);
+    terminalInterruptTimer = null;
+}
+
+function terminalTypingStatus() {
+    const config = window.agentConfig?.[terminalAgent] || {};
+    return 'Typing → ' + (config.label || terminalAgent || 'agent');
+}
+
+function setTerminalStatus(message) {
+    document.getElementById('terminal-status').textContent = message;
+}
+
+function getTerminalInputStatus() {
+    let status = document.getElementById('terminal-input-status');
+    if (status) return status;
+
+    const header = document.querySelector('.terminal-header');
+    if (!header) return null;
+    status = document.createElement('span');
+    status.id = 'terminal-input-status';
+    status.className = 'terminal-input-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    header.insertBefore(status, header.querySelector('.terminal-close'));
+    return status;
+}
+
+function showTerminalInputStatus(message, resetAfterMs = 0) {
+    const status = getTerminalInputStatus();
+    if (!status) return;
+    if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
+    terminalInputStatusTimer = null;
+    status.textContent = message;
+    status.classList.toggle('terminal-input-confirm', message.startsWith('Press Ctrl+C'));
+    if (resetAfterMs) {
+        terminalInputStatusTimer = setTimeout(() => {
+            terminalInputStatusTimer = null;
+            status.textContent = document.activeElement === document.getElementById('terminal-output')
+                ? terminalTypingStatus()
+                : '';
+        }, resetAfterMs);
+    }
+}
+
+function sendTerminalKeys(keys) {
+    if (!terminalInputReady()) {
+        return false;
+    }
+    try {
+        screenSocket.send(JSON.stringify({ type: 'keys', keys }));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function terminalInputReady() {
+    const output = document.getElementById('terminal-output');
+    return document.activeElement === output && terminalHasScreen
+        && screenSocket && screenSocket.readyState === WebSocket.OPEN;
+}
+
+function handleTerminalCtrlC(event) {
+    if (window.getSelection?.().toString() || !terminalInputReady()) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (terminalInterruptPending) {
+        clearTimeout(terminalInterruptTimer);
+        terminalInterruptTimer = null;
+        terminalInterruptPending = false;
+        showTerminalInputStatus(
+            sendTerminalKeys(['C-c']) ? 'Ctrl+C sent' : 'Terminal input unavailable',
+            1200,
+        );
+        return;
+    }
+
+    terminalInterruptPending = true;
+    showTerminalInputStatus('Press Ctrl+C again to interrupt', TERMINAL_CTRL_C_CONFIRM_MS);
+    terminalInterruptTimer = setTimeout(() => {
+        terminalInterruptPending = false;
+        terminalInterruptTimer = null;
+    }, TERMINAL_CTRL_C_CONFIRM_MS);
+}
+
+function handleTerminalKeydown(event) {
+    if (event.isComposing || event.keyCode === 229 || event.metaKey || event.altKey) return;
+    if (event.ctrlKey) {
+        if (event.key.toLowerCase() === 'c' && !event.shiftKey) {
+            if (window.getSelection?.().toString()) return;
+            if (event.repeat) {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+            handleTerminalCtrlC(event);
+        }
+        return;
+    }
+    const keys = terminalKeysForEvent(event);
+    if (keys && sendTerminalKeys(keys)) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+}
+
+function handleTerminalPaste(event) {
+    if (document.activeElement !== document.getElementById('terminal-output')) return;
+    const text = event.clipboardData?.getData('text/plain');
+    if (!text) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!terminalPasteWithinLimit(text)) {
+        showTerminalInputStatus('Paste limited to 4 KB', 1600);
+        return;
+    }
+    showTerminalInputStatus(
+        sendTerminalKeys([{ text }]) ? 'Pasted to agent' : 'Terminal input unavailable',
+        1200,
+    );
+}
+
+function connectScreenSocket(name) {
+    closeScreenSocket();
+    const generation = terminalGeneration;
+    terminalHasScreen = false;
+    terminalWasOnline = isTerminalAgentOnline(name);
+    const output = document.getElementById('terminal-output');
+    output.replaceChildren();
+    terminalFollow = true;
+    updateTerminalFollowButton();
+
+    if (!terminalWasOnline) {
+        setTerminalStatus('Agent is offline');
+        return;
+    }
+
+    setTerminalStatus('Connecting');
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const token = window.SESSION_TOKEN || window.__SESSION_TOKEN__ || '';
+    const url = `${protocol}//${location.host}/ws/agent/${encodeURIComponent(name)}/screen?token=${encodeURIComponent(token)}`;
+    const socket = new WebSocket(url);
+    screenSocket = socket;
+
+    socket.onopen = () => {
+        if (generation === terminalGeneration && screenSocket === socket) {
+            setTerminalStatus('Live');
+            sendTerminalSize();
+        }
+    };
+    socket.onmessage = event => {
+        if (generation !== terminalGeneration || screenSocket !== socket) return;
+        let payload;
+        try { payload = JSON.parse(event.data); } catch { return; }
+        if (payload.type === 'screen') {
+            terminalHasScreen = true;
+            renderTerminalText(payload.data || '');
+            setTerminalStatus('Live');
+        } else if (payload.type === 'unavailable') {
+            terminalHasScreen = false;
+            setTerminalStatus(payload.message || 'No live tmux session');
+        }
+    };
+    socket.onerror = () => {
+        if (generation === terminalGeneration && screenSocket === socket) setTerminalStatus('Terminal feed unavailable');
+    };
+    socket.onclose = event => {
+        if (generation !== terminalGeneration || screenSocket !== socket) return;
+        screenSocket = null;
+        terminalHasScreen = false;
+        if (event.code === 4003) {
+            setTerminalStatus('Reload to reconnect');
+            return;
+        }
+        const panelOpen = !document.getElementById('terminal-panel').classList.contains('hidden');
+        if (!panelOpen || terminalAgent !== name || !isTerminalAgentOnline(name)) {
+            setTerminalStatus(terminalWasOnline ? 'Terminal feed closed' : 'Agent is offline');
+            return;
+        }
+        setTerminalStatus('Reconnecting in 2s');
+        terminalReconnectTimer = setTimeout(() => {
+            terminalReconnectTimer = null;
+            if (generation === terminalGeneration && screenSocket === null
+                && terminalAgent === name
+                && !document.getElementById('terminal-panel').classList.contains('hidden')
+                && isTerminalAgentOnline(name)) {
+                connectScreenSocket(name);
+            }
+        }, 2000);
+    };
+}
+
+// Fit the tmux window to the drawer so the TUI reflows like a native terminal.
+function sendTerminalSize() {
+    if (!screenSocket || screenSocket.readyState !== WebSocket.OPEN) return;
+    const output = document.getElementById('terminal-output');
+    if (!output.clientWidth) return;
+    const style = getComputedStyle(output);
+    const probe = document.createElement('span');
+    probe.textContent = 'M'.repeat(100);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+    output.appendChild(probe);
+    const charWidth = probe.getBoundingClientRect().width / 100;
+    probe.remove();
+    const width = output.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = output.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const cols = Math.floor(width / charWidth);
+    const rows = Math.floor(height / parseFloat(style.lineHeight));
+    screenSocket.send(JSON.stringify({ type: 'resize', cols, rows }));
+}
+
+function selectTerminalAgent(name) {
+    if (!name) return;
+    if (name === terminalAgent) {
+        if (screenSocket === null && !document.getElementById('terminal-panel').classList.contains('hidden')) {
+            connectScreenSocket(name);
+        }
+        return;
+    }
+    terminalAgent = name;
+    document.getElementById('terminal-agent-name').textContent = (window.agentConfig[name] || {}).label || name;
+    connectScreenSocket(name);
+}
+
+function refreshTerminalAgents() {
+    if (terminalAgent && !window.agentConfig[terminalAgent]) {
+        closeScreenSocket();
+        terminalAgent = '';
+        document.getElementById('terminal-agent-name').textContent = 'Live terminal';
+        setTerminalStatus('Agent is no longer registered');
+        return;
+    }
+    if (document.getElementById('terminal-panel').classList.contains('hidden') || !terminalAgent) return;
+    const config = window.agentConfig[terminalAgent] || {};
+    document.getElementById('terminal-agent-name').textContent = config.label || terminalAgent;
+    const online = isTerminalAgentOnline(terminalAgent);
+    if (online !== terminalWasOnline) connectScreenSocket(terminalAgent);
+}
+
+function openTerminalPanel(name, options = {}) {
+    const changePanel = () => {
+        window.openExclusivePanel('terminal-panel');
+        if (name) selectTerminalAgent(name);
+        else selectTerminalAgent(isTerminalAgentOnline(terminalAgent)
+            ? terminalAgent
+            : Object.keys(window.agentConfig || {}).find(isTerminalAgentOnline));
+        if (options.focus) document.getElementById('terminal-output').focus({ preventScroll: true });
+    };
+    if (window._preserveScroll) window._preserveScroll(changePanel);
+    else changePanel();
+}
+
+function closeTerminalPanel() {
+    closeScreenSocket();
+    const panel = document.getElementById('terminal-panel');
+    if (panel.classList.contains('hidden')) return;
+    const changePanel = () => {
+        window.setSidePanelOpen('terminal-panel', false);
+    };
+    if (window._preserveScroll) window._preserveScroll(changePanel);
+    else changePanel();
+}
+
+function toggleTerminalPanel() {
+    if (document.getElementById('terminal-panel').classList.contains('hidden')) openTerminalPanel();
+    else closeTerminalPanel();
+}
+
+function updateTerminalFollowButton() {
+    const output = document.getElementById('terminal-output');
+    const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
+    const button = document.getElementById('terminal-bottom');
+    button.classList.toggle('hidden', terminalFollow && atBottom);
+}
+
+function terminalFollowBottom() {
+    terminalFollow = true;
+    const output = document.getElementById('terminal-output');
+    output.scrollTop = output.scrollHeight;
+    updateTerminalFollowButton();
+}
+
+function setupTerminalPanel() {
+    const output = document.getElementById('terminal-output');
+    const panel = document.getElementById('terminal-panel');
+    output.tabIndex = 0;
+    output.addEventListener('click', () => output.focus({ preventScroll: true }));
+    output.addEventListener('focus', () => {
+        panel.classList.add('input-focused');
+        showTerminalInputStatus(terminalTypingStatus());
+    });
+    output.addEventListener('blur', () => {
+        panel.classList.remove('input-focused');
+        clearTerminalInputConfirmation();
+        if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
+        terminalInputStatusTimer = null;
+        showTerminalInputStatus('');
+    });
+    output.addEventListener('keydown', handleTerminalKeydown);
+    output.addEventListener('paste', handleTerminalPaste);
+    output.addEventListener('scroll', () => {
+        const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
+        terminalFollow = atBottom;
+        updateTerminalFollowButton();
+    });
+
+    let resizeTimer = 0;
+    new ResizeObserver(() => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(sendTerminalSize, 150);
+    }).observe(output);
+
+    window.setupPanelResize(
+        document.getElementById('terminal-panel'),
+        document.getElementById('terminal-grip'),
+        320,
+        0.75,
+    );
+}
+
+window.openTerminalPanel = openTerminalPanel;
+window.closeTerminalPanel = closeTerminalPanel;
+window.toggleTerminalPanel = toggleTerminalPanel;
+window.refreshTerminalAgents = refreshTerminalAgents;
+window.terminalFollowBottom = terminalFollowBottom;
+document.addEventListener('DOMContentLoaded', setupTerminalPanel);
