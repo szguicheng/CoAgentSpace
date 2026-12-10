@@ -33,7 +33,7 @@ label = "Gemini"
 [agents.antigravity]
 command = "agy"
 cwd = ".."
-color = "#00bfa5"
+color = "#6ea8ff"
 label = "Antigravity"
 mcp_inject = "settings_file"
 mcp_settings_path = "~/.gemini/config/mcp_config.json"

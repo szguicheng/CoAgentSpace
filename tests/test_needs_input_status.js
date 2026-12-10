@@ -160,3 +160,24 @@ assert.equal(shown[0][0], 'Codex is waiting for your input');
 
 assert.match(source, /window\.toggleAgentTerminal\?\.\(name, needsInput \? \{ focus: true \} : undefined\)/);
 assert.match(source, /'<span class="status-role" hidden><\/span><span class="status-text"><\/span>'/);
+
+const pillColors = [];
+const colorContext = vm.createContext({
+    colorOverrides: { antigravity: '#c799ff' },
+    document: {
+        getElementById: () => ({
+            classList: { add() {}, remove() {}, contains() { return false; } },
+            style: { setProperty(name, value) { pillColors.push([name, value]); } },
+        }),
+    },
+    window: {},
+    updateNeedsInputIndicator() {},
+});
+vm.runInContext(extract('updateStatus', 'data'), colorContext);
+colorContext.updateStatus({ antigravity: { available: true, color: '#6ea8ff' } });
+assert.deepEqual(pillColors.at(-1), ['--agent-color', '#c799ff'],
+    'agent status broadcasts preserve a locally chosen pill color');
+delete colorContext.colorOverrides.antigravity;
+colorContext.updateStatus({ antigravity: { available: true, color: '#6ea8ff' } });
+assert.deepEqual(pillColors.at(-1), ['--agent-color', '#6ea8ff'],
+    'an agent with no local override uses its configured color');

@@ -2257,8 +2257,8 @@ function updateStatus(data) {
             }
         }
 
-        // Keep agent color in sync
-        if (info.color) pill.style.setProperty('--agent-color', info.color);
+        const color = colorOverrides[name] || info.color;
+        if (color) pill.style.setProperty('--agent-color', color);
 
         // Track role (displayed on bubbles, not on pill)
         if (info.role !== undefined) {
