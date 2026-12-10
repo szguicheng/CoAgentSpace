@@ -268,7 +268,10 @@ body.high-contrast {
 }
 
 #app.navigation-closed { --navigation-width: 0px; }
-#app:has(#terminal-panel:not(.hidden)) { --terminal-width: 400px; }
+#app:has(#terminal-panel:not(.hidden)) {
+    --terminal-width: min(var(--terminal-pane-width, 400px), 75vw, calc(100vw - var(--navigation-width)));
+}
+#app.terminal-resizing { transition: none; }
 #app [hidden] { display: none; }
 
 #channel-sidebar {
@@ -450,6 +453,7 @@ body.high-contrast {
     max-width: none;
     margin: 0;
     border-left: 1px solid var(--border);
+    padding-left: 8px;
 }
 #terminal-column #terminal-panel.hidden { visibility: hidden; }
 
@@ -505,8 +509,10 @@ body.high-contrast {
         width: 100%;
         z-index: 20;
     }
+    #terminal-grip { display: none; }
     #terminal-column #terminal-panel {
         border-left: 0;
+        padding-left: 0;
         transform: translateX(0);
         transition: transform var(--duration-normal) ease, opacity var(--duration-normal), visibility 0s;
     }

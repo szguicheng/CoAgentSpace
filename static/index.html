@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>agentchattr</title>
     <script src="/static/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/static/style.css?v=262">
+    <link rel="stylesheet" href="/static/style.css?v=263">
     <link rel="stylesheet" href="/static/sessions.css?v=225">
-    <link rel="stylesheet" href="/static/jobs.css?v=232">
+    <link rel="stylesheet" href="/static/jobs.css?v=233">
     <link rel="stylesheet" href="/static/message-search.css?v=3">
     <link rel="stylesheet" href="/static/settings.css?v=2">
     <link rel="icon" href="/static/favicon.ico">
@@ -230,6 +230,7 @@
 
         <div id="terminal-column">
             <aside id="terminal-panel" class="hidden" aria-label="Live terminal" inert>
+                <div id="terminal-grip" role="separator" aria-orientation="vertical" aria-controls="terminal-panel" aria-label="Resize terminal pane" tabindex="0"></div>
                 <div class="terminal-header">
                     <span id="terminal-agent-dot" class="terminal-agent-dot" aria-hidden="true"></span>
                     <span id="terminal-agent-name"></span>
@@ -238,7 +239,8 @@
                     <button class="terminal-close" onclick="closeTerminalPanel()" title="Close live terminal" aria-label="Close live terminal">&times;</button>
                 </div>
                 <div class="terminal-output-wrap">
-                    <pre id="terminal-output" tabindex="0" aria-label="Agent terminal output" aria-live="off"></pre>
+                    <pre id="terminal-output" aria-label="Agent terminal output" aria-live="off"></pre>
+                    <textarea id="terminal-ime" aria-label="Terminal keyboard input" autocomplete="off" autocapitalize="off" spellcheck="false" rows="1"></textarea>
                     <button id="terminal-bottom" class="hidden" onclick="terminalFollowBottom()">Latest output</button>
                 </div>
             </aside>
@@ -362,6 +364,6 @@
     <script src="/static/workspace.js?v=3"></script>
     <script src="/static/chat.js?v=287"></script>
     <script src="/static/message-search.js?v=2"></script>
-    <script src="/static/terminal.js?v=8"></script>
+    <script src="/static/terminal.js?v=9"></script>
 </body>
 </html>

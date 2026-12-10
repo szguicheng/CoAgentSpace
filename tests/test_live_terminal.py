@@ -56,8 +56,13 @@ class LiveTerminalTests(unittest.TestCase):
             self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
             capture.assert_not_awaited()
             self.heartbeat("agentchattr-room-ab12-codex")
+            capture.return_value = {
+                "data": "\x1b[32mReady\x1b[0m",
+                "cols": 132,
+                "rows": 40,
+            }
             self.assertEqual(self.client.get(url, headers=self.headers).json(), {
-                "type": "screen", "data": "\x1b[32mReady\x1b[0m",
+                "type": "screen", "data": "\x1b[32mReady\x1b[0m", "cols": 132, "rows": 40,
             })
             capture.assert_awaited_once_with("agentchattr-room-ab12-codex")
             self.assertEqual(self.client.get("/api/agent/agentchattr-other-codex/screen", headers=self.headers).status_code, 404)
@@ -69,17 +74,50 @@ class LiveTerminalTests(unittest.TestCase):
                 stream.receive_json()
         self.assertEqual(denied.exception.code, 4003)
         self.heartbeat("agentchattr-room-ab12-codex")
-        capture = AsyncMock(side_effect=["start", "start", "working"])
+        capture = AsyncMock(side_effect=[
+            {"data": "start", "cols": 80, "rows": 24},
+            {"data": "start", "cols": 80, "rows": 24},
+            {"data": "working", "cols": 80, "rows": 24},
+        ])
         with patch.object(app, "_capture_terminal", capture), patch.object(app, "TERMINAL_REFRESH", 0.01):
             with self.client.websocket_connect(f"{path}?token=dashboard", headers=self.origin) as stream:
-                self.assertEqual(stream.receive_json(), {"type": "screen", "data": "start"})
-                self.assertEqual(stream.receive_json(), {"type": "screen", "data": "working"})
+                self.assertEqual(stream.receive_json(), {
+                    "type": "screen", "data": "start", "cols": 80, "rows": 24,
+                })
+                self.assertEqual(stream.receive_json(), {
+                    "type": "screen", "data": "working", "cols": 80, "rows": 24,
+                })
             self.assertEqual(capture.await_count, 3)
+
+    def test_stream_sends_frame_when_tmux_dimensions_change(self):
+        self.heartbeat("agentchattr-room-ab12-codex")
+        capture = AsyncMock(side_effect=[
+            {"data": "same", "cols": 80, "rows": 24},
+            {"data": "same", "cols": 80, "rows": 24},
+            {"data": "same", "cols": 100, "rows": 24},
+            {"data": "same", "cols": 100, "rows": 40},
+        ])
+        with patch.object(app, "_capture_terminal", capture), patch.object(app, "TERMINAL_REFRESH", 0.01):
+            with self.client.websocket_connect(
+                "/ws/agent/codex/screen?token=dashboard", headers=self.origin,
+            ) as stream:
+                self.assertEqual(stream.receive_json(), {
+                    "type": "screen", "data": "same", "cols": 80, "rows": 24,
+                })
+                self.assertEqual(stream.receive_json(), {
+                    "type": "screen", "data": "same", "cols": 100, "rows": 24,
+                })
+                self.assertEqual(stream.receive_json(), {
+                    "type": "screen", "data": "same", "cols": 100, "rows": 40,
+                })
+        self.assertEqual(capture.await_count, 4)
 
     def test_stream_resizes_tmux_to_the_drawer_and_releases_on_close(self):
         self.heartbeat("agentchattr-room-ab12-codex")
         tmux = AsyncMock()
-        with patch.object(app, "_capture_terminal", AsyncMock(return_value="x")), patch.object(app, "_tmux", tmux):
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value={
+            "data": "x", "cols": 80, "rows": 24,
+        })), patch.object(app, "_tmux", tmux):
             with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
                                                headers=self.origin) as stream:
                 stream.receive_json()
@@ -91,6 +129,26 @@ class LiveTerminalTests(unittest.TestCase):
             ["set-option", "-w", "-u", "-t", target, "window-size"],
         ])
 
+    def test_capture_command_returns_screen_and_pane_dimensions(self):
+        self.heartbeat("agentchattr-room-ab12-codex")
+        proc = AsyncMock()
+        proc.returncode = 0
+        proc.communicate.return_value = (
+            b"AGENTCHATTR_FRAME 132 40\n\x1b[32mReady\x1b[0m\n", None,
+        )
+        target = "=agentchattr-room-ab12-codex:"
+        with patch.object(app.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)) as run_tmux:
+            response = self.client.get("/api/agent/codex/screen", headers=self.headers)
+        self.assertEqual(response.json(), {
+            "type": "screen", "data": "\x1b[32mReady\x1b[0m\n", "cols": 132, "rows": 40,
+        })
+        run_tmux.assert_awaited_once_with(
+            "tmux", "display-message", "-p", "-t", target,
+            "AGENTCHATTR_FRAME #{window_width} #{window_height}", ";",
+            "capture-pane", "-t", target, "-p", "-e", "-S", "-120",
+            stdout=app.asyncio.subprocess.PIPE, stderr=app.asyncio.subprocess.DEVNULL,
+        )
+
     def test_terminal_stream_allows_only_the_dashboard_origin(self):
         path = "/ws/agent/codex/screen?token=dashboard"
         with self.assertRaises(WebSocketDisconnect) as denied:
@@ -101,26 +159,31 @@ class LiveTerminalTests(unittest.TestCase):
     def test_terminal_keys_are_validated_limited_and_bound_to_the_open_pane(self):
         self.heartbeat("agentchattr-room-ab12-codex")
         tmux = AsyncMock()
-        with patch.object(app, "_capture_terminal", AsyncMock(return_value="Ready")), patch.object(app, "_tmux", tmux):
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value={
+            "data": "Ready", "cols": 80, "rows": 24,
+        })), patch.object(app, "_tmux", tmux):
             with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
                                                headers=self.origin) as stream:
                 stream.receive_json()
                 stream.send_json({"type": "keys", "keys": ["C-z"]})
                 stream.send_json({"type": "keys", "keys": [{"text": "x" * 4097}]})
-                stream.send_json({"type": "keys", "keys": ["Up", "BTab", "y", {"text": "-ok\nnext\t\n"}, "Enter"]})
+                stream.send_json({"type": "keys", "keys": ["Up", "BTab", "y", {"text": "-ok\nnext\t\n"}, {"text": "你好"}, "Enter"]})
                 stream.send_json({"type": "keys", "keys": ["Down"] * 50})
         target = "=agentchattr-room-ab12-codex:"
         self.assertEqual([call.args[0] for call in tmux.await_args_list], [
             ["send-keys", "-t", target, "Up", "BTab"],
             ["send-keys", "-t", target, "-l", "--", "y"],
             ["send-keys", "-t", target, "-l", "--", "-ok next "],
+            ["send-keys", "-t", target, "-l", "--", "你好"],
             ["send-keys", "-t", target, "Enter"],
         ])
 
     def test_terminal_input_does_not_follow_a_changed_binding(self):
         self.heartbeat("agentchattr-room-ab12-codex")
         tmux = AsyncMock()
-        with patch.object(app, "_capture_terminal", AsyncMock(return_value="Ready")), patch.object(app, "_tmux", tmux):
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value={
+            "data": "Ready", "cols": 80, "rows": 24,
+        })), patch.object(app, "_tmux", tmux):
             with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
                                                headers=self.origin) as stream:
                 stream.receive_json()

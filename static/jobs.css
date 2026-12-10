@@ -25,6 +25,20 @@
     pointer-events: none;
 }
 
+#terminal-grip {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    width: 8px;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+#terminal-grip:is(:hover, :focus-visible, .dragging) {
+    background: var(--accent);
+    outline: none;
+}
+
 .terminal-header {
     min-height: 42px;
     display: flex;
@@ -109,6 +123,20 @@
     white-space: pre;
     tab-size: 4;
     outline: none;
+}
+
+#terminal-ime {
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    font-size: 16px;
+    resize: none;
+    pointer-events: none;
 }
 
 #terminal-panel.input-focused #terminal-output {

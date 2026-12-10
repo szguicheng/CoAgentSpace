@@ -6,7 +6,14 @@ const source = fs.readFileSync('static/terminal.js', 'utf8');
 const timers = new Map();
 let nextTimerId = 1;
 const context = {
-    window: {},
+    window: {
+        innerWidth: 1440,
+        matchMedia: () => ({ matches: false }),
+        localStorage: {
+            getItem() { return null; },
+            setItem() {},
+        },
+    },
     document: { addEventListener() {}, querySelectorAll() { return []; } },
     setTimeout(callback, delay) {
         const id = nextTimerId++;
@@ -58,43 +65,23 @@ context.location = { protocol: 'http:', host: '127.0.0.1:8300' };
 context.window.__SESSION_TOKEN__ = 'session';
 context.window.agentConfig = { 'codex-1': {}, 'codex-2': {} };
 context.WebSocket = class {
-    constructor(url) { this.url = url; sockets.push(this); }
+    constructor(url) { this.url = url; this.readyState = 1; this.sent = []; sockets.push(this); }
+    send(data) { this.sent.push(JSON.parse(data)); }
     close() { this.closed = true; }
 };
-const status = { textContent: '' };
-const dot = { dataset: {} };
-context.document.getElementById = id => {
-    if (id === 'terminal-status') return status;
-    if (id === 'terminal-agent-dot') return dot;
-    if (id === 'terminal-output') return { replaceChildren() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
-    return { classList: { contains: () => false, toggle() {} }, setAttribute() {} };
-};
-context.selectTerminalAgent('codex-1');
-context.selectTerminalAgent('codex-2');
-assert.equal(sockets[0].closed, true);
-assert.match(sockets[1].url, /\/ws\/agent\/codex-2\/screen\?token=session$/);
-sockets[0].onmessage({ data: '{"type":"unavailable"}' });
-assert.equal(status.textContent, 'Connecting');
-const reconnectCount = sockets.length;
-sockets[1].onclose({ code: 1006 });
-const reconnect = [...timers.entries()].find(([, timer]) => timer.delay === 2000);
-assert.ok(reconnect, 'an interrupted terminal stream retries after two seconds');
-timers.delete(reconnect[0]);
-reconnect[1].callback();
-assert.equal(sockets.length, reconnectCount + 1);
-assert.match(sockets.at(-1).url, /\/ws\/agent\/codex-2\/screen\?token=session$/);
-sockets.at(-1).onclose({ code: 1006 });
-const staleReconnect = [...timers.entries()].find(([, timer]) => timer.delay === 2000);
-assert.ok(staleReconnect);
-context.closeScreenSocket();
-assert.ok(!timers.has(staleReconnect[0]), 'closing the panel cancels pending retries');
-
 function makeElement(id, initial = []) {
     const classes = new Set(initial);
     const attributes = {};
     return {
         id,
+        value: '',
         textContent: '',
+        style: {
+            values: {},
+            setProperty(name, value) { this.values[name] = value; },
+            getPropertyValue(name) { return this.values[name] || ''; },
+        },
+        dataset: {},
         classList: {
             contains(name) { return classes.has(name); },
             add(name) { classes.add(name); },
@@ -109,28 +96,87 @@ function makeElement(id, initial = []) {
         setAttribute(name, value) { attributes[name] = value; },
         getAttribute(name) { return attributes[name]; },
         replaceChildren() {},
+        appendChild() {},
         focus() { context.document.activeElement = this; },
-        scrollHeight: 0,
+        scrollHeight: 120,
         scrollTop: 0,
-        clientHeight: 0,
+        clientHeight: 100,
+        clientWidth: 300,
         attributes,
     };
 }
 
+const terminalStatus = makeElement('terminal-status');
 const terminalPanel = makeElement('terminal-panel', ['hidden']);
 const terminalName = makeElement('terminal-agent-name');
 const terminalOutput = makeElement('terminal-output');
-terminalPanel.contains = element => element === terminalOutput;
+const terminalIme = makeElement('terminal-ime');
 const terminalBottom = makeElement('terminal-bottom', ['hidden']);
-const terminalStatus = makeElement('terminal-status');
+const appShell = makeElement('app');
+terminalPanel.contains = element => element === terminalOutput || element === terminalIme;
+const dot = { dataset: {} };
+context.document.getElementById = id => ({
+    'terminal-status': terminalStatus,
+    'terminal-agent-name': terminalName,
+    'terminal-agent-dot': dot,
+    'app': appShell,
+    'terminal-grip': { getBoundingClientRect: () => ({ width: 8 }), setAttribute() {} },
+    'terminal-panel': terminalPanel,
+    'terminal-bottom': terminalBottom,
+    'terminal-output': terminalOutput,
+    'terminal-ime': terminalIme,
+}[id] || (id.startsWith('status-') ? makeElement(id) : null));
+context.document.createElement = tag => tag === 'canvas'
+    ? { getContext: () => ({ font: '', measureText: () => ({ width: 8 }) }) }
+    : makeElement(tag);
+context.document.createDocumentFragment = () => ({ appendChild() {} });
+context.getComputedStyle = () => ({
+    font: '12px monospace',
+    paddingLeft: '14px',
+    paddingRight: '16px',
+    paddingTop: '14px',
+    paddingBottom: '14px',
+    lineHeight: '18px',
+    borderLeftWidth: '1px',
+});
+context.selectTerminalAgent('codex-1');
+context.selectTerminalAgent('codex-2');
+assert.equal(sockets[0].closed, true);
+assert.match(sockets[1].url, /\/ws\/agent\/codex-2\/screen\?token=session$/);
+sockets[1].onopen();
+assert.deepEqual(sockets[1].sent, [], 'opening a pane does not resize the existing tmux layout');
+sockets[1].onmessage({ data: JSON.stringify({ type: 'screen', data: 'ready', cols: 80, rows: 24 }) });
+assert.equal(appShell.style.getPropertyValue('--terminal-pane-width'), '679px',
+    'the first screen fits its existing tmux columns without sending resize');
+assert.deepEqual(sockets[1].sent, []);
+terminalPanel.classList.remove('hidden');
+sockets[0].onmessage({ data: '{"type":"unavailable"}' });
+assert.equal(terminalStatus.textContent, 'Live');
+const reconnectCount = sockets.length;
+sockets[1].onclose({ code: 1006 });
+const reconnect = [...timers.entries()].find(([, timer]) => timer.delay === 2000);
+assert.ok(reconnect, 'an interrupted terminal stream retries after two seconds');
+timers.delete(reconnect[0]);
+reconnect[1].callback();
+assert.equal(sockets.length, reconnectCount + 1);
+assert.match(sockets.at(-1).url, /\/ws\/agent\/codex-2\/screen\?token=session$/);
+sockets.at(-1).onclose({ code: 1006 });
+const staleReconnect = [...timers.entries()].find(([, timer]) => timer.delay === 2000);
+assert.ok(staleReconnect);
+context.closeScreenSocket();
+assert.ok(!timers.has(staleReconnect[0]), 'closing the panel cancels pending retries');
+
 const agentPills = ['codex-1', 'codex-2', 'offline'].map(name =>
     makeElement('status-' + name, name === 'offline' ? ['offline'] : []));
 const elements = {
     'terminal-panel': terminalPanel,
     'terminal-agent-name': terminalName,
     'terminal-output': terminalOutput,
+    'terminal-ime': terminalIme,
+    app: appShell,
     'terminal-bottom': terminalBottom,
     'terminal-status': terminalStatus,
+    'terminal-agent-name': terminalName,
     ...Object.fromEntries(agentPills.map(pill => [pill.id, pill])),
 };
 context.window.agentConfig = {
@@ -149,7 +195,7 @@ context.window.setSidePanelOpen = (id, open) => {
 const toggleSocketsStart = sockets.length;
 context.toggleAgentTerminal('codex-1');
 assert.equal(terminalPanel.classList.contains('hidden'), false);
-assert.equal(context.document.activeElement, terminalOutput);
+assert.equal(context.document.activeElement, terminalIme);
 assert.equal(terminalName.textContent, 'Codex 1');
 assert.equal(agentPills[0].classList.contains('terminal-active'), true);
 assert.equal(agentPills[0].getAttribute('aria-expanded'), 'true');

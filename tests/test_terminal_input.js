@@ -20,9 +20,9 @@ const cases = [
     [{ key: 'Tab', shiftKey: true }, ['BTab']],
     [{ key: 'Backspace' }, ['BSpace']],
     [{ key: ' ' }, ['Space']],
-    [{ key: 'a' }, ['a']],
-    [{ key: '/' }, ['/']],
-    [{ key: 'λ' }, ['λ']],
+    [{ key: 'a' }, null],
+    [{ key: '/' }, null],
+    [{ key: 'λ' }, null],
 ];
 
 for (const [event, expected] of cases) {
@@ -39,10 +39,11 @@ assert.equal(context.terminalPasteWithinLimit('界'.repeat(1365)), true);
 assert.equal(context.terminalPasteWithinLimit('界'.repeat(1366)), false);
 
 const sent = [];
+const ime = { value: '', addEventListener() {}, focus() { context.document.activeElement = this; } };
 const output = {};
 const inputStatus = { textContent: '', classList: { toggle() {}, remove() {} } };
-context.document.activeElement = output;
-context.document.getElementById = id => id === 'terminal-output' ? output : inputStatus;
+context.document.activeElement = ime;
+context.document.getElementById = id => id === 'terminal-ime' ? ime : (id === 'terminal-output' ? output : inputStatus);
 context.WebSocket = { OPEN: 1 };
 let selectedText = '';
 context.window.getSelection = () => ({ toString: () => selectedText });
@@ -133,3 +134,37 @@ context.handleTerminalPaste({
 });
 assert.equal(sent.length, countBeforeLargePaste);
 assert.equal(inputStatus.textContent, 'Paste limited to 4 KB');
+
+const beforeImeText = sent.length;
+ime.value = 'x';
+context.handleTerminalInput({ data: 'x', isComposing: false });
+assert.deepEqual(sent.at(-1), { type: 'keys', keys: [{ text: 'x' }] });
+assert.equal(sent.length, beforeImeText + 1);
+assert.equal(ime.value, '');
+
+context.handleTerminalCompositionStart();
+ime.value = 'n';
+context.handleTerminalInput({ data: 'n', isComposing: true });
+ime.value = 'ni';
+context.handleTerminalInput({ data: 'i', isComposing: true });
+assert.equal(sent.length, beforeImeText + 1);
+ime.value = '你好';
+context.handleTerminalCompositionEnd({ data: '你好' });
+assert.deepEqual(sent.at(-1), { type: 'keys', keys: [{ text: '你好' }] });
+const afterCompositionEnd = sent.length;
+ime.value = '你好';
+context.handleTerminalInput({ data: '你好', isComposing: false });
+assert.equal(sent.length, afterCompositionEnd, 'the final non-composing input does not duplicate compositionend');
+assert.equal(ime.value, '');
+
+context.handleTerminalCompositionStart();
+context.handleTerminalInput({ data: 'ni', isComposing: true });
+context.closeScreenSocket();
+vm.runInContext('terminalHasScreen = true; screenSocket = testSocket;', context);
+const beforeStaleComposition = sent.length;
+context.handleTerminalCompositionEnd({ data: '你好' });
+context.handleTerminalInput({ data: '你好', isComposing: false });
+assert.equal(sent.length, beforeStaleComposition, 'composition from the previous socket never reaches the new pane');
+
+assert.equal(context.terminalWidthForColumns(80, 8, 32, 9), 681);
+assert.equal(context.terminalWidthForColumns(1, 8, 32, 9), 49);

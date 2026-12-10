@@ -6,6 +6,7 @@ const TERMINAL_COLORS = [
 ];
 const TERMINAL_PASTE_LIMIT = 4096;
 const TERMINAL_CTRL_C_CONFIRM_MS = 1200;
+const TERMINAL_WIDTH_KEY = 'agentchattr-terminal-width';
 
 let screenSocket = null;
 let terminalAgent = '';
@@ -17,6 +18,14 @@ let terminalHasScreen = false;
 let terminalInterruptPending = false;
 let terminalInterruptTimer = null;
 let terminalInputStatusTimer = null;
+let terminalIsComposing = false;
+let terminalCompositionGeneration = null;
+let terminalSuppressedInput = '';
+let terminalSuppressedInputTimer = null;
+let terminalInitialWidthApplied = false;
+let terminalWidthPreferenceSaved = false;
+let terminalCurrentCols = 0;
+let terminalCurrentRows = 0;
 
 function terminalKeysForEvent(event) {
     if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return null;
@@ -34,9 +43,6 @@ function terminalKeysForEvent(event) {
         ' ': 'Space',
     };
     if (namedKeys[event.key]) return [namedKeys[event.key]];
-    if (Array.from(event.key).length === 1 && !/[\u0000-\u001f\u007f]/.test(event.key)) {
-        return [event.key];
-    }
     return null;
 }
 
@@ -46,6 +52,54 @@ function terminalPasteWithinLimit(text) {
 
 window.terminalKeysForEvent = terminalKeysForEvent;
 window.terminalPasteWithinLimit = terminalPasteWithinLimit;
+
+function terminalWidthForColumns(cols, charWidth, paddingWidth, gripWidth) {
+    return Math.ceil(cols * charWidth + paddingWidth + gripWidth);
+}
+
+function terminalWidthBounds(viewportWidth = window.innerWidth) {
+    const max = Math.floor(viewportWidth * 0.75);
+    return { min: Math.min(320, max), max };
+}
+
+function setTerminalPaneWidth(width, persist = false) {
+    const app = document.getElementById('app');
+    if (!app || window.matchMedia('(max-width: 899px)').matches) return null;
+    const bounds = terminalWidthBounds();
+    const next = Math.round(Math.max(bounds.min, Math.min(width, bounds.max)));
+    app.style.setProperty('--terminal-pane-width', next + 'px');
+    const grip = document.getElementById('terminal-grip');
+    if (grip) grip.setAttribute('aria-valuenow', String(next));
+    if (persist) {
+        window.localStorage.setItem(TERMINAL_WIDTH_KEY, String(next));
+        terminalWidthPreferenceSaved = true;
+        terminalInitialWidthApplied = true;
+    }
+    return next;
+}
+
+function terminalCharacterWidth(output) {
+    const style = getComputedStyle(output);
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    context.font = `${style.fontSize} ${style.fontFamily}`;
+    return context.measureText('M').width;
+}
+
+function applyInitialTerminalWidth(cols) {
+    if (terminalWidthPreferenceSaved || terminalInitialWidthApplied || !Number.isFinite(cols) || cols < 1 ||
+        window.matchMedia('(max-width: 899px)').matches) return;
+    terminalInitialWidthApplied = true;
+    const output = document.getElementById('terminal-output');
+    const style = getComputedStyle(output);
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const grip = document.getElementById('terminal-grip');
+    const panel = document.getElementById('terminal-panel');
+    const trim = (grip?.getBoundingClientRect().width || 0) + parseFloat(getComputedStyle(panel).borderLeftWidth);
+    const charWidth = terminalCharacterWidth(output);
+    if (!charWidth) return;
+    setTerminalPaneWidth(terminalWidthForColumns(cols, charWidth, padding, trim));
+}
 
 function terminalColor(code) {
     if (code < TERMINAL_COLORS.length) return TERMINAL_COLORS[code];
@@ -147,11 +201,13 @@ function closeScreenSocket() {
     if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
     terminalInputStatusTimer = null;
     const inputStatus = document.getElementById('terminal-input-status');
-    if (inputStatus && document.activeElement === document.getElementById('terminal-output')) {
+    if (inputStatus && document.activeElement === document.getElementById('terminal-ime')) {
         inputStatus.textContent = terminalTypingStatus();
         inputStatus.classList.remove('terminal-input-confirm');
     }
     terminalHasScreen = false;
+    terminalCurrentCols = 0;
+    terminalCurrentRows = 0;
     if (terminalReconnectTimer !== null) {
         clearTimeout(terminalReconnectTimer);
         terminalReconnectTimer = null;
@@ -202,7 +258,7 @@ function showTerminalInputStatus(message, resetAfterMs = 0) {
     if (resetAfterMs) {
         terminalInputStatusTimer = setTimeout(() => {
             terminalInputStatusTimer = null;
-            status.textContent = document.activeElement === document.getElementById('terminal-output')
+            status.textContent = document.activeElement === document.getElementById('terminal-ime')
                 ? terminalTypingStatus()
                 : '';
         }, resetAfterMs);
@@ -222,9 +278,59 @@ function sendTerminalKeys(keys) {
 }
 
 function terminalInputReady() {
-    const output = document.getElementById('terminal-output');
-    return document.activeElement === output && terminalHasScreen
+    const ime = document.getElementById('terminal-ime');
+    return document.activeElement === ime && terminalHasScreen
         && screenSocket && screenSocket.readyState === WebSocket.OPEN;
+}
+
+function sendTerminalText(text) {
+    if (!text) return false;
+    if (!terminalPasteWithinLimit(text)) {
+        showTerminalInputStatus('Input limited to 4 KB', 1600);
+        return false;
+    }
+    return sendTerminalKeys([{ text }]);
+}
+
+function handleTerminalInput(event) {
+    const ime = document.getElementById('terminal-ime');
+    if (event.isComposing || terminalIsComposing) return;
+    const text = ime.value || event.data || '';
+    if (!text) return;
+    if (terminalSuppressedInput && (event.data === terminalSuppressedInput || text === terminalSuppressedInput)) {
+        terminalSuppressedInput = '';
+        if (terminalSuppressedInputTimer !== null) clearTimeout(terminalSuppressedInputTimer);
+        terminalSuppressedInputTimer = null;
+        ime.value = '';
+        return;
+    }
+    ime.value = '';
+    sendTerminalText(text);
+}
+
+function handleTerminalCompositionStart() {
+    terminalIsComposing = true;
+    terminalCompositionGeneration = terminalGeneration;
+    terminalSuppressedInput = '';
+    if (terminalSuppressedInputTimer !== null) clearTimeout(terminalSuppressedInputTimer);
+    terminalSuppressedInputTimer = null;
+}
+
+function handleTerminalCompositionEnd(event) {
+    terminalIsComposing = false;
+    const generation = terminalCompositionGeneration;
+    terminalCompositionGeneration = null;
+    const ime = document.getElementById('terminal-ime');
+    const text = typeof event.data === 'string' ? event.data : ime.value;
+    ime.value = '';
+    if (!text) return;
+    terminalSuppressedInput = text;
+    if (terminalSuppressedInputTimer !== null) clearTimeout(terminalSuppressedInputTimer);
+    terminalSuppressedInputTimer = setTimeout(() => {
+        terminalSuppressedInput = '';
+        terminalSuppressedInputTimer = null;
+    }, 0);
+    if (generation === terminalGeneration) sendTerminalText(text);
 }
 
 function handleTerminalCtrlC(event) {
@@ -273,7 +379,7 @@ function handleTerminalKeydown(event) {
 }
 
 function handleTerminalPaste(event) {
-    if (document.activeElement !== document.getElementById('terminal-output')) return;
+    if (document.activeElement !== document.getElementById('terminal-ime')) return;
     const text = event.clipboardData?.getData('text/plain');
     if (!text) return;
     event.preventDefault();
@@ -292,6 +398,7 @@ function connectScreenSocket(name) {
     closeScreenSocket();
     const generation = terminalGeneration;
     terminalHasScreen = false;
+    terminalInitialWidthApplied = terminalWidthPreferenceSaved;
     terminalWasOnline = isTerminalAgentOnline(name);
     const output = document.getElementById('terminal-output');
     output.replaceChildren();
@@ -313,7 +420,6 @@ function connectScreenSocket(name) {
     socket.onopen = () => {
         if (generation === terminalGeneration && screenSocket === socket) {
             setTerminalStatus('Live');
-            sendTerminalSize();
         }
     };
     socket.onmessage = event => {
@@ -322,6 +428,9 @@ function connectScreenSocket(name) {
         try { payload = JSON.parse(event.data); } catch { return; }
         if (payload.type === 'screen') {
             terminalHasScreen = true;
+            terminalCurrentCols = Number(payload.cols) || terminalCurrentCols;
+            terminalCurrentRows = Number(payload.rows) || terminalCurrentRows;
+            if (Number.isFinite(Number(payload.cols))) applyInitialTerminalWidth(Number(payload.cols));
             renderTerminalText(payload.data || '');
             setTerminalStatus('Live');
         } else if (payload.type === 'unavailable') {
@@ -358,23 +467,39 @@ function connectScreenSocket(name) {
     };
 }
 
-// Fit the tmux window to the drawer so the TUI reflows like a native terminal.
-function sendTerminalSize() {
-    if (!screenSocket || screenSocket.readyState !== WebSocket.OPEN) return;
+function measureTerminalSize() {
     const output = document.getElementById('terminal-output');
-    if (!output.clientWidth) return;
+    if (!output.clientWidth || !output.clientHeight) return null;
     const style = getComputedStyle(output);
-    const probe = document.createElement('span');
-    probe.textContent = 'M'.repeat(100);
-    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
-    output.appendChild(probe);
-    const charWidth = probe.getBoundingClientRect().width / 100;
-    probe.remove();
+    const charWidth = terminalCharacterWidth(output);
     const width = output.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const height = output.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const cols = Math.floor(width / charWidth);
-    const rows = Math.floor(height / parseFloat(style.lineHeight));
-    screenSocket.send(JSON.stringify({ type: 'resize', cols, rows }));
+    return {
+        cols: Math.floor(width / charWidth),
+        rows: Math.floor(height / parseFloat(style.lineHeight)),
+    };
+}
+
+function sendTerminalSize(size) {
+    if (!screenSocket || screenSocket.readyState !== WebSocket.OPEN) return false;
+    if (!size || size.cols < 1 || size.rows < 1) return false;
+    screenSocket.send(JSON.stringify({ type: 'resize', ...size }));
+    terminalCurrentCols = size.cols;
+    terminalCurrentRows = size.rows;
+    return true;
+}
+
+function commitTerminalPaneWidth(width) {
+    const app = document.getElementById('app');
+    app.classList.add('terminal-resizing');
+    const next = setTerminalPaneWidth(width, true);
+    if (next !== null) {
+        const size = measureTerminalSize();
+        if (size && size.cols !== terminalCurrentCols) {
+            sendTerminalSize({ cols: size.cols, rows: terminalCurrentRows || size.rows });
+        }
+    }
+    app.classList.remove('terminal-resizing');
 }
 
 function syncSelectedTerminalAgent() {
@@ -396,6 +521,7 @@ function selectTerminalAgent(name) {
     if (!name) return;
     if (name !== terminalAgent) {
         terminalAgent = name;
+        terminalInitialWidthApplied = terminalWidthPreferenceSaved;
         document.getElementById('terminal-agent-name').textContent = (window.agentConfig[name] || {}).label || name;
         connectScreenSocket(name);
     } else if (screenSocket === null && !document.getElementById('terminal-panel').classList.contains('hidden')) {
@@ -428,7 +554,7 @@ function openTerminalPanel(name, options = {}) {
         else selectTerminalAgent(isTerminalAgentOnline(terminalAgent)
             ? terminalAgent
             : Object.keys(window.agentConfig || {}).find(isTerminalAgentOnline));
-        if (options.focus) document.getElementById('terminal-output').focus({ preventScroll: true });
+        if (options.focus) document.getElementById('terminal-ime').focus({ preventScroll: true });
     };
     if (window._preserveScroll) window._preserveScroll(changePanel);
     else changePanel();
@@ -474,33 +600,99 @@ function terminalFollowBottom() {
 
 function setupTerminalPanel() {
     const output = document.getElementById('terminal-output');
+    const ime = document.getElementById('terminal-ime');
     const panel = document.getElementById('terminal-panel');
-    output.tabIndex = 0;
-    output.addEventListener('click', () => output.focus({ preventScroll: true }));
-    output.addEventListener('focus', () => {
+    const grip = document.getElementById('terminal-grip');
+    const app = document.getElementById('app');
+    const savedWidth = Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY));
+    if (savedWidth > 0 && Number.isFinite(savedWidth)) {
+        terminalWidthPreferenceSaved = true;
+        terminalInitialWidthApplied = true;
+        app.style.setProperty('--terminal-pane-width', savedWidth + 'px');
+    }
+    output.tabIndex = -1;
+    output.addEventListener('click', () => ime.focus({ preventScroll: true }));
+    ime.addEventListener('focus', () => {
         panel.classList.add('input-focused');
         showTerminalInputStatus(terminalTypingStatus());
     });
-    output.addEventListener('blur', () => {
+    ime.addEventListener('blur', () => {
         panel.classList.remove('input-focused');
         clearTerminalInputConfirmation();
         if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
         terminalInputStatusTimer = null;
         showTerminalInputStatus('');
     });
-    output.addEventListener('keydown', handleTerminalKeydown);
-    output.addEventListener('paste', handleTerminalPaste);
+    ime.addEventListener('keydown', handleTerminalKeydown);
+    ime.addEventListener('input', handleTerminalInput);
+    ime.addEventListener('compositionstart', handleTerminalCompositionStart);
+    ime.addEventListener('compositionend', handleTerminalCompositionEnd);
+    ime.addEventListener('paste', handleTerminalPaste);
     output.addEventListener('scroll', () => {
         const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
         terminalFollow = atBottom;
         updateTerminalFollowButton();
     });
 
-    let resizeTimer = 0;
-    new ResizeObserver(() => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(sendTerminalSize, 150);
-    }).observe(output);
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartWidth = 0;
+    let dragStartPreference = '';
+    grip.addEventListener('pointerdown', event => {
+        if (window.matchMedia('(max-width: 899px)').matches || (event.button !== undefined && event.button !== 0)) return;
+        event.preventDefault();
+        dragging = true;
+        dragStartX = event.clientX;
+        dragStartWidth = panel.getBoundingClientRect().width;
+        dragStartPreference = app.style.getPropertyValue('--terminal-pane-width');
+        app.classList.add('terminal-resizing');
+        grip.classList.add('dragging');
+        document.body.style.userSelect = 'none';
+        document.body.style.cursor = 'col-resize';
+        grip.setPointerCapture?.(event.pointerId);
+    });
+    grip.addEventListener('pointermove', event => {
+        if (dragging) setTerminalPaneWidth(dragStartWidth + dragStartX - event.clientX);
+    });
+    const endDrag = event => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+        grip.classList.remove('dragging');
+        if (event.type === 'pointerup' && event.clientX !== dragStartX) {
+            commitTerminalPaneWidth(dragStartWidth + dragStartX - event.clientX);
+        } else {
+            app.style.setProperty('--terminal-pane-width', dragStartPreference);
+        }
+        app.classList.remove('terminal-resizing');
+    };
+    grip.addEventListener('pointerup', endDrag);
+    grip.addEventListener('pointercancel', endDrag);
+    grip.addEventListener('keydown', event => {
+        const step = event.shiftKey ? 64 : 16;
+        if (event.key === 'ArrowLeft') commitTerminalPaneWidth(panel.getBoundingClientRect().width + step);
+        else if (event.key === 'ArrowRight') commitTerminalPaneWidth(panel.getBoundingClientRect().width - step);
+        else return;
+        event.preventDefault();
+    });
+    // Track geometry without sending tmux updates when the pane opens or changes agents.
+    let observedWidth = output.clientWidth;
+    new ResizeObserver(() => { observedWidth = output.clientWidth; }).observe(output);
+    let beforeViewportResize;
+    let viewportResizeTimer = null;
+    window.addEventListener('resize', () => {
+        if (viewportResizeTimer === null) beforeViewportResize = observedWidth;
+        clearTimeout(viewportResizeTimer);
+        viewportResizeTimer = setTimeout(() => {
+            viewportResizeTimer = null;
+            if (!terminalHasScreen || output.clientWidth >= beforeViewportResize) return;
+            const current = measureTerminalSize();
+            if (current && terminalCurrentCols && current.cols < terminalCurrentCols) {
+                sendTerminalSize({ cols: current.cols, rows: terminalCurrentRows || current.rows });
+            }
+        }, 220);
+    });
 }
 
 window.openTerminalPanel = openTerminalPanel;

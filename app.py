@@ -68,7 +68,7 @@ room_settings: dict = {
 # Channel validation
 _CHANNEL_NAME_RE = _re.compile(r'^[a-z0-9][a-z0-9\-]{0,19}$')
 MAX_CHANNELS = 8
-TERMINAL_REFRESH = 1
+TERMINAL_REFRESH = 0.2
 
 # Agent hats (persisted to data/hats.json)
 agent_hats: dict[str, str] = {}  # { agent_name: svg_string }
@@ -2461,16 +2461,34 @@ def _terminal_binding(name):
 
 
 async def _capture_terminal(session):
+    target = f"={session}:"
     try:
         proc = await asyncio.create_subprocess_exec(
-            "tmux", "capture-pane", "-t", f"={session}:", "-p", "-e", "-S", "-120",
+            "tmux", "display-message", "-p", "-t", target,
+            "AGENTCHATTR_FRAME #{window_width} #{window_height}", ";",
+            "capture-pane", "-t", target, "-p", "-e", "-S", "-120",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
     except OSError:
         return None
     try:
         output, _ = await asyncio.wait_for(proc.communicate(), timeout=2)
-        return output.decode("utf-8", errors="replace") if proc.returncode == 0 else None
+        if proc.returncode != 0:
+            return None
+        header, separator, screen = output.partition(b"\n")
+        marker, _, dimensions = header.decode("ascii").partition(" ")
+        if not separator or marker != "AGENTCHATTR_FRAME":
+            return None
+        cols, rows = map(int, dimensions.split())
+        if cols < 1 or rows < 1:
+            return None
+        return {
+            "data": screen.decode("utf-8", errors="replace"),
+            "cols": cols,
+            "rows": rows,
+        }
+    except (UnicodeDecodeError, ValueError):
+        return None
     except TimeoutError:
         return None
     finally:
@@ -2503,7 +2521,7 @@ async def _terminal_frame(name):
     if binding:
         output = await _capture_terminal(binding[1])
         if output is not None and _terminal_binding(name) == binding:
-            return {"type": "screen", "data": output}
+            return {"type": "screen", **output}
     return {"type": "unavailable"}
 
 
@@ -2543,7 +2561,7 @@ async def agent_terminal_stream(websocket: WebSocket, name: str):
                         frame = await _terminal_frame(name)
                         if input_binding is None and frame["type"] == "screen" and _terminal_binding(name) == binding:
                             input_binding = binding
-                        fingerprint = (frame["type"], hash(frame.get("data")))
+                        fingerprint = (frame["type"], frame.get("data"), frame.get("cols"), frame.get("rows"))
                         if fingerprint != previous:
                             await websocket.send_json(frame)
                             previous = fingerprint
