@@ -236,6 +236,25 @@ class ChattrRestartTests(unittest.TestCase):
 
         self.assertEqual(calls, [("stop", "claude"), "server", ("start", "claude", live, True)])
 
+    def test_restart_all_restarts_each_agent_once_despite_stale_duplicates(self):
+        self.write_state("stale", base="codex", name="codex", pid=222,
+                         tmux_session="agentchattr-demo-codex")
+        live = self.write_state("live", base="codex", name="codex", pid=111,
+                                tmux_session="agentchattr-demo-codex")
+        started = []
+        with (
+            mock.patch.object(chattr, "_list_tmux_sessions", return_value=["agentchattr-demo-codex"]),
+            mock.patch.object(chattr, "_pid_alive", side_effect=lambda pid: pid == 111),
+            mock.patch.object(chattr, "_pid_matches_wrapper", return_value=True),
+            mock.patch.object(chattr, "_cmd_restart_server"),
+            mock.patch.object(chattr, "_stop_single_agent"),
+            mock.patch.object(chattr, "_cmd_agent",
+                              side_effect=lambda meta, base, args, **kw: started.append(kw["state_path"])),
+        ):
+            chattr._cmd_restart_all(self.meta)
+
+        self.assertEqual(started, [live])
+
     def test_exact_custom_alias_selects_its_state(self):
         custom_path = self.write_state(
             "custom", base="codex", slot=2, name="codex-rsi",

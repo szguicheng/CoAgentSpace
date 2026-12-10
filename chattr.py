@@ -895,12 +895,16 @@ def _cmd_restart_agent(meta: dict, agent: str, new_args: list[str]) -> None:
 def _cmd_restart_all(meta: dict) -> None:
     # Only instances with a live wrapper or tmux session; stale instance-*.json records are skipped.
     sessions = _list_tmux_sessions()
-    live = [
-        (path, state) for path, state in _instance_states(meta)
-        if (state.get("pid") and _pid_alive(state["pid"])
-            and _pid_matches_wrapper(state["pid"], state.get("base", ""), meta))
-        or (state.get("tmux_session") and state["tmux_session"] in sessions)
-    ]
+    # Stale records of one agent share its tmux session name: keep one per name, a live pid wins.
+    by_name: dict[str, tuple[int, Path, dict]] = {}
+    for path, state in _instance_states(meta):
+        pid_live = bool(state.get("pid") and _pid_alive(state["pid"])
+                        and _pid_matches_wrapper(state["pid"], state.get("base", ""), meta))
+        rank = 2 if pid_live else 1 if state.get("tmux_session") in sessions else 0
+        name = state.get("name") or state["base"]
+        if rank and rank > by_name.get(name, (0,))[0]:
+            by_name[name] = (rank, path, state)
+    live = [(path, state) for _, path, state in by_name.values()]
     # Stop agents against the old server first: right after a server restart their
     # tokens are stale, so a shutdown deregister fails and the slot stays taken (409).
     for _, state in live:
@@ -909,8 +913,11 @@ def _cmd_restart_all(meta: dict) -> None:
     for path, state in live:
         print(f"Restarting {state.get('name') or state['base']}...")
         # Force detach: a foreground launch would execv and end the loop.
-        _cmd_agent(meta, state["base"], _stored_agent_args(state), state_path=path,
-                   restart_state=state, defaults={**state, "detach": True})
+        try:
+            _cmd_agent(meta, state["base"], _stored_agent_args(state), state_path=path,
+                       restart_state=state, defaults={**state, "detach": True})
+        except RuntimeError as exc:  # one failed agent must not leave the rest stopped
+            print(f"  {exc}", file=sys.stderr)
     if not live:
         print("No running agents to restart.")
 
