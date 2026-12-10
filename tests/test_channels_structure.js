@@ -10,6 +10,7 @@ class Element {
         this.attributes = {};
         this.style = {};
         this.className = '';
+        this.textContent = '';
         this.parentNode = null;
         this.classList = {
             add: name => this._setClass(name, true),
@@ -72,45 +73,81 @@ class Element {
 }
 
 const elements = {
-    'channel-tabs': new Element('div'),
     'channel-sidebar-list': new Element('div'),
-    'channel-add-btn': new Element('button'),
     'channel-sidebar-add': new Element('button'),
+    'timeline': Object.assign(new Element('main'), { getBoundingClientRect: () => ({ top: 0 }) }),
+    'messages': new Element('div'),
 };
+elements.messages.children.push(Object.assign(new Element('div'), {
+    dataset: { id: 'job-message' },
+    getBoundingClientRect: () => ({ bottom: 42 }),
+}));
+let leaveJobCalls = 0;
+let jobThreadOpen = true;
+let activeChannel = 'project';
+const channelRestores = [];
+
 const context = {
     window: {
         channelList: ['general', 'project'],
-        activeChannel: 'project',
-        channelUnread: { general: 2 },
+        channelUnread: { general: 101 },
+        leaveJobConversation() {
+            leaveJobCalls++;
+            const wasOpen = jobThreadOpen;
+            jobThreadOpen = false;
+            return wasOpen;
+        },
+        _setActiveChannel(name) { activeChannel = name; context.window.activeChannel = name; },
+        updateChannelHeading() {},
+        updateDocumentTitle() {},
+        _onChannelSwitchMentions() {},
+        timelineChannelChanged: async (name, savedId) => channelRestores.push([name, savedId]),
+        scrollToBottom() {},
     },
     document: {
+        body: new Element('body'),
         getElementById: id => elements[id] || null,
         createElement: tag => new Element(tag),
+        querySelectorAll: () => [],
+        querySelector: () => null,
     },
+    localStorage: { setItem() {} },
+    Store: { set() {} },
 };
+context.window.activeChannel = activeChannel;
 
 vm.runInNewContext(fs.readFileSync('static/channels.js', 'utf8'), context);
-context.renderChannelTabs();
 
-for (const [container, rowClass, selectClass] of [
-    [elements['channel-tabs'], 'channel-tab', 'channel-tab-select'],
-    [elements['channel-sidebar-list'], 'channel-sidebar-row', 'channel-sidebar-row-select'],
-]) {
-    for (const row of container.querySelectorAll(`.${rowClass}`)) {
-        const select = row.querySelector(`.${selectClass}`);
-        assert.equal(row.tagName, 'DIV');
-        assert.equal(select.parentNode, row);
-        assert.equal(select.getAttribute('aria-current'), row.dataset.channel === 'project' ? 'page' : 'false');
+// The persistent channel sidebar renders without a tab bar.
+context.renderChannelSidebar();
+const rows = elements['channel-sidebar-list'].querySelectorAll('.channel-sidebar-row');
+assert.equal(rows.length, 2);
+assert.equal(rows[1].querySelector('.channel-sidebar-row-select').getAttribute('aria-current'), 'page');
+assert.equal(rows[0].querySelector('.channel-sidebar-row-unread').textContent, '99+');
 
-        for (const button of row.querySelectorAll('button')) {
-            for (let parent = button.parentNode; parent; parent = parent.parentNode) {
-                assert.notEqual(parent.tagName, 'BUTTON', 'interactive controls must not be nested');
-            }
+for (const row of rows) {
+    const select = row.querySelector('.channel-sidebar-row-select');
+    for (const button of row.querySelectorAll('button')) {
+        for (let parent = button.parentNode; parent; parent = parent.parentNode) {
+            assert.notEqual(parent.tagName, 'BUTTON', 'interactive controls must not be nested');
         }
     }
+    if (row.dataset.channel === 'project') select.onclick();
 }
+assert.equal(leaveJobCalls, 1, 'choosing the active channel leaves its job thread');
+assert.equal(jobThreadOpen, false);
 
-assert.equal(elements['channel-tabs'].querySelectorAll('.ch-edit-btn').length, 1);
-assert.equal(elements['channel-tabs'].querySelectorAll('.ch-delete-btn').length, 1);
-assert.equal(elements['channel-sidebar-list'].querySelectorAll('.ch-edit-btn').length, 1);
-assert.equal(elements['channel-sidebar-list'].querySelectorAll('.ch-delete-btn').length, 1);
+(async () => {
+    jobThreadOpen = true;
+    await context.switchChannel('general');
+    assert.equal(context.window.activeChannel, 'general');
+    assert.equal(leaveJobCalls, 2, 'switching channels leaves the job thread first');
+    assert.equal(elements['channel-sidebar-list'].querySelectorAll('.channel-sidebar-row')[0]
+        .querySelector('.channel-sidebar-row-select').getAttribute('aria-current'), 'page');
+    await context.switchChannel('project');
+    assert.deepEqual(channelRestores.at(-1), ['project', null],
+        'job message IDs are not saved as a channel scroll anchor');
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

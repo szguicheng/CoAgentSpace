@@ -1,4 +1,4 @@
-// channels.js -- Channel tabs, switching, filtering, CRUD
+// channels.js -- Channel navigation, switching, filtering, CRUD
 // Extracted from chat.js PR 4.  Reads shared state via window.* bridges.
 
 'use strict';
@@ -30,11 +30,10 @@ function _getTopVisibleMsgId() {
 // Render
 // ---------------------------------------------------------------------------
 
-function _channelActions(name, mode) {
+function _channelActions(name) {
     if (name === 'general') return null;
-    const sidebar = mode === 'sidebar';
     const actions = document.createElement('span');
-    actions.className = sidebar ? 'channel-sidebar-row-actions' : 'channel-tab-actions';
+    actions.className = 'channel-sidebar-row-actions';
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
@@ -42,7 +41,7 @@ function _channelActions(name, mode) {
     editBtn.title = 'Rename';
     editBtn.setAttribute('aria-label', `Rename channel ${name}`);
     editBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5l2 2L5 13H3v-2L11.5 2.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-    editBtn.onclick = (e) => { e.stopPropagation(); showChannelRenameDialog(name, mode); };
+    editBtn.onclick = (e) => { e.stopPropagation(); showChannelRenameDialog(name, 'sidebar'); };
     actions.appendChild(editBtn);
 
     const delBtn = document.createElement('button');
@@ -51,79 +50,13 @@ function _channelActions(name, mode) {
     delBtn.title = 'Delete';
     delBtn.setAttribute('aria-label', `Delete channel ${name}`);
     delBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 4h10M6 4V3h4v1M5 4v8.5h6V4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    delBtn.onclick = (e) => { e.stopPropagation(); deleteChannel(name, mode); };
+    delBtn.onclick = (e) => { e.stopPropagation(); deleteChannel(name, 'sidebar'); };
     actions.appendChild(delBtn);
     return actions;
 }
 
-function renderChannelTabs() {
-    const container = document.getElementById('channel-tabs');
-    if (!container) return;
-
-    // Preserve inline create input if it exists
-    const existingCreate = container.querySelector('.channel-inline-create');
-    container.innerHTML = '';
-
-    for (const name of window.channelList) {
-        const tab = document.createElement('div');
-        tab.className = 'channel-tab' + (name === window.activeChannel ? ' active' : '');
-        tab.dataset.channel = name;
-        tab.setAttribute('role', 'group');
-        tab.setAttribute('aria-label', `Channel #${name}`);
-
-        const select = document.createElement('button');
-        select.type = 'button';
-        select.className = 'channel-tab-select';
-        select.setAttribute('aria-current', name === window.activeChannel ? 'page' : 'false');
-
-        const label = document.createElement('span');
-        label.className = 'channel-tab-label';
-        label.textContent = '# ' + name;
-        select.appendChild(label);
-
-        const unread = window.channelUnread[name] || 0;
-        if (unread > 0 && name !== window.activeChannel) {
-            const dot = document.createElement('span');
-            dot.className = 'channel-unread-dot';
-            dot.textContent = unread > 99 ? '99+' : unread;
-            select.appendChild(dot);
-        }
-        tab.appendChild(select);
-
-        const actions = _channelActions(name, 'top');
-        if (actions) tab.appendChild(actions);
-
-        select.onclick = () => {
-            if (name === window.activeChannel) {
-                // Second click on active tab -- toggle edit controls
-                tab.classList.toggle('editing');
-            } else {
-                // Clear any editing state, switch channel
-                document.querySelectorAll('.channel-tab.editing, .channel-sidebar-row.editing').forEach(t => t.classList.remove('editing'));
-                void switchChannel(name);
-            }
-        };
-
-        container.appendChild(tab);
-    }
-
-    // Re-append inline create if it was open
-    if (existingCreate) {
-        container.appendChild(existingCreate);
-    }
-
-    // Update add button disabled state
-    const addBtn = document.getElementById('channel-add-btn');
-    if (addBtn) {
-        addBtn.classList.toggle('disabled', window.channelList.length >= 8);
-    }
-
-    renderChannelSidebar();
-    window.updateDocumentTitle?.();
-}
-
 // ---------------------------------------------------------------------------
-// Sidebar (Discord/Slack-style vertical list)
+// Persistent channel navigation
 // ---------------------------------------------------------------------------
 
 function renderChannelSidebar() {
@@ -160,12 +93,10 @@ function renderChannelSidebar() {
         }
         row.appendChild(select);
 
-        const actions = _channelActions(name, 'sidebar');
+        const actions = _channelActions(name);
         if (actions) row.appendChild(actions);
 
-        select.onclick = () => {
-            if (name !== window.activeChannel) void switchChannel(name);
-        };
+        select.onclick = () => { void switchChannel(name); };
 
         list.appendChild(row);
     }
@@ -173,9 +104,9 @@ function renderChannelSidebar() {
     if (existingCreate) list.appendChild(existingCreate);
 
     const addBtn = document.getElementById('channel-sidebar-add');
-    if (addBtn) {
-        addBtn.classList.toggle('disabled', window.channelList.length >= 8);
-    }
+    if (addBtn) addBtn.classList.toggle('disabled', window.channelList.length >= 8);
+    window.updateChannelHeading?.();
+    window.updateDocumentTitle?.();
 }
 
 // ---------------------------------------------------------------------------
@@ -183,10 +114,14 @@ function renderChannelSidebar() {
 // ---------------------------------------------------------------------------
 
 async function switchChannel(name) {
-    if (name === window.activeChannel) return;
+    const leavingJob = window.leaveJobConversation?.() === true;
+    if (name === window.activeChannel) {
+        window.updateChannelHeading?.();
+        return;
+    }
     const prevChannel = window.activeChannel;
     // Save top-visible message ID for current channel
-    const topId = _getTopVisibleMsgId();
+    const topId = leavingJob ? null : _getTopVisibleMsgId();
     if (topId) _channelScrollMsg[window.activeChannel] = topId;
     window._setActiveChannel(name);
     // Swap the sticky @-mention toggles to this channel's remembered set
@@ -196,7 +131,7 @@ async function switchChannel(name) {
     window.onMessageSearchChannelChanged?.();
     window.updateDocumentTitle?.();
     filterMessagesByChannel();
-    renderChannelTabs();
+    renderChannelSidebar();
     Store.set('activeChannel', name);
     // Restore: scroll to saved message, or bottom if none saved
     const savedId = _channelScrollMsg[name] || null;
@@ -229,19 +164,12 @@ function filterMessagesByChannel() {
 
 function showChannelCreateDialog() {
     if (window.channelList.length >= 8) return;
-    // Route the inline create into the sidebar list when sidebar mode is on,
-    // otherwise into the top-bar tabs — keeps the input visible either way.
-    const inSidebar = document.body.classList.contains('channels-in-sidebar');
-    const tabs = inSidebar
-        ? document.getElementById('channel-sidebar-list')
-        : document.getElementById('channel-tabs');
+    const list = document.getElementById('channel-sidebar-list');
     // Remove existing inline create if any
-    tabs.querySelector('.channel-inline-create')?.remove();
+    list.querySelector('.channel-inline-create')?.remove();
 
     // Hide the + button while creating
-    const addBtn = inSidebar
-        ? document.getElementById('channel-sidebar-add')
-        : document.getElementById('channel-add-btn');
+    const addBtn = document.getElementById('channel-sidebar-add');
     if (addBtn) addBtn.style.display = 'none';
 
     const wrapper = document.createElement('div');
@@ -283,7 +211,7 @@ function showChannelCreateDialog() {
         input.value = input.value.toLowerCase().replace(/[^a-z0-9\-]/g, '');
     });
 
-    tabs.appendChild(wrapper);
+    list.appendChild(wrapper);
     input.focus();
 }
 
@@ -300,20 +228,20 @@ function _submitInlineCreate(input, wrapper) {
 // Rename
 // ---------------------------------------------------------------------------
 
-function _findChannelRow(name, mode) {
-    const container = document.getElementById(mode === 'sidebar' ? 'channel-sidebar-list' : 'channel-tabs');
-    const selector = mode === 'sidebar' ? '.channel-sidebar-row' : '.channel-tab';
-    return container && Array.from(container.querySelectorAll(selector)).find(row => row.dataset.channel === name);
+function _findChannelRow(name) {
+    const container = document.getElementById('channel-sidebar-list');
+    return container && Array.from(container.querySelectorAll('.channel-sidebar-row'))
+        .find(row => row.dataset.channel === name);
 }
 
-function showChannelRenameDialog(oldName, mode = 'top') {
-    const sidebar = mode === 'sidebar';
-    const container = document.getElementById(sidebar ? 'channel-sidebar-list' : 'channel-tabs');
+function showChannelRenameDialog(oldName, mode = 'sidebar') {
+    window.setNavigationOpen?.(true);
+    const container = document.getElementById('channel-sidebar-list');
     if (!container) return;
     container.querySelector('.channel-inline-create')?.remove();
 
-    const targetRow = _findChannelRow(oldName, mode);
-    const targetSelect = targetRow?.querySelector(sidebar ? '.channel-sidebar-row-select' : '.channel-tab-select');
+    const targetRow = _findChannelRow(oldName);
+    const targetSelect = targetRow?.querySelector('.channel-sidebar-row-select');
     const wrapper = document.createElement('div');
     wrapper.className = 'channel-inline-create';
 
@@ -352,6 +280,7 @@ function showChannelRenameDialog(oldName, mode = 'top') {
             }
         }
         cleanup();
+        if (newName !== oldName) renderChannelSidebar();
     };
     wrapper.appendChild(confirm);
 
@@ -382,15 +311,15 @@ function showChannelRenameDialog(oldName, mode = 'top') {
     input.select();
 }
 
-function deleteChannel(name, mode = 'top') {
+function deleteChannel(name, mode = 'sidebar') {
     if (name === 'general') return;
-    const sidebar = mode === 'sidebar';
-    const row = _findChannelRow(name, mode);
+    window.setNavigationOpen?.(true);
+    const row = _findChannelRow(name);
     if (!row || row.classList.contains('confirm-delete')) return;
 
-    const label = row.querySelector(sidebar ? '.channel-sidebar-row-label' : '.channel-tab-label');
-    const actions = row.querySelector(sidebar ? '.channel-sidebar-row-actions' : '.channel-tab-actions');
-    const select = row.querySelector(sidebar ? '.channel-sidebar-row-select' : '.channel-tab-select');
+    const label = row.querySelector('.channel-sidebar-row-label');
+    const actions = row.querySelector('.channel-sidebar-row-actions');
+    const select = row.querySelector('.channel-sidebar-row-select');
     if (!label) return;
     const originalText = label.textContent;
 
@@ -401,7 +330,7 @@ function deleteChannel(name, mode = 'top') {
     if (actions) actions.style.display = 'none';
 
     const confirmBar = document.createElement('span');
-    confirmBar.className = sidebar ? 'channel-sidebar-row-actions' : 'channel-delete-confirm';
+    confirmBar.className = 'channel-sidebar-row-actions';
     confirmBar.style.display = 'flex';
 
     const tickBtn = document.createElement('button');
@@ -436,6 +365,7 @@ function deleteChannel(name, mode = 'top') {
         revert();
         window.ws.send(JSON.stringify({ type: 'channel_delete', name }));
         if (window.activeChannel === name) void switchChannel('general');
+        else renderChannelSidebar();
     };
 
     crossBtn.onclick = (e) => {
@@ -450,139 +380,11 @@ function deleteChannel(name, mode = 'top') {
 }
 
 // ---------------------------------------------------------------------------
-// Sidebar mode toggle + resize grip
-// ---------------------------------------------------------------------------
-
-const SIDEBAR_MODE_KEY = 'agentchattr-channel-sidebar-mode';
-const SIDEBAR_WIDTH_KEY = 'agentchattr-channel-sidebar-w';
-
-function setChannelSidebarMode(mode, persist = true) {
-    const sidebar = document.getElementById('channel-sidebar');
-    const top = document.getElementById('channel-sidebar-top');
-    const support = document.querySelector('.channel-support');
-    const updatePill = document.getElementById('update-pill');
-    if (!sidebar) return;
-
-    const on = mode === 'sidebar';
-    document.body.classList.toggle('channels-in-sidebar', on);
-    sidebar.classList.toggle('hidden', !on);
-
-    // Move support link + update pill into the sidebar top when sidebar is
-    // active, and back to the top bar when it's off. Update pill goes first
-    // so it sits above support when visible.
-    const rightBar = document.querySelector('#channel-bar .channel-bar-right');
-    if (on && top) {
-        if (updatePill && updatePill.parentElement !== top) top.appendChild(updatePill);
-        if (support && support.parentElement !== top) top.appendChild(support);
-    } else if (!on && rightBar) {
-        if (updatePill && updatePill.parentElement !== rightBar) rightBar.appendChild(updatePill);
-        if (support && support.parentElement !== rightBar) rightBar.appendChild(support);
-    }
-
-    if (persist) localStorage.setItem(SIDEBAR_MODE_KEY, mode);
-    const setting = document.getElementById('setting-channel-sidebar');
-    if (setting && setting.value !== mode) setting.value = mode;
-
-    if (on) renderChannelSidebar();
-    _updateSupportLabel();
-}
-
-// Swap "Support development" → "Support" when the sidebar is narrow, so the
-// text doesn't truncate. Width threshold tuned to match the pill's padding
-// plus the heart glyph.
-function _updateSupportLabel() {
-    const label = document.querySelector('.channel-support .support-label');
-    if (!label) return;
-    const inSidebar = document.body.classList.contains('channels-in-sidebar');
-    if (!inSidebar) {
-        label.textContent = ' Support development';
-        return;
-    }
-    const panel = document.getElementById('channel-sidebar');
-    const w = panel ? panel.offsetWidth : 200;
-    label.textContent = w < 200 ? ' Support' : ' Support development';
-}
-
-function setupChannelSidebarGrip() {
-    const grip = document.getElementById('channel-sidebar-grip');
-    const panel = document.getElementById('channel-sidebar');
-    if (!grip || !panel) return;
-
-    let dragging = false;
-    let startX = 0;
-    let startWidth = 0;
-
-    grip.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        dragging = true;
-        startX = e.clientX;
-        startWidth = panel.offsetWidth;
-        grip.classList.add('dragging');
-        panel.style.transition = 'none';
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
-    });
-
-    document.addEventListener('mousemove', (e) => {
-        if (!dragging) return;
-        // Sidebar is on the left, so dragging right grows it (positive delta).
-        const delta = e.clientX - startX;
-        const newWidth = Math.min(Math.max(startWidth + delta, 140), 400);
-        panel.style.setProperty('--channel-sidebar-w', newWidth + 'px');
-        panel.style.width = newWidth + 'px';
-        _updateSupportLabel();
-    });
-
-    document.addEventListener('mouseup', () => {
-        if (!dragging) return;
-        dragging = false;
-        grip.classList.remove('dragging');
-        panel.style.transition = '';
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        localStorage.setItem(SIDEBAR_WIDTH_KEY, panel.offsetWidth);
-    });
-}
-
-function _restoreSidebarState() {
-    const savedWidth = parseInt(localStorage.getItem(SIDEBAR_WIDTH_KEY) || '', 10);
-    if (savedWidth && savedWidth >= 140 && savedWidth <= 400) {
-        const panel = document.getElementById('channel-sidebar');
-        if (panel) {
-            panel.style.setProperty('--channel-sidebar-w', savedWidth + 'px');
-            panel.style.width = savedWidth + 'px';
-        }
-    }
-    const savedMode = localStorage.getItem(SIDEBAR_MODE_KEY) || 'top';
-    setChannelSidebarMode(savedMode, false);
-}
-
-// ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 
-// Keep Clear Chat the same pixel width as the send-group so its left edge
-// aligns with the Send button's left edge. Pure CSS can't match another
-// element's measured width, so we sync via JS on load + resize.
-function _syncClearChatWidth() {
-    const clearBtn = document.getElementById('clear-chat-btn');
-    const sendGroup = document.querySelector('#input-row .send-group');
-    if (!clearBtn || !sendGroup) return;
-    const w = sendGroup.offsetWidth;
-    if (w > 0) clearBtn.style.width = w + 'px';
-}
-
 function _channelsInit() {
-    setupChannelSidebarGrip();
-    _restoreSidebarState();
-
-    const setting = document.getElementById('setting-channel-sidebar');
-    if (setting) {
-        setting.addEventListener('change', () => setChannelSidebarMode(setting.value));
-    }
-
-    requestAnimationFrame(_syncClearChatWidth);
-    window.addEventListener('resize', _syncClearChatWidth);
+    renderChannelSidebar();
 }
 
 // ---------------------------------------------------------------------------
@@ -592,9 +394,7 @@ function _channelsInit() {
 window.showChannelCreateDialog = showChannelCreateDialog;
 window.switchChannel = switchChannel;
 window.filterMessagesByChannel = filterMessagesByChannel;
-window.renderChannelTabs = renderChannelTabs;
 window.deleteChannel = deleteChannel;
 window.showChannelRenameDialog = showChannelRenameDialog;
 window.renderChannelSidebar = renderChannelSidebar;
-window.setChannelSidebarMode = setChannelSidebarMode;
 window.Channels = { init: _channelsInit };

@@ -256,97 +256,234 @@ body.high-contrast {
     --bg-subtle: var(--neutral-06);
 }
 
+
+/* Workspace navigation, conversation and terminal */
 #app {
+    --navigation-width: 240px;
+    --terminal-width: 0px;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--navigation-width) minmax(0, 1fr) var(--terminal-width);
+    height: 100dvh;
+    transition: grid-template-columns var(--duration-normal) ease;
+}
+
+#app.navigation-closed { --navigation-width: 0px; }
+#app:has(#terminal-panel:not(.hidden)) { --terminal-width: 400px; }
+#app [hidden] { display: none; }
+
+#channel-sidebar {
+    width: 240px;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    height: 100vh;
-}
-
-/* --- Header --- */
-
-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
     background: var(--bg-header);
-    border-bottom: none;
-    box-shadow: 0 1px 8px var(--black-30);
-    flex-shrink: 0;
-    z-index: 2;
+    z-index: 3;
 }
 
-.header-left {
+#app.navigation-closed #channel-sidebar { visibility: hidden; }
+
+.workspace-brand,
+.workspace-nav-actions,
+.workspace-nav-heading {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
-.header-logo {
-    width: 24px;
-    height: 24px;
-    max-width: 24px;
-    max-height: 24px;
-    border-radius: 5px;
-    object-fit: contain;
-    flex-shrink: 0;
+.workspace-brand {
+    min-height: 58px;
+    padding: 0 12px 0 16px;
 }
 
-header h1 {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-    margin: 0;
-    line-height: 1;
-}
-
-.discord-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 10px 3px 8px;
-    margin-top: 3px;
-    border-radius: var(--radius-xl);
-    background: var(--neutral-08);
-    color: var(--text-dim);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1;
-    text-decoration: none;
-    opacity: 0;
-    transform: translateX(-6px);
-    transition: opacity 0.2s, transform 0.2s, background 0.15s, color 0.15s;
-    pointer-events: none;
+.workspace-brand h1 {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+    color: var(--text);
+    font-size: 15px;
 }
 
-.header-left:hover .discord-pill {
-    opacity: 1;
-    transform: translateX(0);
-    pointer-events: auto;
+#channel-sidebar > .update-pill { margin: 0 10px 6px; }
+
+.workspace-nav-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 6px 8px;
 }
 
-.discord-pill:hover {
-    background: color-mix(in srgb, var(--discord) 25%, transparent);
-    color: var(--discord);
+.workspace-nav-body > section + section {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
 }
 
-.subtitle {
-    font-size: 12px;
-    color: var(--text-dim);
+.workspace-nav-heading {
+    justify-content: space-between;
+    min-height: 32px;
+    margin-bottom: 2px;
+    padding: 0 8px;
 }
 
-.header-right {
+.workspace-nav-heading h2 {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 6px;
+    color: var(--text-dim);
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.workspace-nav-actions {
+    margin-top: auto;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+}
+
+#workspace,
+#channel-view {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+#channel-view { flex: 1; }
+
+#workspace-heading,
+#channel-heading,
+#channel-heading-actions,
+#agent-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#workspace-heading {
+    min-height: 52px;
+    padding: 6px 16px;
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-header);
+    z-index: 5;
+}
+
+#channel-heading,
+#jobs-conv-header {
+    min-width: 0;
+    flex: 1;
+}
+
+#channel-heading { justify-content: space-between; }
+
+#active-channel-name,
+#jobs-conv-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 16px;
+}
+
+#channel-heading-actions { flex-shrink: 0; }
+
+#channel-actions { position: relative; }
+#channel-actions summary {
+    list-style: none;
+    justify-content: center;
+    min-width: 34px;
+    padding: 5px 8px;
+    cursor: pointer;
+}
+#channel-actions summary::-webkit-details-marker { display: none; }
+
+.workspace-channel-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 5px);
+    display: grid;
+    width: max-content;
+    min-width: 140px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-header);
+    box-shadow: var(--shadow-md);
+}
+
+.workspace-channel-menu button {
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.workspace-channel-menu button:is(:hover, :focus-visible) { background: var(--bg-subtle); }
+.workspace-channel-menu :is(#clear-chat-btn, #channel-delete-action) { color: var(--error-color); }
+
+#agent-bar {
+    min-width: 0;
+    min-height: 38px;
+    padding: 5px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    flex: 0 0 auto;
+    background: var(--bg-header);
+}
+
+#terminal-column {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+#terminal-column #terminal-panel {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    border-left: 1px solid var(--border);
+}
+#terminal-column #terminal-panel.hidden { visibility: hidden; }
+
+@media (max-width: 899px) {
+    #app, #app:has(#terminal-panel:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+    #workspace { grid-column: 1; grid-row: 1; }
+    #channel-sidebar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        box-shadow: var(--shadow-md);
+        z-index: 15;
+    }
+    #workspace-heading, #agent-bar { padding-inline: 10px; }
+    #terminal-column {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: min(400px, 100vw);
+        z-index: 20;
+    }
+    #terminal-column:has(#terminal-panel.hidden) { pointer-events: none; }
+    .channel-sidebar-row-actions { opacity: 1; pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #app { transition: none; }
 }
 
 #agent-status {
     display: flex;
     gap: 12px;
     overflow-x: auto;
-    max-width: 60vw;
+    min-width: 0;
+    flex: 1;
     scrollbar-width: none;
 }
 #agent-status::-webkit-scrollbar { display: none; }
@@ -504,7 +641,7 @@ header h1 {
 
 /* --- Shared close / dismiss button --- */
 
-/* Inline dismiss buttons (reply cancel, todo remove) */
+/* Inline dismiss buttons */
 .dismiss-btn {
     background: none;
     border: none;
@@ -520,32 +657,6 @@ header h1 {
 
 .dismiss-btn:hover { color: var(--text); }
 .dismiss-btn.danger:hover { color: var(--error-color); }
-
-/* --- Settings bar --- */
-
-#settings-bar {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 10px 16px;
-    background: var(--bg-header);
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    overflow: hidden;
-    max-height: 500px;
-    opacity: 1;
-    transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.25s ease;
-}
-
-#settings-bar.hidden {
-    max-height: 0;
-    opacity: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-bottom: none;
-    pointer-events: none;
-}
 
 .settings-field {
     display: flex;
@@ -702,46 +813,6 @@ header h1 {
     background: var(--error-soft);
 }
 
-/* Right-side pills in channel bar */
-.channel-bar-right {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding-left: 8px;
-    min-width: 0;
-    overflow: hidden;
-    container-type: inline-size;
-}
-/* Collapse support label to heart-only when the right column gets tight */
-@container (max-width: 170px) {
-    .support-label { display: none; }
-    .channel-support { padding: 3px 6px; }
-}
-
-.channel-support {
-    color: var(--pink);
-    font-size: 11px;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    padding: 3px 10px;
-    border: 1px solid color-mix(in srgb, var(--pink) 35%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--pink) 6%, transparent);
-    transition: background 0.15s, box-shadow 0.15s;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-
-.channel-support.compact { padding: 3px 6px; }
-
-.channel-support:hover {
-    background: color-mix(in srgb, var(--pink) 14%, transparent);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--pink) 15%, transparent);
-}
-
 /* Update available pill */
 .update-pill {
     display: inline-flex;
@@ -786,25 +857,16 @@ header h1 {
     opacity: 1;
 }
 
-/* --- Content area (timeline + rules sidebar) --- */
-
-#content-area {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-}
-
 /* --- Timeline --- */
 
-main#timeline {
+#timeline {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 16px;
     scroll-behavior: smooth;
     min-width: 0;
-    height: 100%;
+    min-height: 0;
 }
 
 /* --- Loading indicator --- */
@@ -1024,7 +1086,7 @@ main#timeline {
 .bubble-copy:hover { opacity: 1 !important; color: var(--text); background: var(--neutral-08); }
 .bubble-copy.copied { opacity: 1 !important; color: var(--online); }
 
-/* --- Message actions (reply + pin) --- */
+/* --- Message actions --- */
 
 .msg-actions {
     display: flex;
@@ -1305,206 +1367,6 @@ main#timeline {
     border-bottom-style: solid;
 }
 
-/* --- Channel bar --- */
-
-#channel-bar {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    padding: 0 16px;
-    background: var(--bg-header);
-    box-shadow: 0 1px 4px var(--black-20);
-    flex-shrink: 0;
-    min-height: 36px;
-    z-index: 1;
-}
-
-.channel-bar-left-spacer {
-    /* Empty grid column 1 balances right side for true centering */
-}
-
-.channel-main {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    overflow: hidden;
-}
-
-#channel-tabs {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
-    display: flex;
-    gap: 2px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    align-items: center;
-    justify-content: flex-start;
-}
-
-#channel-tabs::-webkit-scrollbar { display: none; }
-
-.channel-tab {
-    border-radius: var(--radius-md);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-    position: relative;
-    max-width: 160px;
-}
-
-.channel-tab.active {
-    max-width: none;
-}
-
-.channel-tab-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.channel-tab:hover .channel-tab-select {
-    background: var(--neutral-06);
-    color: var(--text);
-}
-
-.channel-tab-select {
-    min-width: 0;
-    flex: 0 1 auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-md);
-    color: var(--text-dim);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    padding: 6px 12px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background 0.15s, color 0.15s;
-}
-
-.channel-tab-select:focus-visible,
-.channel-sidebar-row-select:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-}
-
-.channel-tab.active .channel-tab-select {
-    background: color-mix(in srgb, var(--user-color) 12%, var(--bg-header));
-    color: var(--user-color);
-    font-weight: 600;
-}
-
-.channel-tab.active:hover .channel-tab-select {
-    background: color-mix(in srgb, var(--user-color) 18%, var(--bg-header));
-}
-
-.channel-unread-dot {
-    background: var(--pending);
-    color: var(--text-on-accent);
-    font-size: 10px;
-    font-weight: 700;
-    min-width: 16px;
-    height: 16px;
-    border-radius: var(--radius-lg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 4px;
-}
-
-/* Edit/delete icons on tab hover — animated slide-in (only for active tab) */
-.channel-tab-actions {
-    display: flex;
-    align-items: center;
-    gap: 1px;
-    max-width: 0;
-    opacity: 0;
-    overflow: hidden;
-    transition: max-width 0.2s ease, opacity 0.2s ease, margin-left 0.2s ease;
-    margin-left: 0;
-}
-.channel-tab.editing .channel-tab-actions {
-    max-width: 40px;
-    opacity: 1;
-    margin-left: 4px;
-}
-.channel-tab:focus-within .channel-tab-actions {
-    max-width: 40px;
-    opacity: 1;
-    margin-left: 4px;
-}
-
-.channel-tab.confirm-delete .channel-tab-label {
-    color: var(--error-color);
-}
-
-.channel-delete-confirm {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin-left: 4px;
-}
-
-.channel-delete-confirm button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 2px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    transition: background 0.15s;
-}
-
-.channel-delete-confirm button:hover { background: var(--neutral-08); }
-.ch-confirm-yes { color: var(--error-color); }
-.ch-confirm-no { color: var(--text-dim); }
-
-.channel-tab-actions button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 2px;
-    color: var(--text-dim);
-    border-radius: 3px;
-    display: flex;
-    align-items: center;
-}
-.channel-tab-actions button:hover { background: var(--neutral-08); }
-.channel-tab-actions .ch-edit-btn:hover { color: var(--text); }
-.channel-tab-actions .ch-delete-btn:hover { color: var(--error-color); }
-
-/* Add button — sits after tabs */
-.channel-add {
-    background: none;
-    border: none;
-    color: var(--text-dim);
-    font-size: 18px;
-    cursor: pointer;
-    padding: 2px 6px;
-    border-radius: var(--radius-md);
-    opacity: 0;
-    transition: opacity 0.15s, color 0.15s;
-    flex-shrink: 0;
-}
-
-#channel-bar:hover .channel-add { opacity: 1; }
-.channel-add:focus-visible { opacity: 1; }
-.channel-add:hover { color: var(--accent); }
-
-.channel-add.disabled {
-    opacity: 0 !important;
-    pointer-events: none;
-}
-
 /* Inline channel input (replaces the + button when creating) */
 .channel-inline-create {
     display: flex;
@@ -1601,63 +1463,6 @@ main#timeline {
 .channel-ctx-menu button:hover { background: var(--neutral-06); }
 .channel-ctx-menu button.danger { color: var(--error-color); }
 .channel-ctx-menu button.danger:hover { background: var(--error-soft); }
-
-/* --- Sidebar panels (rules + jobs shared) --- */
-
-#rules-panel {
-    --panel-w: 320px;
-    width: var(--panel-w);
-    min-width: 220px;
-    max-width: 50vw;
-    flex-shrink: 0;
-    background: var(--bg-header);
-    border-left: none;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    margin-right: 0;
-    transition: margin-right 0.25s ease, opacity 0.2s ease;
-    position: relative;
-}
-
-#rules-panel.hidden {
-    margin-right: calc(-1 * var(--panel-w));
-    opacity: 0;
-    pointer-events: none;
-}
-
-/* --- Channel sidebar (Discord/Slack-style) --- */
-
-#channel-sidebar {
-    position: relative;
-    width: var(--channel-sidebar-w, 200px);
-    min-width: 140px;
-    max-width: 400px;
-    flex-shrink: 0;
-    border-right: 1px solid var(--border);
-    background: var(--bg-header);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-#channel-sidebar.hidden {
-    display: none;
-}
-
-.channel-sidebar-header {
-    padding: 10px 8px 6px 12px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    user-select: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
 
 .channel-sidebar-header-add {
     background: transparent;
@@ -1769,10 +1574,7 @@ main#timeline {
     pointer-events: auto;
 }
 
-.channel-tab-select:focus-visible,
 .channel-sidebar-row-select:focus-visible,
-.rules-grip:focus-visible,
-.jobs-grip:focus-visible,
 .terminal-grip:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
@@ -1794,98 +1596,7 @@ main#timeline {
     background: var(--neutral-10);
 }
 
-.channel-sidebar-grip {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    width: 6px;
-    cursor: col-resize;
-    z-index: 10;
-    background: transparent;
-    transition: background 0.15s;
-}
-
-.channel-sidebar-grip:hover,
-.channel-sidebar-grip.dragging {
-    background: var(--accent);
-}
-
-/* When the sidebar is on, hide the top channel bar entirely —
-   support link + update pill get relocated into #channel-sidebar-top. */
-body.channels-in-sidebar #channel-bar {
-    display: none;
-}
-
-#channel-sidebar-top {
-    padding: 10px 10px 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-#channel-sidebar-top:empty {
-    display: none;
-}
-#channel-sidebar-top .channel-support {
-    justify-content: center;
-    width: 100%;
-    padding: 6px 10px;
-    font-size: 12px;
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-#channel-sidebar-top .channel-support .support-label {
-    display: inline;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-#channel-sidebar-top .update-pill {
-    width: 100%;
-    justify-content: center;
-}
-
-/* Full-height drag grip on left edge */
-.rules-grip,
-.jobs-grip {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 6px;
-    cursor: col-resize;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--border);
-    transition: background 0.15s;
-}
-
-.rules-grip:hover,
-.rules-grip.dragging,
-.jobs-grip:hover,
-.jobs-grip.dragging {
-    background: var(--accent);
-}
-
-.rules-grip::after,
-.jobs-grip::after {
-    content: '';
-    width: 2px;
-    height: 32px;
-    border-left: 1px solid var(--neutral-15);
-    border-right: 1px solid var(--neutral-15);
-}
-
-.rules-grip,
-.jobs-grip {
-    touch-action: none;
-}
-
-.rules-header,
-.jobs-header {
+.rules-header {
     display: flex;
     align-items: center;
     padding: var(--sb-padding);
@@ -1958,9 +1669,8 @@ body.channels-in-sidebar #channel-bar {
     flex: 1;
 }
 
-/* Sidebar group headers (shared by rules + jobs panels) */
-.rules-group-header,
-.jobs-group-header {
+/* Rule categories */
+.rules-group-header {
     padding: var(--sb-padding);
     padding-bottom: 4px;
     font-size: var(--sb-label-fs);
@@ -1972,75 +1682,62 @@ body.channels-in-sidebar #channel-bar {
     margin-bottom: 2px;
 }
 
-.rules-group-header.draft,
-.jobs-group-header.open {
+.rules-group-header.draft {
     color: var(--text-dim);
     border-bottom-color: var(--sb-card-border-color);
 }
 
-.rules-group-header.active,
-.jobs-group-header.done {
+.rules-group-header.active {
     color: var(--success);
     border-bottom-color: var(--success-soft);
 }
 
-.rules-group-header.archived,
-.jobs-group-header.archived {
+.rules-group-header.archived {
     color: color-mix(in srgb, var(--danger) 50%, transparent);
     border-bottom-color: var(--danger-soft);
 }
 
-/* Collapsible group behavior (rules: .archived, jobs: .collapsible) */
-.rules-group-header.archived,
-.jobs-group-header.collapsible {
+/* Archived rules can be collapsed */
+.rules-group-header.archived {
     cursor: pointer;
     user-select: none;
     transition: color var(--sb-motion-fast);
 }
 
-.rules-group-header.archived:hover,
-.jobs-group-header.collapsible:hover { color: var(--text); }
+.rules-group-header.archived:hover { color: var(--text); }
 
-.rules-group-header.archived::before,
-.jobs-group-header.collapsible::before {
+.rules-group-header.archived::before {
     content: '▾ ';
     font-size: 9px;
 }
 
-.rules-group-header.archived.collapsed::before,
-.jobs-group-header.collapsed::before {
+.rules-group-header.archived.collapsed::before {
     content: '▸ ';
 }
 
-.rules-group-header.empty-group,
-.jobs-group-header.empty-group { opacity: 0.35; }
+.rules-group-header.empty-group { opacity: 0.35; }
 
-.rules-group-header.drop-target,
-.jobs-group-header.drop-target {
+.rules-group-header.drop-target {
     background: color-mix(in srgb, var(--session-link-strong) 12%, transparent);
     border-bottom-color: var(--accent);
     color: var(--accent) !important;
     opacity: 1;
 }
 
-.rules-group-items,
-.jobs-group-items {
+.rules-group-items {
     display: grid;
     grid-template-rows: 1fr;
     transition: grid-template-rows 0.25s ease;
 }
-.rules-group-items.collapsed,
-.jobs-group-items.collapsed {
+.rules-group-items.collapsed {
     grid-template-rows: 0fr;
 }
-.rules-group-items-inner,
-.jobs-group-items-inner {
+.rules-group-items-inner {
     overflow: hidden;
     min-height: 0;
 }
 
-.rules-group-items .rule-card:last-child,
-.jobs-group-items .job-card:last-child { border-bottom: none; }
+.rules-group-items .rule-card:last-child { border-bottom: none; }
 
 .rules-centered-hint {
     display: flex;
@@ -2235,10 +1932,9 @@ body.channels-in-sidebar #channel-bar {
 .rules-badge.hidden,
 .jobs-badge.hidden { display: none; }
 
-#rules-toggle,
-#jobs-toggle {
-    position: relative;
-}
+#settings-toggle { position: relative; }
+
+#jobs-badge { position: static; }
 
 .msg-time {
     font-size: 11px;
@@ -3293,9 +2989,7 @@ footer {
 }
 #mention-toggles::-webkit-scrollbar { display: none; }
 
-/* Hide the whole row only when BOTH the mention toggles are empty AND the
-   clear button is absent — otherwise keep the row so clear chat is reachable. */
-#mention-toggles-row:has(#mention-toggles:empty):not(:has(#clear-chat-btn)) {
+#mention-toggles-row:has(#mention-toggles:empty) {
     display: none;
 }
 
@@ -3473,36 +3167,6 @@ footer {
 .send-group #send {
     border-radius: var(--radius-lg) 0 0 var(--radius-lg);
     padding-right: 14px;
-}
-
-#clear-chat-btn.ghost-btn {
-    background: var(--bg-subtle);
-    border: 1px solid var(--border);
-    color: var(--text-dim);
-    border-radius: var(--radius-md);
-    padding: 3px 14px;
-    font-size: 12px;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-    transition: background 0.12s, color 0.12s, border-color 0.12s;
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-#clear-chat-btn.ghost-btn:hover {
-    background: var(--neutral-06);
-    color: var(--text);
-    border-color: var(--accent);
-}
-
-#clear-chat-btn.ghost-btn.confirming {
-    background: var(--error-soft);
-    border-color: var(--error-color);
-    color: var(--error-color);
-}
-
-#clear-chat-confirm.session-inline-confirm {
-    margin-right: 6px;
 }
 
 .send-clock {
@@ -4636,106 +4300,7 @@ footer {
 }
 .help-pulse { animation: helpPulse 1s ease 3; }
 
-/* Small screens keep the conversation full width and place side panels over it. */
-@media (max-width: 700px) {
-    header {
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 6px 8px;
-    }
-
-    .header-left {
-        min-width: 0;
-        flex: 1 1 100%;
-    }
-
-    .header-right {
-        min-width: 0;
-        width: 100%;
-        gap: 6px;
-    }
-
-    #agent-status {
-        max-width: none;
-        min-width: 0;
-        flex: 1;
-        gap: 6px;
-    }
-
-    .settings-btn {
-        padding: 4px 7px;
-    }
-
-    #channel-bar {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 6px;
-        padding: 0 8px;
-    }
-
-    .channel-bar-left-spacer { display: none; }
-    .channel-main { justify-content: flex-start; }
-    .channel-bar-right { width: 110px; }
-    .channel-tab { max-width: 140px; }
-    .channel-tab.active { max-width: 100%; }
-    .channel-tab-select { padding: 6px 8px; }
-
-    .channel-tab-actions {
-        max-width: 40px;
-        opacity: 1;
-        overflow: visible;
-        margin-left: 4px;
-    }
-
-    .channel-sidebar-row-actions {
-        opacity: 1;
-        pointer-events: auto;
-    }
-
-    #content-area { position: relative; }
-
-    #channel-sidebar {
-        position: absolute;
-        z-index: 6;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        width: min(var(--channel-sidebar-w, 200px), 80vw);
-        min-width: min(140px, 80vw);
-        max-width: 80vw;
-    }
-
-    #rules-panel,
-    #jobs-panel,
-    #terminal-panel {
-        position: absolute;
-        z-index: 7;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: var(--panel-w);
-        min-width: min(280px, 85vw);
-        max-width: 100vw;
-        border-left: 1px solid var(--border);
-        transform: translateX(0);
-        transition: transform 0.2s ease, opacity 0.2s ease;
-    }
-
-    #rules-panel.hidden,
-    #jobs-panel.hidden,
-    #terminal-panel.hidden {
-        margin-right: 0;
-        transform: translateX(100%);
-    }
-}
-
 @media (hover: none) and (pointer: coarse) {
-    .channel-tab-actions {
-        max-width: 40px;
-        opacity: 1;
-        overflow: visible;
-        margin-left: 4px;
-    }
-
     .channel-sidebar-row-actions {
         opacity: 1;
         pointer-events: auto;

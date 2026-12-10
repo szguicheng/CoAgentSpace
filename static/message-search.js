@@ -144,16 +144,15 @@
     }
 
     function init() {
-        const bar = document.getElementById('channel-bar');
-        const actions = bar?.querySelector('.channel-bar-right');
+        const actions = document.getElementById('channel-heading-actions');
         if (!actions) return;
 
-        function makeToggle(id, compact = false) {
+        function makeToggle() {
             const button = document.createElement('button');
-            button.id = id;
+            button.id = 'message-search-toggle';
             button.type = 'button';
-            button.className = 'message-search-toggle' + (compact ? ' compact' : '');
-            button.textContent = compact ? '⌕' : 'Search';
+            button.className = 'message-search-toggle';
+            button.textContent = 'Search';
             button.title = 'Search channel history';
             button.setAttribute('aria-label', 'Search channel history');
             button.setAttribute('aria-expanded', 'false');
@@ -173,9 +172,7 @@
             return button;
         }
 
-        actions.prepend(makeToggle('message-search-toggle'));
-        const sidebarHeader = document.querySelector('#channel-sidebar .channel-sidebar-header');
-        if (sidebarHeader) sidebarHeader.insertBefore(makeToggle('message-search-sidebar-toggle', true), sidebarHeader.querySelector('.channel-sidebar-header-add'));
+        actions.prepend(makeToggle());
 
         panel = document.createElement('section');
         panel.id = 'message-search-panel';
@@ -193,7 +190,8 @@
         input.addEventListener('input', scheduleSearch);
         panel.addEventListener('keydown', onKeydown);
         document.addEventListener('pointerdown', event => {
-            if (!panel.hidden && !panel.contains(event.target) && event.target !== button) closeSearch({ returnFocus: false });
+            if (!panel.hidden && !panel.contains(event.target) &&
+                !event.target.closest?.('.message-search-toggle')) closeSearch({ returnFocus: false });
         });
         window.addEventListener('resize', positionPanel);
         window.onMessageSearchChannelChanged = () => {
@@ -203,9 +201,7 @@
     }
 
     window.openMessageSearch = () => {
-        const button = document.querySelector('body.channels-in-sidebar #message-search-sidebar-toggle')
-            || document.getElementById('message-search-toggle');
-        button?.click();
+        document.getElementById('message-search-toggle')?.click();
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
     else init();

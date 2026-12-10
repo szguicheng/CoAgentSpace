@@ -407,7 +407,7 @@ function refreshTerminalAgents() {
 
 function openTerminalPanel(name, options = {}) {
     const changePanel = () => {
-        window.openExclusivePanel('terminal-panel');
+        window.setSidePanelOpen('terminal-panel', true);
         if (name) selectTerminalAgent(name);
         else selectTerminalAgent(isTerminalAgentOnline(terminalAgent)
             ? terminalAgent

@@ -148,20 +148,5 @@ function setSidePanelOpen(panelId, open) {
     }
 }
 
-function openExclusivePanel(panelId) {
-    for (const otherId of ['jobs-panel', 'rules-panel', 'terminal-panel']) {
-        if (otherId === panelId) continue;
-        const other = document.getElementById(otherId);
-        if (!other || other.classList.contains('hidden')) continue;
-        if (otherId === 'terminal-panel' && window.closeTerminalPanel) {
-            window.closeTerminalPanel();
-        } else {
-            setSidePanelOpen(otherId, false);
-        }
-    }
-    setSidePanelOpen(panelId, true);
-}
-
 window.setupPanelResize = setupPanelResize;
 window.setSidePanelOpen = setSidePanelOpen;
-window.openExclusivePanel = openExclusivePanel;

@@ -171,6 +171,128 @@ async function testActiveJobUpdateRefreshesHeaderAndStatus() {
     assert.equal(typeof title.onclick, 'function');
 }
 
+async function testJobViewsUseTheCentralWorkspace() {
+    const classes = new Set(['hidden']);
+    const conversation = {
+        classList: {
+            add: name => classes.add(name),
+            remove: name => classes.delete(name),
+            contains: name => classes.has(name),
+        },
+        querySelector: () => null,
+    };
+    const title = { textContent: '', onclick: null };
+    const select = { value: '', addEventListener() {} };
+    const inputClasses = new Set();
+    const input = {
+        value: '',
+        placeholder: '',
+        classList: {
+            add: name => inputClasses.add(name),
+            remove: name => inputClasses.delete(name),
+            contains: name => inputClasses.has(name),
+        },
+        addEventListener() {},
+        removeEventListener() {},
+        focus() {},
+    };
+    const { context, window } = createContext({
+        'jobs-conversation-view': conversation,
+        'jobs-conv-title': title,
+        'jobs-status-select': select,
+        'jobs-conv-input-text': input,
+    });
+    window.agentConfig = {};
+    vm.runInContext('jobsData = [{id: 7, title: "Review", status: "done", messages: []}];', context);
+    const views = [];
+    window.showWorkspaceView = view => views.push(view);
+    context.markJobRead = () => {};
+    context.updateJobReplyTargetUI = () => {};
+    context.loadJobMessages = async () => [];
+
+    await context.openJobConversation(7);
+    assert.equal(conversation.classList.contains('hidden'), false);
+    assert.equal(select.value, 'done');
+    assert.deepEqual(views, ['job']);
+
+    context.leaveJobConversation();
+    assert.equal(conversation.classList.contains('hidden'), true);
+    assert.deepEqual(views, ['job', 'channel']);
+}
+
+function testJobListKeepsClosedJobsBehindAnExpandableCount() {
+    const list = { innerHTML: '', querySelector: () => null };
+    const { context, window } = createContext({ 'jobs-list': list });
+    window.escapeHtml = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    vm.runInContext('jobsData = [\n' +
+        '{id: 1, title: "Fix a test", status: "open", messages: []},\n' +
+        '{id: 2, title: "Build a panel", status: "done", messages: []},\n' +
+        '{id: 3, title: "Old task", status: "archived", messages: []}\n' +
+        '];', context);
+
+    context.renderJobsList();
+    assert.match(list.innerHTML, /To Do/);
+    assert.match(list.innerHTML, /Fix a test/);
+    assert.match(list.innerHTML, /Active/);
+    assert.match(list.innerHTML, /Build a panel/);
+    assert.match(list.innerHTML, /View 1 closed task/);
+    assert.doesNotMatch(list.innerHTML, /Old task/);
+
+    context.toggleClosedJobs();
+    assert.match(list.innerHTML, /Old task/);
+}
+
+function testJobMessagesAppendWhileTheCentralThreadIsOpen() {
+    const classes = new Set();
+    const conversation = {
+        classList: {
+            add: name => classes.add(name),
+            remove: name => classes.delete(name),
+            contains: name => classes.has(name),
+        },
+    };
+    const list = { innerHTML: '', querySelector: () => null };
+    const { context, window } = createContext({
+        'jobs-conversation-view': conversation,
+        'jobs-list': list,
+    });
+    window.agentConfig = {};
+    window.escapeHtml = value => String(value);
+    window.username = 'user';
+    const appended = [];
+    context.appendJobMessage = message => appended.push(message.id);
+    context.markJobRead = () => {};
+    context.updateJobReplyTargetUI = () => {};
+    vm.runInContext('jobsData = [{id: 4, title: "Thread", status: "done", messages: []}]; jobUnread = {4: 0}; activeJobId = 4;', context);
+
+    context.handleJobEvent('message', {
+        job_id: 4,
+        message: { id: 91, sender: 'claude', type: 'chat', text: 'Hello' },
+    });
+
+    assert.deepEqual(appended, [91]);
+    assert.equal(vm.runInContext('jobUnread[4]', context), 0);
+}
+
+async function testClosingAJobUpdatesItsStatusWithoutLeavingTheThread() {
+    const select = { value: 'done' };
+    const { context, window } = createContext({ 'jobs-status-select': select });
+    vm.runInContext('jobsData = [{id: 5, title: "Thread", status: "done"}]; activeJobId = 5;', context);
+    let request = null;
+    context.fetch = async (url, options) => {
+        request = { url, options };
+        return { ok: true };
+    };
+
+    await context.toggleJobStatus('archived');
+
+    assert.equal(vm.runInContext('jobsData[0].status', context), 'archived');
+    assert.equal(vm.runInContext('activeJobId', context), 5);
+    assert.equal(select.value, 'archived');
+    assert.match(request.url, /\/api\/jobs\/5$/);
+    assert.equal(JSON.parse(request.options.body).status, 'archived');
+}
+
 (async () => {
     await testStatusFailureLeavesJobUnchanged();
     await testCreateFailureKeepsForm();
@@ -178,6 +300,10 @@ async function testActiveJobUpdateRefreshesHeaderAndStatus() {
     await testLateJobOpenCannotReplaceCurrentConversation();
     await testLateMessageLoadCannotReplaceCurrentMessages();
     await testActiveJobUpdateRefreshesHeaderAndStatus();
+    await testJobViewsUseTheCentralWorkspace();
+    testJobListKeepsClosedJobsBehindAnExpandableCount();
+    testJobMessagesAppendWhileTheCentralThreadIsOpen();
+    await testClosingAJobUpdatesItsStatusWithoutLeavingTheThread();
 })().catch(error => {
     console.error(error);
     process.exit(1);

@@ -1,4 +1,4 @@
-// rules-panel.js -- Rules sidebar panel: render, CRUD, drag/drop, badges
+// Rules tab: render, CRUD, drag/drop, badges
 // Extracted from chat.js PR 5.  Reads shared state via window.* bridges.
 
 'use strict';
@@ -23,12 +23,6 @@ function autoGrowTextarea(el) {
 // Setup
 // ---------------------------------------------------------------------------
 
-function setupRulesGrip() {
-    const grip = document.getElementById('rules-grip');
-    const panel = document.getElementById('rules-panel');
-    window.setupPanelResize(panel, grip, 220, 0.5);
-}
-
 // ---------------------------------------------------------------------------
 // State (local to rules-panel)
 // ---------------------------------------------------------------------------
@@ -36,6 +30,7 @@ function setupRulesGrip() {
 let _rulesArchivedExpanded = false;
 let _draggedRuleId = null;
 let _seenRuleIds = new Set();
+let _settingsReturnFocus = null;
 
 function _sendRuleAction(action) {
     if (!window.ws || window.ws.readyState !== WebSocket.OPEN) {
@@ -97,21 +92,57 @@ function handleRuleEvent(action, rule) {
     updateRulesBadge();
 }
 
-function toggleRulesPanel() {
-    window._preserveScroll(() => {
-        const panel = document.getElementById('rules-panel');
-        const open = panel.classList.contains('hidden');
-        if (open) window.openExclusivePanel('rules-panel');
-        else window.setSidePanelOpen('rules-panel', false);
-        if (open) {
-            // Mark all current drafts as seen
-            for (const r of window.rules) {
-                if (r.status === 'proposed' || r.status === 'draft') _seenRuleIds.add(r.id);
-            }
-            updateRulesBadge();
-            renderRulesPanel();
-        }
-    });
+function _markRulesSeen() {
+    for (const rule of window.rules) {
+        if (rule.status === 'proposed' || rule.status === 'draft') _seenRuleIds.add(rule.id);
+    }
+}
+
+function _activateSettingsTab(name) {
+    const dialog = document.getElementById('settings-dialog');
+    if (!dialog) return false;
+    const tabs = Array.from(dialog.querySelectorAll('[data-settings-tab]'));
+    const sections = Array.from(dialog.querySelectorAll('[data-settings-section]'));
+    const selected = tabs.find(tab => tab.dataset.settingsTab === name);
+    if (!selected || !sections.some(section => section.dataset.settingsSection === name)) return false;
+
+    for (const tab of tabs) {
+        const active = tab === selected;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        tab.classList.toggle('active', active);
+    }
+    for (const section of sections) section.hidden = section.dataset.settingsSection !== name;
+
+    if (name === 'rules') {
+        _markRulesSeen();
+        renderRulesPanel();
+        updateRulesBadge();
+    }
+    return true;
+}
+
+function openSettings(section = 'general', invoker = document.activeElement) {
+    const dialog = document.getElementById('settings-dialog');
+    if (!dialog) return;
+    if (!dialog.open) {
+        _settingsReturnFocus = invoker;
+        dialog.showModal();
+    }
+    if (_activateSettingsTab(section)) {
+        dialog.querySelector('[data-settings-tab="' + section + '"]')?.focus();
+    }
+}
+
+function closeSettings() {
+    const dialog = document.getElementById('settings-dialog');
+    if (dialog?.open) dialog.close();
+}
+
+function toggleSettings() {
+    const dialog = document.getElementById('settings-dialog');
+    if (dialog?.open) closeSettings();
+    else openSettings();
 }
 
 function remindAgents() {
@@ -360,15 +391,9 @@ function updateRulesBadge() {
     const rules = window.rules;
     const badge = document.getElementById('rules-badge');
     if (!badge) return;
-    // Only count unseen proposals — not all drafts
-    const panel = document.getElementById('rules-panel');
-    const panelOpen = panel && !panel.classList.contains('hidden');
-    if (panelOpen) {
-        // Panel is open — everything is seen
-        for (const r of rules) {
-            if (r.status === 'proposed' || r.status === 'draft') _seenRuleIds.add(r.id);
-        }
-    }
+    const dialog = document.getElementById('settings-dialog');
+    const rulesSection = dialog?.querySelector('[data-settings-section="rules"]');
+    if (dialog?.open && rulesSection && !rulesSection.hidden) _markRulesSeen();
     const count = rules.filter(r => (r.status === 'proposed' || r.status === 'draft') && !_seenRuleIds.has(r.id)).length;
     badge.textContent = count;
     badge.classList.toggle('hidden', count === 0);
@@ -541,7 +566,36 @@ async function dismissRuleProposal(msgId) {
 // ---------------------------------------------------------------------------
 
 function _rulesPanelInit() {
-    setupRulesGrip();
+    const dialog = document.getElementById('settings-dialog');
+    if (!dialog) return;
+    dialog.querySelectorAll('[data-settings-tab]').forEach(tab => {
+        tab.addEventListener('click', () => _activateSettingsTab(tab.dataset.settingsTab));
+    });
+    dialog.querySelector('[data-settings-close]')?.addEventListener('click', closeSettings);
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) closeSettings();
+    });
+    dialog.addEventListener('close', () => {
+        const invoker = _settingsReturnFocus;
+        _settingsReturnFocus = null;
+        if (invoker?.isConnected) invoker.focus();
+    });
+    dialog.querySelector('[role="tablist"]')?.addEventListener('keydown', event => {
+        const tabs = Array.from(dialog.querySelectorAll('[data-settings-tab]'));
+        const index = tabs.indexOf(document.activeElement);
+        if (index < 0) return;
+        const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+            : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+            : event.key === 'Home' ? 0
+            : event.key === 'End' ? tabs.length - 1
+            : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        const tab = tabs[next];
+        _activateSettingsTab(tab.dataset.settingsTab);
+        tab.focus();
+    });
+    _activateSettingsTab('general');
 }
 
 // ---------------------------------------------------------------------------
@@ -551,7 +605,9 @@ function _rulesPanelInit() {
 window.handleRuleEvent = handleRuleEvent;
 window.renderRulesPanel = renderRulesPanel;
 window.updateRulesBadge = updateRulesBadge;
-window.toggleRulesPanel = toggleRulesPanel;
+window.openSettings = openSettings;
+window.closeSettings = closeSettings;
+window.toggleSettings = toggleSettings;
 window.remindAgents = remindAgents;
 window.showCreateRule = showCreateRule;
 window.submitCreateRule = submitCreateRule;

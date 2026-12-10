@@ -1,4 +1,4 @@
-#channel-bar .message-search-toggle {
+.message-search-toggle {
     flex-shrink: 0;
     min-width: 44px;
     padding: 4px 9px;
@@ -11,16 +11,8 @@
     cursor: pointer;
 }
 
-#channel-sidebar .message-search-toggle.compact {
-    flex: 0 0 28px;
-    width: 28px;
-    min-width: 28px;
-    padding: 2px;
-    border-radius: var(--radius-sm);
-}
-
-#channel-bar .message-search-toggle:hover,
-#channel-bar .message-search-toggle:focus-visible {
+.message-search-toggle:hover,
+.message-search-toggle:focus-visible {
     border-color: var(--accent);
     background: var(--accent-soft);
 }
@@ -127,7 +119,7 @@
 }
 
 @media (max-width: 520px) {
-    #channel-bar .message-search-toggle {
+    .message-search-toggle {
         min-width: 38px;
         padding: 4px 6px;
     }

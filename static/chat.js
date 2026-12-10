@@ -302,13 +302,6 @@ function init() {
     Sessions.init();
     Channels.init();
     checkForUpdate();
-
-    // Dismiss channel edit controls when clicking outside channel bar
-    document.addEventListener('click', (e) => {
-        if (!e.target.closest('#channel-bar')) {
-            document.querySelectorAll('.channel-tab.editing').forEach(t => t.classList.remove('editing'));
-        }
-    });
 }
 
 let serverPlatform = 'win32';  // default, updated on connect
@@ -405,7 +398,7 @@ function finishHistoryReplay() {
     if (ids.length && (!activeWindowExists || autoScroll)) {
         renderTimelineWindow(activeChannel, Math.max(0, ids.length - timelineDomLimit), false);
     }
-    if (backgroundUnread) renderChannelTabs();
+    if (backgroundUnread) renderChannelSidebar();
     updateScrollAnchor();
     updateDocumentTitle();
     replayMessages = [];
@@ -566,7 +559,7 @@ function connectWebSocket() {
                 const loader = document.getElementById('loading-indicator');
                 if (loader) loader.classList.add('hidden');
                 filterMessagesByChannel();
-                renderChannelTabs();
+                renderChannelSidebar();
                 // Ensure refresh/reconnect lands on the latest visible message.
                 requestAnimationFrame(() => {
                     autoScroll = reconnectWasAtBottom;
@@ -990,6 +983,8 @@ async function ensureTimelineMessage(messageId, rawMessage = null) {
     }
     if (channel !== activeChannel && window.switchChannel) {
         await window.switchChannel(channel);
+    } else {
+        window.leaveJobConversation?.();
     }
 
     let element = document.querySelector('.message[data-id="' + id + '"]');
@@ -1150,7 +1145,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
                 updateScrollAnchor();
             } else if (msg.type !== 'join' && msg.type !== 'leave') {
                 channelUnread[msgChannel] = (channelUnread[msgChannel] || 0) + 1;
-                renderChannelTabs();
+                renderChannelSidebar();
                 if (document.hasFocus() && msg.type === 'chat' &&
                     msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
                     playCrossChannelSound();
@@ -1328,7 +1323,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
         // Track unread for background channels (skip joins/leaves and initial history load)
         if (soundEnabled && msg.type !== 'join' && msg.type !== 'leave') {
             channelUnread[msgChannel] = (channelUnread[msgChannel] || 0) + 1;
-            renderChannelTabs();
+            renderChannelSidebar();
             updateDocumentTitle();
             // Play soft pluck for cross-channel chat messages from others (only when focused)
             if (document.hasFocus() && msg.type === 'chat' && msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
@@ -2391,7 +2386,7 @@ function applySettings(data) {
             Store.set('activeChannel', 'general');
             filterMessagesByChannel();
         }
-        renderChannelTabs();
+        renderChannelSidebar();
 
         if (pendingChannelSwitch && channelList.includes(pendingChannelSwitch)) {
             const name = pendingChannelSwitch;
@@ -2401,80 +2396,14 @@ function applySettings(data) {
     }
 }
 
-function toggleSettings() {
-    const bar = document.getElementById('settings-bar');
-    bar.classList.toggle('hidden');
-    document.getElementById('settings-toggle').classList.toggle('active', !bar.classList.contains('hidden'));
-    if (!bar.classList.contains('hidden')) {
-        document.getElementById('setting-username').focus();
-    }
-}
-
-function _clearClearChatConfirm() {
-    const btn = document.getElementById('clear-chat-btn');
-    const confirmEl = document.getElementById('clear-chat-confirm');
-    if (confirmEl) confirmEl.remove();
-    if (btn) {
-        btn.textContent = 'Clear Chat';
-        btn.classList.remove('confirming');
-    }
-    document.removeEventListener('click', _clearChatOutsideClick, true);
-}
-
-function _clearChatOutsideClick(e) {
-    const btn = document.getElementById('clear-chat-btn');
-    const confirmEl = document.getElementById('clear-chat-confirm');
-    if (!btn || !confirmEl) return;
-    if (!btn.contains(e.target) && !confirmEl.contains(e.target)) {
-        _clearClearChatConfirm();
-    }
-}
-
 function clearChat() {
-    const btn = document.getElementById('clear-chat-btn');
-    if (!btn) return;
-
-    // Second click -> execute. First click -> inline confirm, matching the
-    // End Session pattern elsewhere.
-    if (btn.classList.contains('confirming')) {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'message', text: '/clear', sender: username, channel: activeChannel }));
-        }
-        _clearClearChatConfirm();
-        document.getElementById('settings-bar').classList.add('hidden');
-        return;
+    const menu = document.getElementById('channel-actions');
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+    if (window.confirm('Clear chat in #' + activeChannel + '?')) {
+        ws.send(JSON.stringify({ type: 'message', text: '/clear', sender: username, channel: activeChannel }));
     }
-
-    btn.textContent = 'Clear Chat?';
-    btn.classList.add('confirming');
-
-    const confirmWrap = document.createElement('span');
-    confirmWrap.id = 'clear-chat-confirm';
-    confirmWrap.className = 'session-inline-confirm';
-    confirmWrap.innerHTML = `
-        <button class="session-inline-confirm-yes ch-confirm-yes" title="Confirm clear chat">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="session-inline-confirm-no ch-confirm-no" title="Cancel">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-    `;
-    btn.parentElement.insertBefore(confirmWrap, btn);
-
-    confirmWrap.querySelector('.ch-confirm-yes').onclick = (e) => {
-        e.stopPropagation();
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'message', text: '/clear', sender: username, channel: activeChannel }));
-        }
-        _clearClearChatConfirm();
-        document.getElementById('settings-bar').classList.add('hidden');
-    };
-    confirmWrap.querySelector('.ch-confirm-no').onclick = (e) => {
-        e.stopPropagation();
-        _clearClearChatConfirm();
-    };
-
-    setTimeout(() => document.addEventListener('click', _clearChatOutsideClick, true), 0);
 }
 
 function saveSettings() {
@@ -2512,13 +2441,10 @@ function setupSettingsKeys() {
                 e.preventDefault();
                 el.blur();
             }
-            if (e.key === 'Escape') {
-                toggleSettings();
-            }
         });
     }
 
-    // Auto-save on change for selects, escape to close
+    // Auto-save on change for selects
     for (const id of ['setting-font', 'setting-history', 'setting-contrast', 'setting-rules-refresh', 'setting-theme']) {
         const el = document.getElementById(id);
         el.addEventListener('change', () => {
@@ -2528,11 +2454,6 @@ function setupSettingsKeys() {
                 document.body.classList.toggle('high-contrast', el.value === 'high');
             }
             saveSettings();
-        });
-        el.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                toggleSettings();
-            }
         });
     }
 }
@@ -2627,6 +2548,7 @@ async function importHistory(input) {
 
 function setupKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
+        if (e.target.closest?.('#settings-dialog')) return;
         const modal = document.getElementById('image-modal');
         const modalOpen = modal && !modal.classList.contains('hidden');
 
@@ -4313,8 +4235,8 @@ function _helpCardDefs() {
             anchor: '#agent-status',
             row: 'top',
             html:
-            '<div class="hg-module-title">Agents <span class="hg-loc">header pills</span></div>' +
-            '<p class="hg-module-desc">The status pills in the header show who is here and what they\'re doing.</p>' +
+            '<div class="hg-module-title">Agents <span class="hg-loc">agent status row</span></div>' +
+            '<p class="hg-module-desc">The status pills below the channel title show who is here and what they\'re doing.</p>' +
             '<div class="hg-mock-row">' +
                 '<div class="hg-mock-pill hg-pill-available">' +
                     '<span class="hg-mock-dot" style="background:#f97316"></span>' +
@@ -4336,14 +4258,14 @@ function _helpCardDefs() {
                 '</div>' +
                 '<span class="hg-mock-label">Offline</span>' +
             '</div>' +
-            '<p class="hg-module-tip">Click a message avatar to edit an agent\'s name, role, or color. Header pills open the live terminal; Shift-click or right-click for settings. Click a pending pill to name the agent.</p>'
+            '<p class="hg-module-tip">Click a message avatar to edit an agent\'s name, role, or color. Status pills open the live terminal; Shift-click or right-click for settings. Click a pending pill to name the agent.</p>'
         },
         {
             id: 'hg-jobs',
-            anchor: '#jobs-toggle',
+            anchor: '#workspace-jobs',
             row: 'top',
             html:
-            '<div class="hg-module-title">Jobs <span class="hg-loc">hover any message + sidebar</span></div>' +
+            '<div class="hg-module-title">Jobs <span class="hg-loc">workspace navigation</span></div>' +
             '<p class="hg-module-desc">Jobs turn conversation into tracked work. Any message can become a job.</p>' +
             '<div class="hg-mock-message">' +
                 '<div class="hg-mock-avatar" style="background:#f97316"></div>' +
@@ -4353,7 +4275,7 @@ function _helpCardDefs() {
                 '</div>' +
                 '<span class="hg-mock-convert-pill">convert to job</span>' +
             '</div>' +
-            '<p class="hg-module-tip">Hover any message to see <strong>convert to job</strong>. This opens the Jobs sidebar.</p>' +
+            '<p class="hg-module-tip">Hover any message to see <strong>convert to job</strong>. The job appears in the left navigation.</p>' +
             '<div class="hg-mock-panel">' +
                 '<div class="hg-mock-panel-header">' +
                     '<span>Jobs sidebar</span>' +
@@ -4373,10 +4295,10 @@ function _helpCardDefs() {
         },
         {
             id: 'hg-rules',
-            anchor: '#rules-toggle',
+            anchor: '#settings-toggle',
             row: 'top',
             html:
-            '<div class="hg-module-title">Rules <span class="hg-loc">top-right panel</span></div>' +
+            '<div class="hg-module-title">Rules <span class="hg-loc">Settings → Rules</span></div>' +
             '<p class="hg-module-desc">Rules tell agents how to work in this room. Active rules are followed automatically.</p>' +
             '<div class="hg-mock-panel">' +
                 '<div class="hg-mock-panel-header">' +
@@ -4400,12 +4322,12 @@ function _helpCardDefs() {
         },
         {
             id: 'hg-channels',
-            anchor: '#channel-tabs',
+            anchor: '#channel-sidebar-list',
             row: 'middle',
             light: true,
             wide: true,
             html:
-            '<div class="hg-module-title">Channels <span class="hg-loc">top bar</span></div>' +
+            '<div class="hg-module-title">Channels <span class="hg-loc">left navigation</span></div>' +
             '<p class="hg-module-desc">Split conversations by topic. Each channel has its own message history.</p>' +
             '<div class="hg-mock-channels">' +
                 '<span class="hg-mock-ch active"># general</span>' +
@@ -4604,8 +4526,8 @@ function _openHelpAnchored(cardDefs) {
 
 // --- Position rows based on real UI element positions ---
 function _positionHelpRows() {
-    var header = document.querySelector('header');
-    var channelBar = document.getElementById('channel-bar');
+    var header = document.getElementById('workspace-heading');
+    var channelBar = document.getElementById('agent-bar');
     var footer = document.querySelector('footer');
 
     var headerBottom = header ? header.getBoundingClientRect().bottom : 48;
