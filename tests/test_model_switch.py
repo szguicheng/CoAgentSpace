@@ -16,7 +16,10 @@ import wrapper
 
 class ModelSwitchTests(unittest.TestCase):
     _routes = tuple(app.app.router.routes)
-    MODEL = "gpt-6-luna --reasoning=max"
+    MODEL = "gpt-6-luna"
+    EFFORT = "max"
+    DEFAULT_MODEL = "gpt-5.6-terra"
+    DEFAULT_EFFORT = "high"
 
     def setUp(self):
         workspace = tempfile.TemporaryDirectory()
@@ -36,7 +39,19 @@ class ModelSwitchTests(unittest.TestCase):
         with patch("threading.Thread.start"):
             app.configure(
                 {"server": {"data_dir": workspace.name},
-                 "agents": {"codex": {"models": [self.MODEL]}}},
+                 "agents": {
+                     "codex": {
+                         "models": [self.DEFAULT_MODEL, self.MODEL],
+                         "efforts": ["low", "medium", "high", "xhigh", "max"],
+                         "default_model": self.DEFAULT_MODEL,
+                         "default_effort": self.DEFAULT_EFFORT,
+                     },
+                     "claude": {
+                         "models": ["opus", "sonnet"],
+                         "efforts": ["low", "medium", "high", "xhigh"],
+                         "default_model": "opus",
+                     },
+                 }},
                 session_token="dashboard",
             )
         bridge = patch.multiple(mcp_bridge, _presence={}, _activity={}, _activity_ts={})
@@ -48,22 +63,48 @@ class ModelSwitchTests(unittest.TestCase):
         self.headers = {"x-session-token": "dashboard"}
         self.registration = self.client.post("/api/register", json={"base": "codex"}).json()
 
-    def _queue(self):
-        path = self.data / "codex_queue.jsonl"
+    def _queue(self, agent="codex"):
+        path = self.data / f"{agent}_queue.jsonl"
         return [json.loads(line) for line in path.read_text("utf-8").splitlines()] if path.exists() else []
 
     def test_model_endpoint_whitelists_and_queues_a_command(self):
         endpoint = "/api/agent/codex/model"
         self.assertEqual(self.client.post(endpoint, json={"model": self.MODEL}).status_code, 403)
-        denied = self.client.post(endpoint, json={"model": "unlisted"}, headers=self.headers)
-        self.assertEqual(denied.status_code, 400)
+        for update in ({}, {"model": None}, {"effort": None},
+                       {"model": "unlisted"}, {"effort": "unlisted"}):
+            denied = self.client.post(endpoint, json=update, headers=self.headers)
+            self.assertEqual(denied.status_code, 400)
         self.assertEqual(self._queue(), [])
 
         response = self.client.post(endpoint, json={"model": self.MODEL}, headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._queue()[-1]["kind"], "command")
-        self.assertEqual(self._queue()[-1]["text"], f"/model {self.MODEL}")
+        self.assertEqual(self._queue()[-1]["text"], f"/model {self.MODEL} --reasoning={self.DEFAULT_EFFORT}")
         self.assertEqual(app.registry.get_agent_config()["codex"]["current_model"], self.MODEL)
+        self.assertEqual(app.registry.get_agent_config()["codex"]["current_effort"], self.DEFAULT_EFFORT)
+
+        claude = self.client.post("/api/register", json={"base": "claude"}).json()
+        response = self.client.post(
+            f"/api/agent/{claude['name']}/model",
+            json={"model": "sonnet", "effort": "high"}, headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([entry["text"] for entry in self._queue("claude")], ["/model sonnet", "/effort high"])
+
+    def test_codex_effort_only_command_uses_current_or_default_model(self):
+        endpoint = "/api/agent/codex/model"
+        response = self.client.post(endpoint, json={"effort": "medium"}, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            self._queue()[-1]["text"],
+            f"/model {self.DEFAULT_MODEL} --reasoning=medium",
+        )
+
+        self.client.post(endpoint, json={"model": self.MODEL}, headers=self.headers)
+        response = self.client.post(endpoint, json={"effort": self.EFFORT}, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._queue()[-1]["text"], f"/model {self.MODEL} --reasoning={self.EFFORT}")
+        self.assertEqual(app.registry.get_agent_config()["codex"]["current_effort"], self.EFFORT)
 
     def test_wrapper_injects_command_raw_and_accepts_model_confirmation(self):
         entries = wrapper._latest_queue_entries([

@@ -84,6 +84,15 @@ assert.equal(elements['status-label'].textContent, 'Code');
 assert.equal(elements['status-role'].hidden, true);
 assert.equal(elements['status-text'].textContent, 'Idle');
 
+agentContext.agentConfig.codex.models = ['gpt-5.6-terra'];
+agentContext.agentConfig.codex.default_model = 'gpt-5.6-terra';
+agentContext.agentConfig.codex.default_effort = 'high';
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-role'].textContent, 'gpt-5.6-terra · high');
+assert.equal(elements['status-role'].hidden, false);
+assert.equal(classes.has('has-model-state'), true);
+assert.match(agentPill.title, /gpt-5\.6-terra · high/);
+
 const toggled = [];
 let permission = 0;
 Object.assign(agentContext, {

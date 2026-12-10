@@ -157,22 +157,30 @@ function updateAgentPill(name, pill) {
     const config = agentConfig[name] || {};
     const label = config.label || name;
     const role = String(_agentRoles[name] || '').trim();
+    const modelConfigured = Array.isArray(config.models) && config.models.length > 0;
+    const model = config.current_model || config.default_model || (modelConfigured ? 'Default' : '');
+    const effort = config.current_effort || config.default_effort || 'Default';
+    const modelEffort = modelConfigured ? `${model} · ${effort}` : '';
+    const shortModel = model.length > 14 ? `${model.slice(0, 13)}…` : model;
     const status = getAgentPillStatus(pill);
     const offline = status === 'Offline';
     pill.querySelector('.status-label').textContent = label;
-    pill.querySelector('.status-role').textContent = role;
-    pill.querySelector('.status-role').hidden = !role;
+    pill.querySelector('.status-role').textContent = model ? `${shortModel} · ${effort}` : role;
+    pill.querySelector('.status-role').hidden = !modelEffort && !role;
     pill.querySelector('.status-text').textContent = status;
+    pill.classList.toggle('has-model-state', !!modelEffort);
     pill.tabIndex = offline ? -1 : 0;
     pill.setAttribute('aria-disabled', String(offline));
-    pill.title = status === 'Pending'
-        ? '@' + name + ' is waiting to be named · shift-click to set up'
+    const statusHint = status === 'Pending'
+        ? 'waiting to be named · shift-click to set up'
         : offline
-            ? '@' + name + ' is offline'
+            ? 'offline'
             : status === 'Waiting for you'
-                ? '@' + name + ' is waiting for your input · click to open the live terminal'
-                : '@' + name + ' · click for live terminal · shift-click for settings';
-    pill.setAttribute('aria-label', label + (role ? ', ' + role : '') + '. ' + status + '. ' +
+                ? 'waiting for your input · click to open the live terminal'
+                : 'click for live terminal · shift-click for settings';
+    pill.title = `@${name}${role && modelEffort ? ` · Role: ${role}` : ''}${modelEffort ? ` · Model · effort: ${modelEffort}` : ''} · ${status} · ${statusHint}`;
+    pill.setAttribute('aria-label', label + (role ? ', ' + role : '') +
+        (modelEffort ? ', ' + modelEffort : '') + '. ' + status + '. ' +
         (status === 'Pending'
             ? 'Shift-click to set up this agent.'
             : offline
@@ -1587,7 +1595,11 @@ function openAvatarAgentSettings(wrap) {
         color: target.agent.color || '#888',
         base: target.agent.base || '',
         models: target.agent.models || [],
+        efforts: target.agent.efforts || [],
         current_model: target.agent.current_model || '',
+        current_effort: target.agent.current_effort || '',
+        default_model: target.agent.default_model || '',
+        default_effort: target.agent.default_effort || '',
         mode: 'rename',
     });
 }
@@ -1782,7 +1794,9 @@ function buildStatusPills() {
             showPillPopover(pill, {
                 name, label: cfg.label || name, color: cfg.color || '#888',
                 base: cfg.base || '', models: cfg.models || [],
-                current_model: cfg.current_model || '', mode,
+                efforts: cfg.efforts || [],
+                current_model: cfg.current_model || '', current_effort: cfg.current_effort || '',
+                default_model: cfg.default_model || '', default_effort: cfg.default_effort || '', mode,
             });
         };
         pill.addEventListener('click', (e) => {
@@ -1855,14 +1869,26 @@ function showPillPopover(pillEl, opts) {
             `<button class="role-preset-chip pill-role-chip pill-custom-chip ${currentRole === r.toLowerCase() ? 'active' : ''}" data-role="${escapeHtml(r)}"><span class="pill-custom-label">${escapeHtml(r)}</span><span class="pill-custom-trash"><svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 4h10M6 4V3h4v1M5 4v8.5h6V4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="pill-custom-confirm"><span class="pill-confirm-yes">&#10003;</span><span class="pill-confirm-no">&#10005;</span></span></button>`
         ).join('');
     const models = Array.isArray(opts.models) ? opts.models : [];
+    const efforts = Array.isArray(opts.efforts) ? opts.efforts : [];
+    const selectOptions = (values, current, defaultValue) => `
+        <option value="" disabled ${current ? '' : 'selected'}>Default${defaultValue ? ` (${escapeHtml(defaultValue)})` : ''}</option>
+        ${values.map(value => `<option value="${escapeHtml(value)}" ${current === value ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}`;
+    const disableModel = opts.base === 'codex' && !(opts.current_effort || opts.default_effort);
+    const disableEffort = opts.base === 'codex' && !(opts.current_model || opts.default_model);
     const modelSection = opts.mode !== 'pending' && models.length ? `
         <div class="pill-popover-section">
-            <label class="pill-popover-label">Model</label>
-            <select class="pill-popover-model" aria-label="Model">
-                <option value="" disabled ${opts.current_model ? '' : 'selected'}>${opts.current_model ? escapeHtml(opts.current_model) : 'Default'}</option>
-                ${models.map(model => `<option value="${escapeHtml(model)}" ${opts.current_model === model ? 'selected' : ''}>${escapeHtml(model)}</option>`).join('')}
-            </select>
-            ${opts.base === 'claude' ? '<p class="pill-popover-note">Claude model changes also update the global default model.</p>' : ''}
+            <div class="pill-popover-model-row">
+                <label class="pill-popover-model-field">
+                    <span class="pill-popover-label">Model</span>
+                    <select class="pill-popover-model" aria-label="Model" ${disableModel ? 'disabled' : ''}>${selectOptions(models, opts.current_model, opts.default_model)}</select>
+                </label>
+                <label class="pill-popover-model-field">
+                    <span class="pill-popover-label">Effort</span>
+                    <select class="pill-popover-effort" aria-label="Effort" ${!efforts.length || disableEffort ? 'disabled' : ''}>${selectOptions(efforts, opts.current_effort, opts.default_effort)}</select>
+                </label>
+            </div>
+            <button class="pill-popover-confirm pill-popover-model-apply" disabled>Apply</button>
+            ${opts.base === 'claude' ? '<p class="pill-popover-note">Claude model/effort changes are also saved to global settings.</p>' : ''}
         </div>` : '';
 
     popover.innerHTML = `
@@ -1926,25 +1952,59 @@ function showPillPopover(pillEl, opts) {
     };
 
     const modelSelect = popover.querySelector('.pill-popover-model');
-    if (modelSelect) modelSelect.addEventListener('change', async () => {
-        const model = modelSelect.value;
-        modelSelect.disabled = true;
+    const effortSelect = popover.querySelector('.pill-popover-effort');
+    const applyModelButton = popover.querySelector('.pill-popover-model-apply');
+    let modelChanged = false;
+    let effortChanged = false;
+    const updateApplyButton = () => {
+        applyModelButton.disabled = !modelChanged && !effortChanged;
+    };
+    if (modelSelect) modelSelect.addEventListener('change', () => {
+        modelChanged = modelSelect.value !== (opts.current_model || '');
+        updateApplyButton();
+    });
+    if (effortSelect) effortSelect.addEventListener('change', () => {
+        effortChanged = effortSelect.value !== (opts.current_effort || '');
+        updateApplyButton();
+    });
+    if (applyModelButton) applyModelButton.addEventListener('click', async () => {
+        const update = {};
+        if (modelChanged) update.model = modelSelect.value;
+        if (effortChanged) update.effort = effortSelect.value;
+        applyModelButton.disabled = true;
+        if (modelSelect) modelSelect.disabled = true;
+        if (effortSelect) effortSelect.disabled = true;
         try {
             const response = await fetch(`/api/agent/${encodeURIComponent(opts.name)}/model`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-Session-Token': SESSION_TOKEN },
-                body: JSON.stringify({ model }),
+                body: JSON.stringify(update),
             });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || 'Model switch failed');
-            opts.current_model = model;
-            if (agentConfig[opts.name]) agentConfig[opts.name].current_model = model;
-            showToast(`Model switch queued: ${model}`, 'success');
+            opts.current_model = result.current_model || '';
+            opts.current_effort = result.current_effort || '';
+            if (agentConfig[opts.name]) {
+                agentConfig[opts.name].current_model = opts.current_model;
+                agentConfig[opts.name].current_effort = opts.current_effort;
+            }
+            if (modelSelect) modelSelect.value = opts.current_model;
+            if (effortSelect) effortSelect.value = opts.current_effort;
+            modelChanged = false;
+            effortChanged = false;
+            const pill = document.getElementById(`status-${opts.name}`);
+            if (pill) updateAgentPill(opts.name, pill);
+            showToast(`Model settings queued for ${opts.name}`, 'success');
         } catch (error) {
-            modelSelect.value = opts.current_model || '';
+            if (modelSelect) modelSelect.value = opts.current_model || '';
+            if (effortSelect) effortSelect.value = opts.current_effort || '';
+            modelChanged = false;
+            effortChanged = false;
             showToast(error.message || 'Model switch failed', 'error');
         } finally {
-            modelSelect.disabled = false;
+            if (modelSelect) modelSelect.disabled = disableModel;
+            if (effortSelect) effortSelect.disabled = !efforts.length || disableEffort;
+            updateApplyButton();
         }
     });
 

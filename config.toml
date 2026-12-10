@@ -13,13 +13,19 @@ cwd = ".."
 color = "#da7756"
 label = "Claude"
 models = ["opus", "sonnet"]
+# max is session-only in Claude Code, so it is not offered as a persistent setting.
+efforts = ["low", "medium", "high", "xhigh"]
+default_model = "opus"
 
 [agents.codex]
 command = "codex"
 cwd = ".."
 color = "#10a37f"
 label = "Codex"
-models = ["gpt-5.6-terra --reasoning=high", "gpt-6-luna --reasoning=max"]
+models = ["gpt-5.6-terra", "gpt-6-luna"]
+efforts = ["low", "medium", "high", "xhigh", "max"]
+default_model = "gpt-5.6-terra"
+default_effort = "high"
 
 [agents.gemini]
 command = "gemini"

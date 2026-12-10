@@ -33,6 +33,7 @@ class Instance:
     tmux_session: str | None = None
     wrapper_pid: int | None = None
     current_model: str | None = None
+    current_effort: str | None = None
 
 
 class RuntimeRegistry:
@@ -552,18 +553,28 @@ class RuntimeRegistry:
             result = {}
             for n, i in self._instances.items():
                 entry = {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
-                models = self._bases.get(i.base, {}).get("models", [])
+                base_config = self._bases.get(i.base, {})
+                models = base_config.get("models", [])
                 if isinstance(models, list) and models:
-                    entry.update(models=models, current_model=i.current_model)
+                    entry.update(
+                        models=models, efforts=base_config.get("efforts", []),
+                        default_model=base_config.get("default_model"),
+                        default_effort=base_config.get("default_effort"),
+                        current_model=i.current_model, current_effort=i.current_effort,
+                    )
                 result[n] = entry
             return result
 
-    def set_current_model(self, name: str, model: str) -> bool:
+    def set_model_state(self, name: str, model: str | None = None,
+                        effort: str | None = None) -> bool:
         with self._lock:
             inst = self._instances.get(name)
             if not inst:
                 return False
-            inst.current_model = model
+            if model is not None:
+                inst.current_model = model
+            if effort is not None:
+                inst.current_effort = effort
         self._notify()
         return True
 
