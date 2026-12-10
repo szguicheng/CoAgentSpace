@@ -1873,18 +1873,16 @@ function showPillPopover(pillEl, opts) {
     const selectOptions = (values, current, defaultValue) => `
         <option value="" disabled ${current ? '' : 'selected'}>Default${defaultValue ? ` (${escapeHtml(defaultValue)})` : ''}</option>
         ${values.map(value => `<option value="${escapeHtml(value)}" ${current === value ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}`;
-    const disableModel = opts.base === 'codex' && !(opts.current_effort || opts.default_effort);
-    const disableEffort = opts.base === 'codex' && !(opts.current_model || opts.default_model);
     const modelSection = opts.mode !== 'pending' && models.length ? `
         <div class="pill-popover-section">
             <div class="pill-popover-model-row">
                 <label class="pill-popover-model-field">
                     <span class="pill-popover-label">Model</span>
-                    <select class="pill-popover-model" aria-label="Model" ${disableModel ? 'disabled' : ''}>${selectOptions(models, opts.current_model, opts.default_model)}</select>
+                    <select class="pill-popover-model" aria-label="Model">${selectOptions(models, opts.current_model, opts.default_model)}</select>
                 </label>
                 <label class="pill-popover-model-field">
                     <span class="pill-popover-label">Effort</span>
-                    <select class="pill-popover-effort" aria-label="Effort" ${!efforts.length || disableEffort ? 'disabled' : ''}>${selectOptions(efforts, opts.current_effort, opts.default_effort)}</select>
+                    <select class="pill-popover-effort" aria-label="Effort" ${!efforts.length ? 'disabled' : ''}>${selectOptions(efforts, opts.current_effort, opts.default_effort)}</select>
                 </label>
             </div>
             <button class="pill-popover-confirm pill-popover-model-apply" disabled>Apply</button>
@@ -1957,7 +1955,10 @@ function showPillPopover(pillEl, opts) {
     let modelChanged = false;
     let effortChanged = false;
     const updateApplyButton = () => {
-        applyModelButton.disabled = !modelChanged && !effortChanged;
+        // Codex always receives one full /model command, so both values must resolve.
+        const codexIncomplete = opts.base === 'codex'
+            && !((modelSelect.value || opts.default_model) && (effortSelect.value || opts.default_effort));
+        applyModelButton.disabled = (!modelChanged && !effortChanged) || codexIncomplete;
     };
     if (modelSelect) modelSelect.addEventListener('change', () => {
         modelChanged = modelSelect.value !== (opts.current_model || '');
@@ -2002,8 +2003,8 @@ function showPillPopover(pillEl, opts) {
             effortChanged = false;
             showToast(error.message || 'Model switch failed', 'error');
         } finally {
-            if (modelSelect) modelSelect.disabled = disableModel;
-            if (effortSelect) effortSelect.disabled = !efforts.length || disableEffort;
+            if (modelSelect) modelSelect.disabled = false;
+            if (effortSelect) effortSelect.disabled = !efforts.length;
             updateApplyButton();
         }
     });

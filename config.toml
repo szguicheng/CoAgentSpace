@@ -24,8 +24,6 @@ color = "#10a37f"
 label = "Codex"
 models = ["gpt-5.6-terra", "gpt-6-luna"]
 efforts = ["low", "medium", "high", "xhigh", "max"]
-default_model = "gpt-5.6-terra"
-default_effort = "high"
 
 [agents.gemini]
 command = "gemini"
