@@ -901,11 +901,13 @@ def _cmd_restart_all(meta: dict) -> None:
             and _pid_matches_wrapper(state["pid"], state.get("base", ""), meta))
         or (state.get("tmux_session") and state["tmux_session"] in sessions)
     ]
+    # Stop agents against the old server first: right after a server restart their
+    # tokens are stale, so a shutdown deregister fails and the slot stays taken (409).
+    for _, state in live:
+        _stop_single_agent(meta, state.get("name") or state["base"], state)
     _cmd_restart_server(meta)
     for path, state in live:
-        name = state.get("name") or state["base"]
-        print(f"Restarting {name}...")
-        _stop_single_agent(meta, name, state)
+        print(f"Restarting {state.get('name') or state['base']}...")
         # Force detach: a foreground launch would execv and end the loop.
         _cmd_agent(meta, state["base"], _stored_agent_args(state), state_path=path,
                    restart_state=state, defaults={**state, "detach": True})

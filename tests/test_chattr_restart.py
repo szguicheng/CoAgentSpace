@@ -216,7 +216,7 @@ class ChattrRestartTests(unittest.TestCase):
         self.assertEqual(killed, [selected])
         self.assertIn(other, sessions)
 
-    def test_restart_all_restarts_server_then_only_live_agents_detached(self):
+    def test_restart_all_stops_live_agents_before_server_then_starts_detached(self):
         live = self.write_state("live", base="claude", name="claude", pid=111,
                                 tmux_session="agentchattr-demo-claude")
         self.write_state("stale", base="codex", name="codex", pid=222,
@@ -234,7 +234,7 @@ class ChattrRestartTests(unittest.TestCase):
         ):
             chattr._cmd_restart_all(self.meta)
 
-        self.assertEqual(calls, ["server", ("stop", "claude"), ("start", "claude", live, True)])
+        self.assertEqual(calls, [("stop", "claude"), "server", ("start", "claude", live, True)])
 
     def test_exact_custom_alias_selects_its_state(self):
         custom_path = self.write_state(
