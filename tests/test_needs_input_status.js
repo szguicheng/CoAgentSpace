@@ -10,10 +10,14 @@ function extract(name, args) {
 }
 
 const updateIndicator = extract('updateNeedsInputIndicator', 'name, pill, needsInput');
+const getPillStatus = extract('getAgentPillStatus', 'pill');
+const updateAgentPill = extract('updateAgentPill', 'name, pill');
+const openAgentTerminal = extract('openAgentTerminalFromPill', 'name, pill');
 const updateTitle = extract('updateDocumentTitle', '');
 const requestPermission = extract('requestNeedsInputNotificationPermission', '');
 const notify = extract('notifyNeedsInput', 'name');
 assert.ok(updateIndicator && updateTitle && requestPermission && notify);
+assert.ok(getPillStatus && updateAgentPill && openAgentTerminal);
 
 let notifications = 0;
 const pill = {
@@ -24,6 +28,7 @@ const context = vm.createContext({
     Object,
     agentConfig: { codex: { label: 'Codex' } },
     needsInputByAgent: Object.create(null),
+    updateAgentPill() {},
     notifyNeedsInput() { notifications++; },
     updateDocumentTitle() {},
 });
@@ -34,6 +39,71 @@ context.updateNeedsInputIndicator('codex', pill, true);
 context.updateNeedsInputIndicator('codex', pill, true);
 assert.equal(notifications, 1, 'only a false-to-true transition notifies');
 assert.equal(pill.classList['needs-input'], true);
+
+const classes = new Set();
+const elements = Object.fromEntries(['status-label', 'status-role', 'status-text'].map(className => [
+    className,
+    { textContent: '', hidden: false },
+]));
+const agentPill = {
+    classList: {
+        contains(name) { return classes.has(name); },
+        toggle(name, active) { active ? classes.add(name) : classes.delete(name); },
+    },
+    querySelector(selector) { return elements[selector.slice(1)]; },
+    setAttribute(name, value) { this[name] = value; },
+};
+const agentContext = vm.createContext({
+    agentConfig: { codex: { label: 'Codex' } },
+    _agentRoles: { codex: 'Reviewer' },
+});
+vm.runInContext(getPillStatus, agentContext);
+vm.runInContext(updateAgentPill, agentContext);
+vm.runInContext(openAgentTerminal, agentContext);
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-label'].textContent, 'Codex');
+assert.equal(elements['status-role'].textContent, 'Reviewer');
+assert.equal(elements['status-role'].hidden, false);
+assert.equal(elements['status-text'].textContent, 'Offline');
+assert.match(agentPill['aria-label'], /Reviewer.*Offline/);
+classes.add('available');
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-text'].textContent, 'Idle');
+classes.add('working');
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-text'].textContent, 'Working');
+classes.delete('working');
+classes.add('needs-input');
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-text'].textContent, 'Waiting for you');
+agentContext.agentConfig.codex.label = 'Code';
+agentContext._agentRoles.codex = '';
+classes.delete('needs-input');
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-label'].textContent, 'Code');
+assert.equal(elements['status-role'].hidden, true);
+assert.equal(elements['status-text'].textContent, 'Idle');
+
+const toggled = [];
+let permission = 0;
+Object.assign(agentContext, {
+    window: { toggleAgentTerminal(name, options) { toggled.push([name, options]); } },
+    requestNeedsInputNotificationPermission() { permission++; },
+});
+classes.add('offline');
+agentContext.openAgentTerminalFromPill('codex', agentPill);
+assert.deepEqual(toggled, [], 'offline agent pills do not open a terminal');
+classes.delete('offline');
+agentContext.openAgentTerminalFromPill('codex', agentPill);
+assert.deepEqual(toggled, [['codex', undefined]]);
+classes.add('needs-input');
+agentContext.openAgentTerminalFromPill('codex', agentPill);
+assert.equal(toggled.at(-1)[0], 'codex');
+assert.equal(toggled.at(-1)[1].focus, true);
+assert.equal(permission, 1);
+classes.add('pending');
+agentContext.openAgentTerminalFromPill('codex', agentPill);
+assert.equal(toggled.length, 2, 'pending agent pills do not open a terminal');
 
 const titleContext = vm.createContext({
     unreadCount: 2,
@@ -88,4 +158,5 @@ assert.equal(soundCalls, 2, 'sound setting is used on each transition');
 assert.equal(shown.length, 1, 'browser notifications are sent only while hidden');
 assert.equal(shown[0][0], 'Codex is waiting for your input');
 
-assert.match(source, /window\.openTerminalPanel\?\.\(name, needsInput \? \{ focus: true \} : undefined\)/);
+assert.match(source, /window\.toggleAgentTerminal\?\.\(name, needsInput \? \{ focus: true \} : undefined\)/);
+assert.match(source, /'<span class="status-role" hidden><\/span><span class="status-text"><\/span>'/);

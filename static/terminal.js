@@ -1,4 +1,4 @@
-/* Live tmux output, subscribed to only while the drawer is open. */
+/* Live tmux output, subscribed to only while its pane is open. */
 
 const TERMINAL_COLORS = [
     '#262626', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#dcdfe4',
@@ -377,17 +377,31 @@ function sendTerminalSize() {
     screenSocket.send(JSON.stringify({ type: 'resize', cols, rows }));
 }
 
+function syncSelectedTerminalAgent() {
+    const selected = !document.getElementById('terminal-panel').classList.contains('hidden');
+    const dot = document.getElementById('terminal-agent-dot');
+    if (dot) {
+        const pill = document.getElementById(`status-${terminalAgent}`);
+        dot.dataset.state = pill?.classList.contains('needs-input') ? 'needs-input'
+            : (isTerminalAgentOnline(terminalAgent) ? 'online' : 'offline');
+    }
+    document.querySelectorAll('#agent-status .status-pill').forEach(pill => {
+        const active = selected && pill.id === `status-${terminalAgent}`;
+        pill.classList.toggle('terminal-active', active);
+        pill.setAttribute('aria-expanded', String(active));
+    });
+}
+
 function selectTerminalAgent(name) {
     if (!name) return;
-    if (name === terminalAgent) {
-        if (screenSocket === null && !document.getElementById('terminal-panel').classList.contains('hidden')) {
-            connectScreenSocket(name);
-        }
-        return;
+    if (name !== terminalAgent) {
+        terminalAgent = name;
+        document.getElementById('terminal-agent-name').textContent = (window.agentConfig[name] || {}).label || name;
+        connectScreenSocket(name);
+    } else if (screenSocket === null && !document.getElementById('terminal-panel').classList.contains('hidden')) {
+        connectScreenSocket(name);
     }
-    terminalAgent = name;
-    document.getElementById('terminal-agent-name').textContent = (window.agentConfig[name] || {}).label || name;
-    connectScreenSocket(name);
+    syncSelectedTerminalAgent();
 }
 
 function refreshTerminalAgents() {
@@ -396,8 +410,10 @@ function refreshTerminalAgents() {
         terminalAgent = '';
         document.getElementById('terminal-agent-name').textContent = 'Live terminal';
         setTerminalStatus('Agent is no longer registered');
+        syncSelectedTerminalAgent();
         return;
     }
+    syncSelectedTerminalAgent();
     if (document.getElementById('terminal-panel').classList.contains('hidden') || !terminalAgent) return;
     const config = window.agentConfig[terminalAgent] || {};
     document.getElementById('terminal-agent-name').textContent = config.label || terminalAgent;
@@ -418,20 +434,26 @@ function openTerminalPanel(name, options = {}) {
     else changePanel();
 }
 
+function toggleAgentTerminal(name) {
+    if (!name || !isTerminalAgentOnline(name)) return;
+    const panel = document.getElementById('terminal-panel');
+    if (!panel.classList.contains('hidden') && terminalAgent === name) {
+        closeTerminalPanel();
+    } else {
+        openTerminalPanel(name, { focus: true });
+    }
+}
+
 function closeTerminalPanel() {
-    closeScreenSocket();
     const panel = document.getElementById('terminal-panel');
     if (panel.classList.contains('hidden')) return;
+    closeScreenSocket();
     const changePanel = () => {
         window.setSidePanelOpen('terminal-panel', false);
+        syncSelectedTerminalAgent();
     };
     if (window._preserveScroll) window._preserveScroll(changePanel);
     else changePanel();
-}
-
-function toggleTerminalPanel() {
-    if (document.getElementById('terminal-panel').classList.contains('hidden')) openTerminalPanel();
-    else closeTerminalPanel();
 }
 
 function updateTerminalFollowButton() {
@@ -477,18 +499,11 @@ function setupTerminalPanel() {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(sendTerminalSize, 150);
     }).observe(output);
-
-    window.setupPanelResize(
-        document.getElementById('terminal-panel'),
-        document.getElementById('terminal-grip'),
-        320,
-        0.75,
-    );
 }
 
 window.openTerminalPanel = openTerminalPanel;
 window.closeTerminalPanel = closeTerminalPanel;
-window.toggleTerminalPanel = toggleTerminalPanel;
+window.toggleAgentTerminal = toggleAgentTerminal;
 window.refreshTerminalAgents = refreshTerminalAgents;
 window.terminalFollowBottom = terminalFollowBottom;
 document.addEventListener('DOMContentLoaded', setupTerminalPanel);

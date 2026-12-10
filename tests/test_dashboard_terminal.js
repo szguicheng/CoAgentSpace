@@ -7,7 +7,7 @@ const timers = new Map();
 let nextTimerId = 1;
 const context = {
     window: {},
-    document: { addEventListener() {} },
+    document: { addEventListener() {}, querySelectorAll() { return []; } },
     setTimeout(callback, delay) {
         const id = nextTimerId++;
         timers.set(id, { callback, delay });
@@ -62,10 +62,12 @@ context.WebSocket = class {
     close() { this.closed = true; }
 };
 const status = { textContent: '' };
+const dot = { dataset: {} };
 context.document.getElementById = id => {
     if (id === 'terminal-status') return status;
+    if (id === 'terminal-agent-dot') return dot;
     if (id === 'terminal-output') return { replaceChildren() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
-    return { classList: { contains: () => false, toggle() {} } };
+    return { classList: { contains: () => false, toggle() {} }, setAttribute() {} };
 };
 context.selectTerminalAgent('codex-1');
 context.selectTerminalAgent('codex-2');
@@ -86,3 +88,96 @@ const staleReconnect = [...timers.entries()].find(([, timer]) => timer.delay ===
 assert.ok(staleReconnect);
 context.closeScreenSocket();
 assert.ok(!timers.has(staleReconnect[0]), 'closing the panel cancels pending retries');
+
+function makeElement(id, initial = []) {
+    const classes = new Set(initial);
+    const attributes = {};
+    return {
+        id,
+        textContent: '',
+        classList: {
+            contains(name) { return classes.has(name); },
+            add(name) { classes.add(name); },
+            remove(name) { classes.delete(name); },
+            toggle(name, force) {
+                if (force === undefined) force = !classes.has(name);
+                if (force) classes.add(name);
+                else classes.delete(name);
+                return force;
+            },
+        },
+        setAttribute(name, value) { attributes[name] = value; },
+        getAttribute(name) { return attributes[name]; },
+        replaceChildren() {},
+        focus() { context.document.activeElement = this; },
+        scrollHeight: 0,
+        scrollTop: 0,
+        clientHeight: 0,
+        attributes,
+    };
+}
+
+const terminalPanel = makeElement('terminal-panel', ['hidden']);
+const terminalName = makeElement('terminal-agent-name');
+const terminalOutput = makeElement('terminal-output');
+const terminalBottom = makeElement('terminal-bottom', ['hidden']);
+const terminalStatus = makeElement('terminal-status');
+const agentPills = ['codex-1', 'codex-2', 'offline'].map(name =>
+    makeElement('status-' + name, name === 'offline' ? ['offline'] : []));
+const elements = {
+    'terminal-panel': terminalPanel,
+    'terminal-agent-name': terminalName,
+    'terminal-output': terminalOutput,
+    'terminal-bottom': terminalBottom,
+    'terminal-status': terminalStatus,
+    ...Object.fromEntries(agentPills.map(pill => [pill.id, pill])),
+};
+context.window.agentConfig = {
+    'codex-1': { label: 'Codex 1' },
+    'codex-2': { label: 'Codex 2' },
+    offline: { label: 'Offline' },
+};
+context.document.getElementById = id => elements[id] || null;
+context.document.querySelectorAll = selector =>
+    selector === '#agent-status .status-pill' ? agentPills : [];
+context.window.openExclusivePanel = id => {
+    assert.equal(id, 'terminal-panel');
+    terminalPanel.classList.remove('hidden');
+};
+context.window.setSidePanelOpen = (id, open) => {
+    assert.equal(id, 'terminal-panel');
+    terminalPanel.classList.toggle('hidden', !open);
+};
+
+const toggleSocketsStart = sockets.length;
+context.toggleAgentTerminal('codex-1');
+assert.equal(terminalPanel.classList.contains('hidden'), false);
+assert.equal(context.document.activeElement, terminalOutput);
+assert.equal(terminalName.textContent, 'Codex 1');
+assert.equal(agentPills[0].classList.contains('terminal-active'), true);
+assert.equal(agentPills[0].getAttribute('aria-expanded'), 'true');
+
+context.toggleAgentTerminal('codex-1');
+assert.equal(terminalPanel.classList.contains('hidden'), true);
+assert.equal(agentPills[0].classList.contains('terminal-active'), false);
+assert.equal(agentPills[0].getAttribute('aria-expanded'), 'false');
+assert.equal(sockets[toggleSocketsStart].closed, true);
+
+context.toggleAgentTerminal('codex-1');
+const firstAgentSocket = sockets.at(-1);
+context.toggleAgentTerminal('codex-2');
+assert.equal(firstAgentSocket.closed, true);
+assert.equal(terminalPanel.classList.contains('hidden'), false);
+assert.equal(terminalName.textContent, 'Codex 2');
+assert.equal(agentPills[0].classList.contains('terminal-active'), false);
+assert.equal(agentPills[1].classList.contains('terminal-active'), true);
+
+agentPills[1] = makeElement('status-codex-2');
+context.refreshTerminalAgents();
+assert.equal(agentPills[1].classList.contains('terminal-active'), true,
+    'refreshing status pills restores the active terminal indicator');
+
+const socketCount = sockets.length;
+context.toggleAgentTerminal('offline');
+assert.equal(sockets.length, socketCount, 'offline agents do not open terminals');
+assert.equal(terminalName.textContent, 'Codex 2');

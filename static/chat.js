@@ -144,18 +144,56 @@ function notifyNeedsInput(name) {
     });
 }
 
+function getAgentPillStatus(pill) {
+    if (pill.classList.contains('pending')) return 'Pending';
+    if (pill.classList.contains('offline')) return 'Offline';
+    if (pill.classList.contains('needs-input')) return 'Waiting for you';
+    if (pill.classList.contains('working')) return 'Working';
+    if (pill.classList.contains('available')) return 'Idle';
+    return 'Offline';
+}
+
+function updateAgentPill(name, pill) {
+    const config = agentConfig[name] || {};
+    const label = config.label || name;
+    const role = String(_agentRoles[name] || '').trim();
+    const status = getAgentPillStatus(pill);
+    const offline = status === 'Offline';
+    pill.querySelector('.status-label').textContent = label;
+    pill.querySelector('.status-role').textContent = role;
+    pill.querySelector('.status-role').hidden = !role;
+    pill.querySelector('.status-text').textContent = status;
+    pill.tabIndex = offline ? -1 : 0;
+    pill.setAttribute('aria-disabled', String(offline));
+    pill.title = status === 'Pending'
+        ? '@' + name + ' is waiting to be named · shift-click to set up'
+        : offline
+            ? '@' + name + ' is offline'
+            : status === 'Waiting for you'
+                ? '@' + name + ' is waiting for your input · click to open the live terminal'
+                : '@' + name + ' · click for live terminal · shift-click for settings';
+    pill.setAttribute('aria-label', label + (role ? ', ' + role : '') + '. ' + status + '. ' +
+        (status === 'Pending'
+            ? 'Shift-click to set up this agent.'
+            : offline
+                ? ''
+                : 'Click to open the live terminal, or Shift-click for settings.'));
+}
+
+function openAgentTerminalFromPill(name, pill) {
+    const status = getAgentPillStatus(pill);
+    if (status === 'Offline' || status === 'Pending') return;
+    const needsInput = status === 'Waiting for you';
+    if (needsInput) requestNeedsInputNotificationPermission();
+    window.toggleAgentTerminal?.(name, needsInput ? { focus: true } : undefined);
+}
+
 function updateNeedsInputIndicator(name, pill, needsInput) {
     const hadPreviousStatus = Object.prototype.hasOwnProperty.call(needsInputByAgent, name);
     const wasNeedsInput = needsInputByAgent[name] === true;
     needsInputByAgent[name] = needsInput;
     pill.classList.toggle('needs-input', needsInput);
-    const label = agentConfig[name]?.label || name;
-    pill.title = needsInput
-        ? `@${name} is waiting for your input · click to open the live terminal`
-        : `@${name} · click for live terminal · shift-click for settings`;
-    pill.setAttribute('aria-label', needsInput
-        ? `${label} is waiting for your input. Click to open the live terminal.`
-        : `View ${label} live terminal. Shift-click for agent settings.`);
+    updateAgentPill(name, pill);
     if (hadPreviousStatus && needsInput && !wasNeedsInput) notifyNeedsInput(name);
     updateDocumentTitle();
 }
@@ -478,6 +516,10 @@ function connectWebSocket() {
             appendMessage(event.data);
             updateDocumentTitle();
         } else if (event.type === 'agent_renamed') {
+            if (Object.prototype.hasOwnProperty.call(_agentRoles, event.old_name)) {
+                _agentRoles[event.new_name] = _agentRoles[event.old_name];
+                delete _agentRoles[event.old_name];
+            }
             if (Object.prototype.hasOwnProperty.call(needsInputByAgent, event.old_name)) {
                 needsInputByAgent[event.new_name] = needsInputByAgent[event.old_name];
                 delete needsInputByAgent[event.old_name];
@@ -1718,18 +1760,14 @@ function buildStatusPills() {
         const pill = document.createElement('div');
         pill.className = 'status-pill';
         if (cfg.state === 'pending') pill.classList.add('pending');
+        else pill.classList.add('offline');
         if (needsInputByAgent[name] || cfg.needs_input) pill.classList.add('needs-input');
         pill.id = `status-${name}`;
-        pill.title = pill.classList.contains('needs-input')
-            ? `@${name} is waiting for your input · click to open the live terminal`
-            : `@${name} · click for live terminal · shift-click for settings`;
         pill.setAttribute('role', 'button');
-        pill.tabIndex = 0;
-        pill.setAttribute('aria-label', pill.classList.contains('needs-input')
-            ? `${cfg.label || name} is waiting for your input. Click to open the live terminal.`
-            : `View ${cfg.label || name} live terminal. Shift-click for agent settings.`);
         pill.style.setProperty('--agent-color', colorOverrides[name] || cfg.color || '#4ade80');
-        pill.innerHTML = `<span class="status-dot"></span><span class="status-label">${escapeHtml(cfg.label || name)}</span><span class="status-needs-input-label">Needs input</span>`;
+        pill.innerHTML = '<span class="status-dot"></span><span class="status-label"></span>' +
+            '<span class="status-role" hidden></span><span class="status-text"></span>';
+        updateAgentPill(name, pill);
         const openSettings = (e) => {
             e.stopPropagation();
             const existing = document.querySelector(`.pill-popover[data-agent="${name}"]`);
@@ -1743,22 +1781,14 @@ function buildStatusPills() {
         pill.addEventListener('click', (e) => {
             e.stopPropagation();
             if (e.shiftKey || cfg.state === 'pending') openSettings(e);
-            else {
-                const needsInput = pill.classList.contains('needs-input');
-                if (needsInput) requestNeedsInputNotificationPermission();
-                window.openTerminalPanel?.(name, needsInput ? { focus: true } : undefined);
-            }
+            else openAgentTerminalFromPill(name, pill);
         });
         pill.addEventListener('contextmenu', (e) => { e.preventDefault(); openSettings(e); });
         pill.addEventListener('keydown', (e) => {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             e.preventDefault();
             if (e.shiftKey || cfg.state === 'pending') openSettings(e);
-            else {
-                const needsInput = pill.classList.contains('needs-input');
-                if (needsInput) requestNeedsInputNotificationPermission();
-                window.openTerminalPanel?.(name, needsInput ? { focus: true } : undefined);
-            }
+            else openAgentTerminalFromPill(name, pill);
         });
         container.appendChild(pill);
     }
@@ -2247,6 +2277,8 @@ function _setRole(agentName, role) {
     });
     // Optimistic update
     _agentRoles[agentName] = role;
+    const pill = document.getElementById(`status-${agentName}`);
+    if (pill) updateAgentPill(agentName, pill);
     _syncBubbleRolePills(agentName);
     // If custom role (not in presets), auto-save it
     if (role && !ROLE_PRESETS.some(p => p.label.toLowerCase() === role.toLowerCase())) {
@@ -2288,6 +2320,8 @@ function fetchRoles() {
     fetch('/api/roles', { headers: { 'X-Session-Token': SESSION_TOKEN } }).then(r => r.json()).then(roles => {
         Object.assign(_agentRoles, roles);
         for (const name of Object.keys(roles || {})) {
+            const pill = document.getElementById(`status-${name}`);
+            if (pill) updateAgentPill(name, pill);
             _syncBubbleRolePills(name);
         }
     }).catch(() => {});
