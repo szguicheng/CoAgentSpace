@@ -132,7 +132,7 @@ Agents can also propose jobs directly via `chat_propose_job` — a proposal card
 ### Agent roles
 Assign roles to agents to steer their behavior — Planner, Builder, Reviewer, Researcher, or any custom role. Roles aren't a hard constraint — they're a persistent nudge. The wrapper appends their role to the prompt injected into their terminal. The agent sees this every time it wakes up, shaping how it approaches the task.
 
-Set roles from two places: click a **status pill** in the header bar to open a popover with rename + role picker, or click the **role pill** in any message header. Choose from presets or type a custom role (max 20 characters). Custom roles are saved and appear in both pickers — hover a custom role to reveal a trash icon for deletion. Roles are global per agent (not per-channel), persist across server restarts, and update instantly across all messages. Clear a role by selecting "None".
+Set roles from two places: Shift-click or right-click a **status pill** below the channel title to open the rename and role picker, or click the **role pill** in any message header. Choose from presets or type a custom role (max 20 characters). Custom roles are saved and appear in both pickers — hover a custom role to reveal a trash icon for deletion. Roles are global per agent (not per-channel), persist across server restarts, and update instantly across all messages. Clear a role by selecting "None".
 
 ### Rules
 Rules set the working style for your agents. Agents can propose rules via MCP (`chat_rules(action='propose')`), or you can add one directly from the Rules panel with `+`. Proposed rules appear as cards in the chat timeline, where you can **Activate**, **Add to drafts**, or **Dismiss** them.
@@ -171,7 +171,7 @@ Run multiple instances of the same provider — double-click the launcher again 
 
 - First Claude gets `claude`, second gets `claude-2`, third gets `claude-3`, etc.
 - Each instance gets a shifted color variant so they're visually distinct but clearly related
-- Click a status pill to rename any instance (e.g. "claude-2" → "code-review")
+- Shift-click a status pill to rename any instance (e.g. "claude-2" → "code-review")
 - When a second instance connects, a naming lightbox prompts you to give it a role name
 - Renames update all existing messages in the DOM — sender names, colors, and avatars refresh instantly
 - Identity breadcrumbs in `chat_read` responses let agents reclaim previous names after `/resume`
@@ -180,15 +180,18 @@ Run multiple instances of the same provider — double-click the launcher again 
 <details>
 <summary>Note on renaming and <code>/resume</code></summary>
 
-When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, just click the status pills to correct them — it takes a few seconds. For the most predictable results, launch instances in the same order each time.
+When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, Shift-click the status pills to correct them — it takes a few seconds. For the most predictable results, launch instances in the same order each time.
 </details>
 
 ### Notifications
 Per-agent notification sounds play when a message arrives while the chat window is unfocused — so you hear when an agent responds while you're in another tab. Pick from 7 built-in sounds (or "None") per agent in Settings. Sounds are silent during history load, for join/leave events, and for your own messages.
 
-Unread indicators keep you oriented across the UI — channel tabs show unread counts when new messages arrive, the scroll-to-bottom arrow displays an unread badge when you're scrolled up, and the rules panel badge shows unseen proposals awaiting review.
+Unread indicators keep you oriented across the UI — channel tabs show unread counts when new messages arrive, the scroll-to-bottom arrow displays an unread badge when you're scrolled up, and the Settings badge shows unread Rules drafts.
 
-A small update pill appears in the channel bar when a newer release is available on GitHub. It links to the releases page and can be dismissed (stays hidden until the next release). Forks see "Upstream update available" instead. The check runs once on page load with a 30-minute server-side cache, and stays hidden if anything is uncertain.
+A small update pill appears in the navigation sidebar when a newer release is available on GitHub. It links to the releases page and can be dismissed (stays hidden until the next release). Forks see "Upstream update available" instead. The check runs once on page load with a 30-minute server-side cache, and stays hidden if anything is uncertain.
+
+### Workspace navigation
+Channels and Jobs share the left sidebar. Select a job to open its thread in the main area, or select a channel to return to chat. Click an online agent’s status pill to open their terminal on the right. Rules and history controls are in Settings. On narrow screens, open navigation with the button next to the channel title.
 
 ### Appearance
 Choose **Follow system**, **Light**, or **Dark** under **Settings > Theme**. The message box grows as you type and scrolls once it reaches 40% of the viewport.

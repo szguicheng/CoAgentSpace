@@ -130,27 +130,6 @@
     color: var(--text-dim);
 }
 
-/* Session launcher button in input row */
-#session-launch-btn {
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    color: var(--text-dim);
-    padding: 0 10px;
-    min-height: 40px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: color var(--duration-normal), border-color var(--duration-normal);
-}
-
-#session-launch-btn:hover {
-    color: var(--text);
-    border-color: var(--accent);
-}
-
 /* Session launcher modal */
 .session-launcher-overlay {
     position: fixed;

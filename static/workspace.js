@@ -1,6 +1,9 @@
 (() => {
     const app = document.getElementById('app');
+    const workspace = document.getElementById('workspace');
     const sidebar = document.getElementById('channel-sidebar');
+    const backdrop = document.getElementById('navigation-backdrop');
+    const terminal = document.getElementById('terminal-panel');
     const expandButton = document.getElementById('sidebar-open');
     const collapseButton = document.getElementById('sidebar-close');
     const channelMenu = document.getElementById('channel-actions');
@@ -13,12 +16,27 @@
     const compact = matchMedia('(max-width: 899px)');
     const navigationKey = 'agentchattr-navigation-open';
 
+    function syncWorkspaceOverlay() {
+        const navigationOpen = !app.classList.contains('navigation-closed');
+        const terminalOpen = compact.matches && !terminal.classList.contains('hidden');
+        sidebar.inert = !navigationOpen || terminalOpen;
+        workspace.inert = compact.matches && (navigationOpen || terminalOpen);
+        backdrop.hidden = !compact.matches || !navigationOpen || terminalOpen;
+    }
+
     function setNavigationOpen(open, persist = true) {
         app.classList.toggle('navigation-closed', !open);
-        sidebar.inert = !open;
         expandButton.hidden = open;
         expandButton.setAttribute('aria-expanded', String(open));
         if (persist && !compact.matches) localStorage.setItem(navigationKey, String(open));
+        syncWorkspaceOverlay();
+    }
+
+    function closeCompactNavigation() {
+        if (compact.matches && !app.classList.contains('navigation-closed')) {
+            setNavigationOpen(false);
+            expandButton.focus();
+        }
     }
 
     function restoreNavigation() {
@@ -26,6 +44,8 @@
     }
 
     window.setNavigationOpen = setNavigationOpen;
+    window.closeCompactNavigation = closeCompactNavigation;
+    window.syncWorkspaceOverlay = syncWorkspaceOverlay;
     window.showWorkspaceView = view => {
         const isJob = view === 'job';
         channelHeading.hidden = isJob;
@@ -33,6 +53,7 @@
         jobHeading.hidden = !isJob;
         jobView.classList.toggle('hidden', !isJob);
         channelMenu.open = false;
+        if (isJob) closeCompactNavigation();
         if (!isJob) requestAnimationFrame(() => window.repositionScrollAnchor?.());
     };
 
@@ -41,6 +62,7 @@
         document.getElementById('active-channel-name').textContent = '# ' + name;
         renameButton.hidden = name === 'general';
         deleteButton.hidden = name === 'general';
+        window.updateChannelComposerPlaceholder?.();
     };
 
     expandButton.addEventListener('click', () => {
@@ -51,6 +73,7 @@
         setNavigationOpen(false);
         expandButton.focus();
     });
+    backdrop.addEventListener('click', closeCompactNavigation);
     compact.addEventListener('change', restoreNavigation);
     restoreNavigation();
 
@@ -66,6 +89,12 @@
     });
     document.addEventListener('pointerdown', event => {
         if (channelMenu.open && !channelMenu.contains(event.target)) channelMenu.open = false;
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !backdrop.hidden && !document.getElementById('settings-dialog').open &&
+            !document.getElementById('help-guide')) {
+            closeCompactNavigation();
+        }
     });
     channelMenu.addEventListener('keydown', event => {
         if (event.key === 'Escape') {

@@ -114,6 +114,7 @@ function renderChannelSidebar() {
 // ---------------------------------------------------------------------------
 
 async function switchChannel(name) {
+    window.closeCompactNavigation?.();
     const leavingJob = window.leaveJobConversation?.() === true;
     if (name === window.activeChannel) {
         window.updateChannelHeading?.();

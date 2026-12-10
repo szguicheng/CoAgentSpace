@@ -2386,7 +2386,6 @@ function applySettings(data) {
     }
     if (data.username) {
         username = data.username;
-        document.getElementById('sender-label').textContent = username;
         document.getElementById('setting-username').value = username;
     }
     if (data.font) {
@@ -2604,15 +2603,29 @@ function setupKeyboardShortcuts() {
 
 // --- Slash command menu ---
 
+function getChannelComposerPlaceholder() {
+    const hints = window.innerWidth <= 520
+        ? ' · @ / · Shift+Enter'
+        : ' · @ mention, / command, Shift+Enter new line';
+    return 'Message #' + activeChannel + hints;
+}
+
+function updateChannelComposerPlaceholder() {
+    const input = document.getElementById('input');
+    if (input && !input.classList.contains('slash-hint-active')) {
+        input.placeholder = getChannelComposerPlaceholder();
+    }
+}
+window.updateChannelComposerPlaceholder = updateChannelComposerPlaceholder;
+
 function showSlashHint(text) {
     const input = document.getElementById('input');
     if (!input) return;
-    const original = input.placeholder;
     input.placeholder = text;
     input.classList.add('slash-hint-active');
     setTimeout(() => {
-        input.placeholder = original;
         input.classList.remove('slash-hint-active');
+        updateChannelComposerPlaceholder();
     }, 3000);
 }
 
@@ -2803,6 +2816,9 @@ function syncInputHeight(input) {
 
 function setupInput() {
     const input = document.getElementById('input');
+    updateChannelComposerPlaceholder();
+    input.addEventListener('focus', updateChannelComposerPlaceholder);
+    window.addEventListener('resize', updateChannelComposerPlaceholder);
     syncInputHeight(input);
     window.addEventListener('resize', () => syncInputHeight(input));
 
@@ -3045,6 +3061,12 @@ function setupDragDrop() {
     });
 }
 
+function handleComposerFiles(input) {
+    return Promise.all([...input.files].filter(file => file.type.startsWith('image/')).map(uploadImage))
+        .finally(() => { input.value = ''; updateSendButton(); });
+}
+window.handleComposerFiles = handleComposerFiles;
+
 async function uploadImage(file) {
     const form = new FormData();
     form.append('file', file);
@@ -3180,11 +3202,10 @@ function startReply(msgId, event) {
             const agent = btn.dataset.agent;
             if (agent === resolved) {
                 activeMentions.add(agent);
-                btn.classList.add('active');
             } else {
                 activeMentions.delete(agent);
-                btn.classList.remove('active');
             }
+            refreshMentionToggle(btn);
         }
     }
 
@@ -3525,6 +3546,12 @@ function handleDeleteBroadcast(ids) {
 
 // --- Mention toggles ---
 
+function refreshMentionToggle(button) {
+    const selected = activeMentions.has(button.dataset.agent);
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+}
+
 // Called by switchChannel (channels.js) so the sticky @-tag toggles are
 // remembered per channel. Prevents carrying a tag (e.g. @codex from #bugfixing)
 // into a channel where you meant to tag someone else.
@@ -3533,7 +3560,7 @@ window._onChannelSwitchMentions = function(oldChannel, newChannel) {
     activeMentions = new Set(_channelMentions[newChannel] || []);
     // Reflect the swapped state on the toggle buttons
     for (const btn of document.querySelectorAll('.mention-toggle')) {
-        btn.classList.toggle('active', activeMentions.has(btn.dataset.agent));
+        refreshMentionToggle(btn);
     }
     if (typeof updateSchedulePopoverState === 'function') updateSchedulePopoverState();
 };
@@ -3550,23 +3577,20 @@ function buildMentionToggles() {
     for (const [name, cfg] of Object.entries(agentConfig)) {
         if (cfg.state === 'pending') continue;  // skip pending instances
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'mention-toggle';
         btn.dataset.agent = name;
         btn.textContent = `@${cfg.label || name}`;
         btn.title = `@${name}`;  // Tooltip: canonical name
         btn.style.setProperty('--agent-color', colorOverrides[name] || cfg.color);
-        // Restore active state for mentions that survived the rebuild
-        if (activeMentions.has(name)) {
-            btn.classList.add('active');
-        }
+        refreshMentionToggle(btn);
         btn.onclick = () => {
             if (activeMentions.has(name)) {
                 activeMentions.delete(name);
-                btn.classList.remove('active');
             } else {
                 activeMentions.add(name);
-                btn.classList.add('active');
             }
+            refreshMentionToggle(btn);
             updateSchedulePopoverState();
         };
         container.appendChild(btn);
@@ -4386,7 +4410,7 @@ function _helpCardDefs() {
             anchor: '#session-launch-btn',
             row: 'bottom',
             html:
-            '<div class="hg-module-title">Sessions <span class="hg-loc">play button</span></div>' +
+            '<div class="hg-module-title">Sessions <span class="hg-loc">composer tools</span></div>' +
             '<p class="hg-module-desc">Sessions are structured multi-agent workflows with phases and roles. Launch one to coordinate agents on a shared goal.</p>' +
             '<div class="hg-mock-sessions">' +
                 '<div class="hg-mock-session-card">' +
@@ -4414,14 +4438,14 @@ function _helpCardDefs() {
             '<div class="hg-custom-session">' +
                 '<strong>Custom sessions</strong> &mdash; describe a goal and agents will organise themselves into a structured workflow.' +
             '</div>' +
-            '<p class="hg-module-tip">Click the <strong>&#9654; play button</strong> next to the composer to start.</p>'
+            '<p class="hg-module-tip">Choose <strong>Session</strong> from the composer toolbar to start.</p>'
         },
         {
             id: 'hg-scheduling',
             anchor: '#schedule-btn',
             row: 'bottom',
             html:
-            '<div class="hg-module-title">Scheduling <span class="hg-loc">clock button</span></div>' +
+            '<div class="hg-module-title">Scheduling <span class="hg-loc">composer tools</span></div>' +
             '<p class="hg-module-desc">Schedule any message for later delivery, or set up recurring prompts on a timer.</p>' +
             '<div class="hg-mock-sched-entry">' +
                 '<span class="hg-sched-time">3:00 PM</span>' +
@@ -4432,7 +4456,7 @@ function _helpCardDefs() {
                 '<span class="hg-sched-time">Tomorrow 9 AM</span>' +
                 '<span style="flex:1;color:var(--text)">@claude summarise overnight changes</span>' +
             '</div>' +
-            '<p class="hg-module-tip">Click the <strong>&#9201; clock button</strong> next to Send to schedule a one-time or recurring message.</p>'
+            '<p class="hg-module-tip">Choose <strong>Schedule</strong> from the composer toolbar for a one-time or recurring message.</p>'
         }
     ];
 }
@@ -4761,7 +4785,6 @@ function closeHelp() {
     if (el) el.remove();
     // Spotlights and SVG layer are inside help-guide, so they get removed too
     document.removeEventListener('keydown', _helpKeyHandler);
-    localStorage.setItem('help_seen', '1');
 }
 
 function _helpKeyHandler(e) {
@@ -4771,13 +4794,4 @@ function _helpKeyHandler(e) {
 window.toggleHelp = toggleHelp;
 window.closeHelp = closeHelp;
 
-// Auto-show on first visit
-function initHelpTour() {
-    if (!localStorage.getItem('help_seen')) {
-        setTimeout(openHelp, 2500);
-    }
-}
-
-// --- Start ---
-
-document.addEventListener('DOMContentLoaded', function() { init(); initHelpTour(); });
+document.addEventListener('DOMContentLoaded', init);

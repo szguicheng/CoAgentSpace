@@ -679,9 +679,12 @@
 .jobs-conv-input {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 8px 12px;
-    border-top: 1px solid var(--border);
+    gap: 6px;
+    margin: 8px 12px 12px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-header);
     flex-shrink: 0;
     position: relative;
 }
@@ -768,8 +771,14 @@
 
 .job-input-row {
     display: flex;
+    flex-direction: column;
     gap: 6px;
-    align-items: flex-end;
+}
+
+.job-composer-tools {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
 }
 
 .job-attachments {
@@ -831,7 +840,6 @@
 #job-mention-menu.hidden { display: none; }
 
 .job-input-row textarea {
-    flex: 1;
     background: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -841,8 +849,8 @@
     font-size: 13px;
     resize: none;
     outline: none;
-    min-height: 32px;
-    max-height: 120px;
+    min-height: 40px;
+    max-height: 40vh;
     overflow-y: auto;
 }
 
@@ -855,7 +863,7 @@
     font-style: italic;
 }
 
-.job-input-row > button:last-child {
+.job-send-btn {
     background: var(--accent);
     color: var(--text-on-accent);
     border: none;
@@ -869,7 +877,7 @@
     align-self: flex-end;
 }
 
-.job-input-row > button:last-child:hover { opacity: 0.85; }
+.job-send-btn:hover { opacity: 0.85; }
 
 /* --- Job create dialog (inline at top of list) --- */
 

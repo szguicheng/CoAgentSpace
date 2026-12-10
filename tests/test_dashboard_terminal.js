@@ -120,6 +120,7 @@ function makeElement(id, initial = []) {
 const terminalPanel = makeElement('terminal-panel', ['hidden']);
 const terminalName = makeElement('terminal-agent-name');
 const terminalOutput = makeElement('terminal-output');
+terminalPanel.contains = element => element === terminalOutput;
 const terminalBottom = makeElement('terminal-bottom', ['hidden']);
 const terminalStatus = makeElement('terminal-status');
 const agentPills = ['codex-1', 'codex-2', 'offline'].map(name =>
@@ -140,10 +141,6 @@ context.window.agentConfig = {
 context.document.getElementById = id => elements[id] || null;
 context.document.querySelectorAll = selector =>
     selector === '#agent-status .status-pill' ? agentPills : [];
-context.window.openExclusivePanel = id => {
-    assert.equal(id, 'terminal-panel');
-    terminalPanel.classList.remove('hidden');
-};
 context.window.setSidePanelOpen = (id, open) => {
     assert.equal(id, 'terminal-panel');
     terminalPanel.classList.toggle('hidden', !open);
@@ -161,6 +158,7 @@ context.toggleAgentTerminal('codex-1');
 assert.equal(terminalPanel.classList.contains('hidden'), true);
 assert.equal(agentPills[0].classList.contains('terminal-active'), false);
 assert.equal(agentPills[0].getAttribute('aria-expanded'), 'false');
+assert.equal(context.document.activeElement, agentPills[0], 'closing returns focus to the selected agent');
 assert.equal(sockets[toggleSocketsStart].closed, true);
 
 context.toggleAgentTerminal('codex-1');

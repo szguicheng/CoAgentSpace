@@ -163,10 +163,9 @@ function setupJobsInput() {
             cycleJobReplyTarget(e.shiftKey ? -1 : 1);
         }
     });
-    // Auto-grow
-    input.addEventListener('input', () => {
-        input.style.height = 'auto';
-        input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    input.addEventListener('input', () => window.syncInputHeight(input));
+    window.addEventListener('resize', () => {
+        if (activeJobId) window.syncInputHeight(input);
     });
 }
 
@@ -405,6 +404,11 @@ async function openJobConversation(jobId) {
     const job = jobsData.find(a => a.id === jobId);
     if (!job) return;
     const requestId = ++jobConversationRequest;
+    const jobInput = document.getElementById('jobs-conv-input-text');
+    if (activeJobId !== jobId) {
+        jobInput.value = '';
+        clearJobAttachments();
+    }
     activeJobId = jobId;
     markJobRead(jobId);
     renderJobsList();
@@ -446,7 +450,7 @@ async function openJobConversation(jobId) {
     window.showWorkspaceView?.('job');
 
     // Pre-fill starter text for empty jobs
-    const jobInput = document.getElementById('jobs-conv-input-text');
+    const placeholder = 'Reply to task: ' + job.title;
     const msgCount = (job.messages || []).filter(m => !m?.deleted).length;
     if (msgCount === 0 && target) {
         const starterText = `@${target} start this job`;
@@ -456,8 +460,9 @@ async function openJobConversation(jobId) {
         const clearStarter = () => {
             if (jobInput.classList.contains('job-starter-prefill')) {
                 jobInput.value = '';
-                jobInput.placeholder = 'Message...';
+                jobInput.placeholder = placeholder;
                 jobInput.classList.remove('job-starter-prefill');
+                window.syncInputHeight?.(jobInput);
             }
             jobInput.removeEventListener('focus', clearStarter);
             jobInput.removeEventListener('click', clearStarter);
@@ -465,10 +470,11 @@ async function openJobConversation(jobId) {
         jobInput.addEventListener('focus', clearStarter);
         jobInput.addEventListener('click', clearStarter);
     } else {
-        jobInput.placeholder = 'Message...';
+        jobInput.placeholder = placeholder;
         jobInput.classList.remove('job-starter-prefill');
         jobInput.focus();
     }
+    window.syncInputHeight?.(jobInput);
 }
 
 async function loadJobMessages(jobId, requestId = jobConversationRequest) {
@@ -668,37 +674,43 @@ function appendJobMessage(msg) {
 
 async function sendJobMessage() {
     if (!activeJobId) return;
+    const jobId = activeJobId;
     const input = document.getElementById('jobs-conv-input-text');
-    const text = input.value.trim();
-    if (!text && jobPendingAttachments.length === 0) return;
+    const draft = input.value;
+    const text = draft.trim();
+    const attachments = jobPendingAttachments.slice();
+    if (!text && attachments.length === 0) return;
     const explicitTargets = _extractJobMentionTargets(text);
     const hasBroadcastMention = /@(?:all|both)\b/i.test(text);
     let outboundText = text;
     if (explicitTargets.length > 0) {
-        jobReplyTargets[activeJobId] = explicitTargets[0];
+        jobReplyTargets[jobId] = explicitTargets[0];
     } else if (!hasBroadcastMention) {
-        const target = _normalizeJobRecipient(jobReplyTargets[activeJobId]);
+        const target = _normalizeJobRecipient(jobReplyTargets[jobId]);
         if (target) {
             outboundText = text ? `@${target} ${text}` : `@${target}`;
         }
     }
 
     try {
-        const resp = await fetch(`/api/jobs/${activeJobId}/messages`, {
+        const resp = await fetch(`/api/jobs/${jobId}/messages`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Session-Token': window.SESSION_TOKEN },
             body: JSON.stringify({
                 text: outboundText,
                 sender: window.username,
-                attachments: jobPendingAttachments.map(a => ({
+                attachments: attachments.map(a => ({
                     path: a.path, name: a.name, url: a.url,
                 })),
             }),
         });
-        if (resp.ok) {
-            input.value = '';
-            input.style.height = 'auto';
-            clearJobAttachments();
+        if (resp.ok && activeJobId === jobId) {
+            if (input.value === draft) {
+                input.value = '';
+                window.syncInputHeight?.(input);
+            }
+            jobPendingAttachments = jobPendingAttachments.filter(item => !attachments.includes(item));
+            renderJobAttachments();
             updateJobReplyTargetUI();
         }
     } catch (e) {
@@ -707,11 +719,15 @@ async function sendJobMessage() {
 }
 
 async function uploadJobImage(file) {
+    const jobId = activeJobId;
+    const requestId = jobConversationRequest;
     const form = new FormData();
     form.append('file', file);
     try {
         const resp = await fetch('/api/upload', { method: 'POST', headers: { 'X-Session-Token': window.SESSION_TOKEN }, body: form });
+        if (!resp.ok) throw new Error('Job upload failed');
         const data = await resp.json();
+        if (activeJobId !== jobId || jobConversationRequest !== requestId) return;
         jobPendingAttachments.push({ path: data.path, name: data.name, url: data.url });
         renderJobAttachments();
     } catch (err) {
@@ -1488,6 +1504,12 @@ Hub.on('job', function (event) {
 function _jobsInit() {
     setupJobsInput();
     setupJobMentions();
+    document.getElementById('job-attach-file').addEventListener('change', event => {
+        const picker = event.currentTarget;
+        const file = picker.files[0];
+        if (file) void uploadJobImage(file);
+        picker.value = '';
+    });
     document.getElementById('jobs-status-select')?.addEventListener('change', event => {
         toggleJobStatus(event.target.value);
     });

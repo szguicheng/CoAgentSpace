@@ -68,6 +68,7 @@ function setSidePanelOpen(panelId, open) {
     if (!panel) return;
     panel.classList.toggle('hidden', !open);
     panel.inert = !open;
+    window.syncWorkspaceOverlay?.();
 
 }
 

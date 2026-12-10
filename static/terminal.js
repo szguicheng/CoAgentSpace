@@ -447,10 +447,12 @@ function toggleAgentTerminal(name) {
 function closeTerminalPanel() {
     const panel = document.getElementById('terminal-panel');
     if (panel.classList.contains('hidden')) return;
+    const returnFocus = panel.contains(document.activeElement);
     closeScreenSocket();
     const changePanel = () => {
         window.setSidePanelOpen('terminal-panel', false);
         syncSelectedTerminalAgent();
+        if (returnFocus) document.getElementById('status-' + terminalAgent)?.focus({ preventScroll: true });
     };
     if (window._preserveScroll) window._preserveScroll(changePanel);
     else changePanel();

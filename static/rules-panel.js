@@ -197,11 +197,12 @@ function renderRulesPanel() {
     if (counter) counter.textContent = `${activeCount}/10`;
 
     if (panelRules.length === 0) {
-        const ghost = document.createElement('div');
+        const ghost = document.createElement('button');
+        ghost.type = 'button';
         ghost.className = 'sb-ghost-card';
         ghost.innerHTML = `
-            <div class="sb-ghost-title">No rules yet</div>
-            <div class="sb-ghost-meta">Tell your agents how to work</div>
+            <span class="sb-ghost-title">Add a rule</span>
+            <span class="sb-ghost-meta">No rules yet.</span>
         `;
         ghost.onclick = () => showCreateRule();
         list.appendChild(ghost);
