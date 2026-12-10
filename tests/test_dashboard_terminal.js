@@ -65,6 +65,7 @@ context.location = { protocol: 'http:', host: '127.0.0.1:8300' };
 context.window.__SESSION_TOKEN__ = 'session';
 context.window.agentConfig = { 'codex-1': {}, 'codex-2': {} };
 context.WebSocket = class {
+    static OPEN = 1;
     constructor(url) { this.url = url; this.readyState = 1; this.sent = []; sockets.push(this); }
     send(data) { this.sent.push(JSON.parse(data)); }
     close() { this.closed = true; }
@@ -225,3 +226,27 @@ const socketCount = sockets.length;
 context.toggleAgentTerminal('offline');
 assert.equal(sockets.length, socketCount, 'offline agents do not open terminals');
 assert.equal(terminalName.textContent, 'Codex 2');
+
+// A deliberately saved pane width wins on reopening when tmux has reverted
+// to the dimensions of another attached client.
+context.closeTerminalPanel();
+vm.runInNewContext('terminalWidthPreferenceSaved = true;', context);
+appShell.style.setProperty('--terminal-pane-width', '839px');
+terminalOutput.clientWidth = 830;
+terminalOutput.clientHeight = 650;
+context.toggleAgentTerminal('codex-1');
+const savedWidthSocket = sockets.at(-1);
+const frame = { data: JSON.stringify({ type: 'screen', data: 'fresh screen', cols: 80, rows: 24 }) };
+const timersBeforeFrame = new Set(timers.keys());
+savedWidthSocket.onmessage(frame);
+savedWidthSocket.onmessage(frame);
+const initialSync = [...timers.entries()].filter(([id]) => !timersBeforeFrame.has(id));
+assert.equal(initialSync.length, 1, 'multiple frames schedule just one saved-width sync');
+for (const [id, timer] of initialSync) {
+    timers.delete(id);
+    timer.callback();
+}
+assert.deepEqual(savedWidthSocket.sent, [{ type: 'resize', cols: 100, rows: 24 }]);
+savedWidthSocket.onmessage(frame);
+assert.deepEqual(savedWidthSocket.sent, [{ type: 'resize', cols: 100, rows: 24 }],
+    'subsequent frames cannot send another initial resize');

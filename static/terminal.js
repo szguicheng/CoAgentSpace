@@ -6,6 +6,7 @@ const TERMINAL_COLORS = [
 ];
 const TERMINAL_PASTE_LIMIT = 4096;
 const TERMINAL_CTRL_C_CONFIRM_MS = 1200;
+const TERMINAL_LAYOUT_SETTLE_MS = 220;
 const TERMINAL_WIDTH_KEY = 'agentchattr-terminal-width';
 
 let screenSocket = null;
@@ -87,9 +88,24 @@ function terminalCharacterWidth(output) {
 }
 
 function applyInitialTerminalWidth(cols) {
-    if (terminalWidthPreferenceSaved || terminalInitialWidthApplied || !Number.isFinite(cols) || cols < 1 ||
+    if (terminalInitialWidthApplied || !Number.isFinite(cols) || cols < 1 ||
         window.matchMedia('(max-width: 899px)').matches) return;
     terminalInitialWidthApplied = true;
+    if (terminalWidthPreferenceSaved) {
+        const generation = terminalGeneration;
+        // Wait for the grid to open before measuring the saved pane width.
+        setTimeout(() => {
+            if (generation !== terminalGeneration || !terminalHasScreen ||
+                !terminalCurrentCols || !terminalCurrentRows ||
+                window.matchMedia('(max-width: 899px)').matches ||
+                document.getElementById('app').classList.contains('terminal-resizing')) return;
+            const size = measureTerminalSize();
+            if (size && size.cols !== terminalCurrentCols) {
+                sendTerminalSize({ cols: size.cols, rows: terminalCurrentRows });
+            }
+        }, TERMINAL_LAYOUT_SETTLE_MS);
+        return;
+    }
     const output = document.getElementById('terminal-output');
     const style = getComputedStyle(output);
     const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -398,7 +414,7 @@ function connectScreenSocket(name) {
     closeScreenSocket();
     const generation = terminalGeneration;
     terminalHasScreen = false;
-    terminalInitialWidthApplied = terminalWidthPreferenceSaved;
+    terminalInitialWidthApplied = false;
     terminalWasOnline = isTerminalAgentOnline(name);
     const output = document.getElementById('terminal-output');
     output.replaceChildren();
@@ -521,7 +537,6 @@ function selectTerminalAgent(name) {
     if (!name) return;
     if (name !== terminalAgent) {
         terminalAgent = name;
-        terminalInitialWidthApplied = terminalWidthPreferenceSaved;
         document.getElementById('terminal-agent-name').textContent = (window.agentConfig[name] || {}).label || name;
         connectScreenSocket(name);
     } else if (screenSocket === null && !document.getElementById('terminal-panel').classList.contains('hidden')) {
@@ -607,7 +622,6 @@ function setupTerminalPanel() {
     const savedWidth = Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY));
     if (savedWidth > 0 && Number.isFinite(savedWidth)) {
         terminalWidthPreferenceSaved = true;
-        terminalInitialWidthApplied = true;
         app.style.setProperty('--terminal-pane-width', savedWidth + 'px');
     }
     output.tabIndex = -1;
@@ -691,7 +705,7 @@ function setupTerminalPanel() {
             if (current && terminalCurrentCols && current.cols < terminalCurrentCols) {
                 sendTerminalSize({ cols: current.cols, rows: terminalCurrentRows || current.rows });
             }
-        }, 220);
+        }, TERMINAL_LAYOUT_SETTLE_MS);
     });
 }
 
