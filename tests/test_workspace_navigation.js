@@ -18,10 +18,7 @@ function element(id) {
 
 const media = { matches: false, addEventListener(type, callback) { this[type] = callback; } };
 const preferences = new Map();
-const window = {
-    activeChannel: 'review',
-    readCoAgentPreference(key) { return preferences.get(key) ?? null; },
-};
+const window = { activeChannel: 'review' };
 const document = { getElementById: element, addEventListener(type, callback) { this[type] = callback; } };
 element('terminal-panel').classList.toggle('hidden', true);
 

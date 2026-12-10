@@ -47,15 +47,14 @@ CLI_OVERRIDE_FLAGS = [
 
 
 def get_env_override(suffix: str) -> str | None:
-    return os.environ.get(f"COAGENTSPACE_{suffix}", os.environ.get(f"AGENTCHATTR_{suffix}"))
+    return os.environ.get(f"COAGENTSPACE_{suffix}")
 
 
-def tmux_room_prefix(port: int, session_prefix: str | None = None, *, legacy: bool = False) -> str:
-    product = "agentchattr" if legacy else "coagentspace"
+def tmux_room_prefix(port: int, session_prefix: str | None = None) -> str:
     if session_prefix:
         safe_prefix = re.sub(r"[^A-Za-z0-9_-]+", "-", session_prefix).strip("-")
-        return f"{product}-{safe_prefix}-"
-    return f"{product}-" if port == 8300 else f"{product}-{port}-"
+        return f"coagentspace-{safe_prefix}-"
+    return "coagentspace-" if port == 8300 else f"coagentspace-{port}-"
 
 
 def agent_tmux_names(prefix: str, instance: dict) -> set[str]:

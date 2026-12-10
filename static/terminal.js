@@ -619,7 +619,7 @@ function setupTerminalPanel() {
     const panel = document.getElementById('terminal-panel');
     const grip = document.getElementById('terminal-grip');
     const app = document.getElementById('app');
-    const savedWidth = Number(window.readCoAgentPreference(TERMINAL_WIDTH_KEY));
+    const savedWidth = Number(window.localStorage.getItem(TERMINAL_WIDTH_KEY));
     if (savedWidth > 0 && Number.isFinite(savedWidth)) {
         terminalWidthPreferenceSaved = true;
         app.style.setProperty('--terminal-pane-width', savedWidth + 'px');

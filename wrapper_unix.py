@@ -390,7 +390,7 @@ def run_agent(
                     print(f"  Reattach: tmux attach -t ={session_name}", flush=True)
                 time.sleep(1)
             if not exists:
-                # Explicitly killed via `tmux kill-session` / `chattr stop`.
+                # Explicitly killed via `tmux kill-session` / `coagent stop`.
                 break
             if cli_session:
                 cli_session.stopped()

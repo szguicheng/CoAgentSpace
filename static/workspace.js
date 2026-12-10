@@ -42,7 +42,7 @@
     }
 
     function restoreNavigation() {
-        setNavigationOpen(!compact.matches && window.readCoAgentPreference(navigationKey) !== 'false', false);
+        setNavigationOpen(!compact.matches && localStorage.getItem(navigationKey) !== 'false', false);
     }
 
     window.setNavigationOpen = setNavigationOpen;

@@ -9,7 +9,7 @@ from unittest import mock
 import coagent
 
 
-class ChattrAntigravityLaunchTests(unittest.TestCase):
+class CoagentAntigravityLaunchTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -67,7 +67,7 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
             mock.patch.object(coagent, "_list_tmux_sessions", side_effect=sessions),
             mock.patch.object(coagent, "_stop_single_agent") as stop_agent,
         ):
-            popen = self.launch_detached(self.meta, ["-d", "--no-open", "--switch"])
+            popen = self.launch_detached(self.meta, ["-d", "--no-open"])
 
         popen.assert_called_once()
         stop_agent.assert_not_called()
@@ -80,13 +80,13 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
             mock.patch.object(coagent, "_list_tmux_sessions", return_value=[session]),
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
-            coagent._cmd_agent(self.meta, "agy", ["--switch", "-d", "--no-open"])
+            coagent._cmd_agent(self.meta, "agy", ["-d", "--no-open"])
 
         self.assertIn("already running in this project", output.getvalue())
         start_server.assert_not_called()
         popen.assert_not_called()
 
-    def test_stopping_antigravity_removes_its_workspace_and_legacy_entries(self):
+    def test_stopping_antigravity_removes_its_workspace_and_global_entry(self):
         with (
             mock.patch.object(coagent, "_find_instance_state", return_value=None),
             mock.patch.object(coagent, "_legacy_instance_state", return_value={
@@ -115,11 +115,11 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
         cleanup_plugin.assert_called_once_with(Path(self.meta["project_dir"]))
         cleanup_global.assert_called_once_with(self.meta["mcp_http_port"])
 
-    def test_stopping_project_cleans_only_its_legacy_mcp_port(self):
+    def test_stopping_project_cleans_only_its_coagentspace_mcp_port(self):
         config = self.root / ".gemini/config/mcp_config.json"
         config.parent.mkdir(parents=True)
         data = {"mcpServers": {
-            "agentchattr": {"url": "http://127.0.0.1:18823/mcp"},
+            "coagentspace": {"url": "http://127.0.0.1:18823/mcp"},
             "other": {"command": "other"},
         }}
         config.write_text(json.dumps(data))
@@ -132,7 +132,7 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
             coagent._stop_project(self.meta)
             self.assertEqual(json.loads(config.read_text()), data)
 
-            data["mcpServers"]["agentchattr"]["url"] = (
+            data["mcpServers"]["coagentspace"]["url"] = (
                 f"http://127.0.0.1:{self.meta['mcp_http_port']}/mcp"
             )
             config.write_text(json.dumps(data))
@@ -140,12 +140,11 @@ class ChattrAntigravityLaunchTests(unittest.TestCase):
 
         self.assertEqual(json.loads(config.read_text()), {"mcpServers": {"other": {"command": "other"}}})
 
-    def test_help_describes_per_project_antigravity_and_switch_compatibility(self):
+    def test_help_describes_one_antigravity_instance_per_project(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             coagent._print_help()
 
         self.assertIn("one instance per project", output.getvalue())
-        self.assertIn("accepted for compatibility", output.getvalue())
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ assert.ok(setupInput, 'composer listeners are registered during setup');
 assert.match(html, /<textarea id="input"[\s\S]*?rows="1"/);
 assert.doesNotMatch(html, /input-resize-grip/);
 assert.doesNotMatch(css, /input-resize-grip/);
-assert.doesNotMatch(source, /setupInputResizeGrip|_manualInputHeight|agentchattr-input-height/);
+assert.doesNotMatch(source, /setupInputResizeGrip|_manualInputHeight/);
 assert.match(css, /#input\s*\{[^}]*min-height:\s*40px;[^}]*max-height:\s*40vh;[^}]*overflow-y:\s*auto;/s);
 assert.match(setupInput, /input\.addEventListener\('input', onInputChange\)/);
 assert.match(setupInput, /window\.addEventListener\('resize',\s*\(\) => syncInputHeight\(input\)\)/);

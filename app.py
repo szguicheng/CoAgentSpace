@@ -259,13 +259,7 @@ def configure(cfg: dict, session_token: str = ""):
     data_dir = cfg.get("server", {}).get("data_dir", "./data")
     Path(data_dir).mkdir(parents=True, exist_ok=True)
 
-    log_path = Path(data_dir) / "agentchattr_log.jsonl"
-    legacy_log_path = Path(data_dir) / "room_log.jsonl"
-    if not log_path.exists() and legacy_log_path.exists():
-        # Backward compatibility for existing installs.
-        log_path = legacy_log_path
-
-    store = MessageStore(str(log_path))
+    store = MessageStore(str(Path(data_dir) / "messages.jsonl"))
     # Initialize store upload dir from config
     raw_upload_dir = cfg.get("images", {}).get("upload_dir", "./uploads")
     store.upload_dir = Path(raw_upload_dir)
@@ -2458,9 +2452,10 @@ async def heartbeat(agent_name: str, request: Request):
         if isinstance(tmux_session, str):
             server = config.get("server", {})
             prefix = tmux_room_prefix(server.get("port", 8300), server.get("session_prefix"))
-            legacy_prefix = tmux_room_prefix(server.get("port", 8300), server.get("session_prefix"), legacy=True)
-            allowed_names = agent_tmux_names(prefix, auth_inst) | agent_tmux_names(legacy_prefix, auth_inst)
-            if tmux_session == auth_inst.get("tmux_session") or tmux_session in allowed_names:
+            allowed_names = agent_tmux_names(prefix, auth_inst)
+            if tmux_session.startswith(prefix) and (
+                tmux_session == auth_inst.get("tmux_session") or tmux_session in allowed_names
+            ):
                 pid = body.get("wrapper_pid")
                 registry.set_terminal(auth_inst["identity_id"], tmux_session,
                                       pid if type(pid) is int and pid > 0 else None)
@@ -2943,16 +2938,6 @@ def _auto_cast(roles: list[str], online_agents: list[str], started_by: str) -> d
         cast[role] = agent
 
     return cast
-
-
-@app.get("/api/version_check")
-async def version_check():
-    """Report the local version. Older launchers use this route to detect the server."""
-    try:
-        current = Path(__file__).with_name("VERSION").read_text().strip()
-    except OSError:
-        current = ""
-    return JSONResponse({"current": current, "latest": "", "state": "unknown", "url": ""})
 
 
 @app.get("/uploads/{filename}")

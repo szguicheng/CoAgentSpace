@@ -1,16 +1,7 @@
 (() => {
-    window.readCoAgentPreference = key => {
-        const legacyKey = key.replace(/^coagentspace-/, 'agentchattr-');
-        const value = localStorage.getItem(key);
-        if (value != null) return value;
-        const legacyValue = localStorage.getItem(legacyKey);
-        if (legacyValue != null) localStorage.setItem(key, legacyValue);
-        return legacyValue;
-    };
-
     const key = 'coagentspace-theme';
     const system = matchMedia('(prefers-color-scheme: dark)');
-    const saved = window.readCoAgentPreference(key);
+    const saved = localStorage.getItem(key);
     let preference = saved === 'dark' || saved === 'light' ? saved : 'system';
 
     function applyTheme() {

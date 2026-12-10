@@ -7,7 +7,7 @@ from pathlib import Path
 import coagent
 
 
-class ChattrRestartTests(unittest.TestCase):
+class CoAgentRestartTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -129,7 +129,7 @@ class ChattrRestartTests(unittest.TestCase):
 
     def test_pid_must_belong_to_this_agent_and_project(self):
         command = (
-            f"/opt/python /agentchattr/wrapper.py codex --data-dir {self.meta['data_dir']} "
+            f"/opt/python /coagentspace/wrapper.py codex --data-dir {self.meta['data_dir']} "
             "--port 18321"
         )
         process = type("Process", (), {"returncode": 0, "stdout": command})()
@@ -141,7 +141,7 @@ class ChattrRestartTests(unittest.TestCase):
         process = type("Process", (), {
             "returncode": 0,
             "stdout": (
-                "/opt/python /agentchattr/wrapper.py codex --cwd /project "
+                "/opt/python /coagentspace/wrapper.py codex --cwd /project "
                 f"--data-dir {self.meta['data_dir']} --label Research --no-restart "
                 "-- -m gpt-5.4 --model opus"),
         })()

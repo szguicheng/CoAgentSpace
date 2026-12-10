@@ -19,7 +19,6 @@ import socket
 import subprocess
 import sys
 import time
-import urllib.request
 import uuid
 from pathlib import Path
 
@@ -192,10 +191,7 @@ def _wrapper_command(
         if not _is_default_instance_name(restart_state.get("name", ""), agent, slot):
             cmd.extend(["--restart-name", restart_state["name"]])
         session_name = restart_state.get("tmux_session")
-        if session_name:
-            prefix, legacy = _project_tmux_prefixes(meta)
-            if session_name.startswith(legacy):
-                session_name = prefix + session_name.removeprefix(legacy)
+        if session_name and session_name.startswith(_project_tmux_prefix(meta)):
             cmd.extend(["--tmux-session-name", session_name])
     if label:
         cmd.extend(["--label", label])
@@ -216,7 +212,7 @@ def _legacy_instance_state(meta: dict, agent: str) -> dict | None:
         if value.get("base") == base and value.get("slot") == slot
     ), None)
 
-    prefixes = _project_tmux_prefixes(meta)
+    prefix = _project_tmux_prefix(meta)
     candidates = []
     if target not in (base, f"{base}-{slot}", f"{base}-1"):
         candidates.append(target)
@@ -225,15 +221,15 @@ def _legacy_instance_state(meta: dict, agent: str) -> dict | None:
         candidates.append(f"{base}-1")
     sessions = set(_list_tmux_sessions())
     family_sessions = [
-        session.removeprefix(prefix) for session in sessions for prefix in prefixes
+        session.removeprefix(prefix) for session in sessions
         if session.startswith(prefix + base + "-") or session == prefix + base
     ]
     registered_session = identity[1].get("tmux_session") if identity else None
-    if isinstance(registered_session, str) and registered_session.startswith(prefixes):
+    if isinstance(registered_session, str) and registered_session.startswith(prefix):
         session = registered_session
     else:
         session = next((
-            prefix + name for name in candidates for prefix in prefixes
+            prefix + name for name in candidates
             if prefix + name in sessions
         ), None)
     if not session and not identity:
@@ -495,16 +491,7 @@ def _save_meta(meta: dict) -> None:
 
 def _server_running(meta: dict) -> bool:
     pid = _read_pid(Path(meta["root"]) / "server.pid")
-    if pid and _pid_alive(pid) and _is_port_open(meta["port"]):
-        return True
-    # Also check if server is already listening on the project's port
-    if _is_port_open(meta["port"]):
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{meta['port']}/api/version_check", timeout=1) as resp:
-                return resp.status == 200
-        except Exception:
-            return False
-    return False
+    return bool(pid and _pid_alive(pid) and _is_port_open(meta["port"]))
 
 
 def _ensure_free_ports(meta: dict) -> dict:
@@ -584,12 +571,11 @@ def _open_browser(url: str) -> None:
         subprocess.run(["xdg-open", url], check=False)
 
 
-def _project_tmux_prefixes(meta: dict) -> tuple[str, str]:
-    port, label = meta["port"], meta.get("session_prefix")
-    return tmux_room_prefix(port, label), tmux_room_prefix(port, label, legacy=True)
+def _project_tmux_prefix(meta: dict) -> str:
+    return tmux_room_prefix(meta["port"], meta.get("session_prefix"))
 
 
-def _list_tmux_sessions(prefix: str | tuple[str, ...] | None = None) -> list[str]:
+def _list_tmux_sessions(prefix: str | None = None) -> list[str]:
     res = subprocess.run(
         ["tmux", "list-sessions", "-F", "#{session_name}"],
         capture_output=True,
@@ -605,10 +591,10 @@ def _list_tmux_sessions(prefix: str | tuple[str, ...] | None = None) -> list[str
 
 def _stop_project(meta: dict) -> None:
     proj_root = Path(meta["root"])
-    prefixes = _project_tmux_prefixes(meta)
+    prefix = _project_tmux_prefix(meta)
 
     # 1. Kill matching tmux sessions
-    for sess in _list_tmux_sessions(prefixes):
+    for sess in _list_tmux_sessions(prefix):
         subprocess.run(["tmux", "kill-session", "-t", "=" + sess], capture_output=True)
         print(f"  Killed tmux session: {sess}")
 
@@ -662,7 +648,7 @@ def _stop_server(meta: dict) -> None:
 def _cmd_status(current_meta: dict) -> None:
     print(f"Current project: {current_meta['project_dir']}")
     cur_running = _server_running(current_meta)
-    cur_sessions = _list_tmux_sessions(_project_tmux_prefixes(current_meta))
+    cur_sessions = _list_tmux_sessions(_project_tmux_prefix(current_meta))
     print(f"  URL:      http://127.0.0.1:{current_meta['port']} ({'RUNNING' if cur_running else 'stopped'})")
     print(f"  MCP:      http={current_meta['mcp_http_port']} sse={current_meta['mcp_sse_port']}")
     print(f"  Data:     {current_meta['data_dir']}")
@@ -678,7 +664,7 @@ def _cmd_status(current_meta: dict) -> None:
         except Exception:
             continue
         running = _server_running(m)
-        sessions = _list_tmux_sessions(_project_tmux_prefixes(m))
+        sessions = _list_tmux_sessions(_project_tmux_prefix(m))
         if running or sessions:
             rows.append((m, running, sessions))
 
@@ -692,15 +678,15 @@ def _cmd_status(current_meta: dict) -> None:
 
 
 def _cmd_attach(meta: dict, agent: str | None) -> None:
-    prefixes = _project_tmux_prefixes(meta)
-    sessions = _list_tmux_sessions(prefixes)
+    prefix = _project_tmux_prefix(meta)
+    sessions = _list_tmux_sessions(prefix)
     if not sessions:
         print(f"No running tmux sessions for {meta['title']}.")
         sys.exit(1)
     if agent:
         resolved_agent = _resolve_agent(agent)
-        targets = tuple(prefix + resolved_agent for prefix in prefixes)
-        matches = [s for s in sessions if s.startswith(targets)]
+        target = prefix + resolved_agent
+        matches = [s for s in sessions if s.startswith(target)]
         if not matches:
             print(f"Session for '{resolved_agent}' not found. Active: {', '.join(sessions)}")
             sys.exit(1)
@@ -710,7 +696,6 @@ def _cmd_attach(meta: dict, agent: str | None) -> None:
     else:
         print("Multiple sessions running; specify one:")
         for s in sessions:
-            prefix = next(prefix for prefix in prefixes if s.startswith(prefix))
             print(f"  coagent attach {s.removeprefix(prefix)}")
         sys.exit(1)
     os.execvp("tmux", ["tmux", "attach-session", "-t", "=" + chosen])
@@ -738,8 +723,6 @@ def _cmd_agent(
             detach = True
         elif tok == "--no-open":
             no_open = True
-        elif tok == "--switch":
-            pass
         elif tok == "--no-restart":
             no_restart = True
         elif tok == "--label" and i + 1 < len(rest):
@@ -751,8 +734,7 @@ def _cmd_agent(
 
     # The project runtime plugin is shared by every Antigravity process in this project.
     if agent == "antigravity":
-        prefixes = tuple(prefix + "antigravity" for prefix in _project_tmux_prefixes(meta))
-        sessions = _list_tmux_sessions(prefixes)
+        sessions = _list_tmux_sessions(_project_tmux_prefix(meta) + "antigravity")
         if sessions:
             print(
                 f"Antigravity (agy) is already running in this project ({meta['title']}).\n"
@@ -801,7 +783,7 @@ def _cmd_agent(
         if proc.poll() is not None:
             pid_file.unlink(missing_ok=True)
             raise RuntimeError(f"{agent} wrapper exited early. Check {log_file}")
-        sessions = _list_tmux_sessions(_project_tmux_prefixes(meta))
+        sessions = _list_tmux_sessions(_project_tmux_prefix(meta))
         print(f"  Started {agent} in background (wrapper PID {proc.pid}).")
         if sessions:
             print(f"  Attach anytime: coagent attach {agent}  (tmux: {', '.join(sessions)})")
@@ -897,7 +879,7 @@ def _print_help() -> None:
         """coagent — Multi-project isolated launcher for CoAgentSpace
 
 Usage:
-  coagent [-C <dir>] <agent> [-d|--detach] [--no-open] [--switch] [--label NAME] [cli args...]
+  coagent [-C <dir>] <agent> [-d|--detach] [--no-open] [--label NAME] [cli args...]
   coagent [-C <dir>] up | open            Start server for project and open Web UI
   coagent [-C <dir>] status | ls          Show current & all active project rooms
   coagent [-C <dir>] attach [agent]       Attach to project's tmux agent session
@@ -918,7 +900,6 @@ Examples:
   coagent claude -d --model opus          # Add Claude (opus) in background
   coagent codex -d -m gpt-5.4             # Add Codex with specific model
   coagent agy -d                          # Connect Antigravity CLI (injects WORKSPACE dir)
-  coagent agy -d --switch                 # --switch remains accepted for compatibility
   coagent restart codex                   # Restart Codex with its saved options
   coagent restart codex -m gpt-5.4        # Restart Codex with new CLI arguments
   coagent stop codex                      # Stop only Codex

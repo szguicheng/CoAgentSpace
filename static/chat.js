@@ -36,18 +36,18 @@ let unreadCount = 0;    // messages received while scrolled up
 let lastMessageDate = null;  // track date for dividers (general channel)
 let lastMessageDates = {};  // { channel: dateString } for per-channel dividers
 let soundEnabled = false;  // suppress sounds during initial history load
-let activeChannel = window.readCoAgentPreference('coagentspace-channel') || 'general';
+let activeChannel = localStorage.getItem('coagentspace-channel') || 'general';
 let channelList = ['general'];
 let channelUnread = {};  // { channelName: count }
 let agentHats = {};  // { agent_name: svg_string }
 window.customRoles = [];  // saved custom roles from settings
-let colorOverrides = JSON.parse(window.readCoAgentPreference('coagentspace-color-overrides') || '{}');
+let colorOverrides = JSON.parse(localStorage.getItem('coagentspace-color-overrides') || '{}');
 let schedulesList = [];  // array of schedule objects from server
 let documentTitle = document.title;
 let needsInputByAgent = Object.create(null);
 let awayUnread = 0;  // active-channel messages from others while the tab is unfocused
 window.addEventListener('focus', () => { awayUnread = 0; updateDocumentTitle(); });
-let needsInputPermissionRequested = window.readCoAgentPreference('coagentspace-needs-input-notification-requested') === '1';
+let needsInputPermissionRequested = localStorage.getItem('coagentspace-needs-input-notification-requested') === '1';
 
 // Expose globals that extracted modules (sessions.js, jobs.js) read via window.*
 // Using defineProperty so live values are always returned.
@@ -99,7 +99,7 @@ const SOUND_OPTIONS = [
 ];
 const DEFAULT_SOUND = 'soft-chime';
 const CROSS_CHANNEL_SOUND = 'pluck';
-let soundPrefs = JSON.parse(window.readCoAgentPreference('coagentspace-sounds') || '{}');
+let soundPrefs = JSON.parse(localStorage.getItem('coagentspace-sounds') || '{}');
 const soundCache = {};
 
 function playNotificationSound(sender) {

@@ -72,7 +72,6 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
         except Exception:
             pass
     servers = existing.get("mcpServers", {})
-    servers.pop("agentchattr", None)
     # Default: Gemini-style "httpUrl" for HTTP. Override with http_key="url"
     # for providers that follow the standard MCP shape (e.g. CodeBuddy).
     if transport in ("http", "streamable-http"):
@@ -104,7 +103,6 @@ def _read_project_mcp_servers(project_dir: Path) -> dict:
             data = json.loads(mcp_file.read_text("utf-8"))
             servers = data.get("mcpServers", {})
             # Replace existing CoAgentSpace entries with the authenticated instance.
-            servers.pop("agentchattr", None)
             servers.pop(SERVER_NAME, None)
             return servers
         except Exception:

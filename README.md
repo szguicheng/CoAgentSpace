@@ -486,7 +486,7 @@ python wrapper.py claude \
 
 Relative paths resolve against the shell's current directory (not CoAgentSpace's install location), so `./.coagentspace` ends up inside your project folder.
 
-The server and wrappers share these overrides. Existing `AGENTCHATTR_*` environment variables remain accepted during migration.
+The server and wrappers share these overrides.
 
 ### API agents (local models)
 

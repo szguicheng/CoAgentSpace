@@ -10,13 +10,11 @@ from atomic_file import atomic_text_writer
 
 
 PLUGIN_DIR = Path(".agents/plugins/coagentspace-runtime")
-LEGACY_PLUGIN_DIR = Path(".agents/plugins/agentchattr-runtime")
 MCP_CONFIG = PLUGIN_DIR / "mcp_config.json"
 
 
 def prepare_workspace_plugin(project_dir: Path) -> None:
     project_dir = project_dir.resolve()
-    _cleanup_plugin(project_dir, LEGACY_PLUGIN_DIR)
     plugin = project_dir / PLUGIN_DIR
     if plugin.resolve() != plugin or (project_dir / MCP_CONFIG).is_symlink():
         raise ValueError(f"Antigravity runtime plugin path crosses a symlink: {plugin}")
@@ -43,13 +41,7 @@ def prepare_workspace_plugin(project_dir: Path) -> None:
 
 
 def cleanup_workspace_plugin(project_dir: Path) -> None:
-    project_dir = project_dir.resolve()
-    _cleanup_plugin(project_dir, PLUGIN_DIR)
-    _cleanup_plugin(project_dir, LEGACY_PLUGIN_DIR)
-
-
-def _cleanup_plugin(project_dir: Path, plugin_dir: Path) -> None:
-    plugin = project_dir / plugin_dir
+    plugin = project_dir.resolve() / PLUGIN_DIR
     if plugin.resolve() != plugin:
         return
     try:
@@ -70,26 +62,19 @@ def cleanup_legacy_mcp_config(mcp_http_port: int | None = None) -> None:
     except (OSError, ValueError):
         return
     servers = data.get("mcpServers") if isinstance(data, dict) else None
-    if not isinstance(servers, dict):
+    if not isinstance(servers, dict) or "coagentspace" not in servers:
         return
-    removed = False
-    for name in ("agentchattr", "coagentspace"):
-        if name not in servers:
-            continue
-        entry = servers[name]
-        if mcp_http_port is not None:
-            if not isinstance(entry, dict):
-                continue
-            url = str(entry.get("url") or entry.get("httpUrl") or entry.get("serverURL")
-                      or entry.get("serverUrl") or "")
-            try:
-                if urlsplit(url).port != mcp_http_port:
-                    continue
-            except ValueError:
-                continue
-        del servers[name]
-        removed = True
-    if not removed:
-        return
+    entry = servers["coagentspace"]
+    if mcp_http_port is not None:
+        if not isinstance(entry, dict):
+            return
+        url = str(entry.get("url") or entry.get("httpUrl") or entry.get("serverURL")
+                  or entry.get("serverUrl") or "")
+        try:
+            if urlsplit(url).port != mcp_http_port:
+                return
+        except ValueError:
+            return
+    del servers["coagentspace"]
     with atomic_text_writer(path.resolve()) as stream:
         stream.write(json.dumps(data, indent=2) + "\n")

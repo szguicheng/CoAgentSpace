@@ -25,12 +25,11 @@ function loadTheme(saved, matches, extraValues = {}) {
         localStorage: {
             getItem(key) { return values.get(key) ?? null; },
             setItem(key, value) { values.set(key, value); },
-            removeItem(key) { values.delete(key); },
         },
         document,
     });
     document.ready();
-    return { dataset, media, control, values, readPreference: window.readCoAgentPreference,
+    return { dataset, media, control, values,
         get saved() { return values.get('coagentspace-theme'); } };
 }
 
@@ -43,20 +42,8 @@ assert.equal(firstVisit.dataset.theme, 'dark');
 const returning = loadTheme('light', true);
 assert.equal(returning.dataset.theme, 'light');
 
-const migrated = loadTheme(null, false, {
-    'agentchattr-theme': 'dark',
-    'agentchattr-channel': 'review',
-});
-assert.equal(migrated.dataset.theme, 'dark');
-assert.equal(migrated.values.get('coagentspace-theme'), 'dark');
-assert.equal(migrated.values.get('agentchattr-theme'), 'dark', 'the legacy value remains available for rollback');
-assert.equal(migrated.readPreference('coagentspace-channel'), 'review');
-assert.equal(migrated.values.get('coagentspace-channel'), 'review');
-assert.equal(migrated.values.get('agentchattr-channel'), 'review');
-
-const canonicalWins = loadTheme('light', false, { 'agentchattr-theme': 'dark' });
-assert.equal(canonicalWins.dataset.theme, 'light');
-assert.equal(canonicalWins.values.get('agentchattr-theme'), 'dark');
+const savedTheme = loadTheme('dark', false);
+assert.equal(savedTheme.dataset.theme, 'dark');
 returning.media.change();
 assert.equal(returning.dataset.theme, 'light');
 assert.equal(returning.control.value, 'light');

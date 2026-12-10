@@ -12,7 +12,6 @@ from wrapper import ROOT, _apply_mcp_inject, _build_provider_launch
 
 
 RUNTIME_PATH = Path(".agents/plugins/coagentspace-runtime")
-LEGACY_RUNTIME_PATH = Path(".agents/plugins/agentchattr-runtime")
 
 
 class AntigravityWorkspaceTests(unittest.TestCase):
@@ -44,7 +43,6 @@ class AntigravityWorkspaceTests(unittest.TestCase):
             legacy = root / ".gemini/config/mcp_config.json"
             legacy.parent.mkdir(parents=True)
             original = {"mcpServers": {
-                "agentchattr": {"url": "http://127.0.0.1:8200/mcp"},
                 "coagentspace": {"httpUrl": "http://127.0.0.1:8320/mcp"},
                 "other": {"command": "other"},
             }, "keep": True}
@@ -96,41 +94,7 @@ class AntigravityWorkspaceTests(unittest.TestCase):
             cleanup_workspace_plugin(project)
             self.assertFalse((project / ".agents").exists())
 
-    def test_cleanup_removes_legacy_and_current_plugins_but_preserves_other_plugins(self):
-        from agy_workspace import cleanup_workspace_plugin
-
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            for path in (RUNTIME_PATH, LEGACY_RUNTIME_PATH):
-                plugin = project / path
-                plugin.mkdir(parents=True)
-                (plugin / "plugin.json").write_text("{}", encoding="utf-8")
-            other = project / ".agents/plugins/other"
-            other.mkdir()
-
-            cleanup_workspace_plugin(project)
-
-            self.assertFalse((project / RUNTIME_PATH).exists())
-            self.assertFalse((project / LEGACY_RUNTIME_PATH).exists())
-            self.assertTrue(other.is_dir())
-
-    def test_prepare_removes_stale_legacy_plugin(self):
-        from agy_workspace import prepare_workspace_plugin
-
-        with tempfile.TemporaryDirectory() as temp:
-            project = Path(temp)
-            legacy = project / LEGACY_RUNTIME_PATH
-            legacy.mkdir(parents=True)
-            (legacy / "plugin.json").write_text("{}", encoding="utf-8")
-
-            prepare_workspace_plugin(project)
-
-            self.assertFalse(legacy.exists())
-            self.assertTrue((project / RUNTIME_PATH / "plugin.json").exists())
-            self.assertEqual(self.read_json(project / RUNTIME_PATH / "plugin.json"),
-                             {"name": "coagentspace-runtime"})
-
-    def test_legacy_global_cleanup_removes_only_matching_old_and_new_names(self):
+    def test_global_cleanup_removes_only_matching_coagentspace_port(self):
         from agy_workspace import cleanup_legacy_mcp_config
 
         with tempfile.TemporaryDirectory() as temp:
@@ -138,7 +102,6 @@ class AntigravityWorkspaceTests(unittest.TestCase):
             config = home / ".gemini/config/mcp_config.json"
             config.parent.mkdir(parents=True)
             config.write_text(json.dumps({"mcpServers": {
-                "agentchattr": {"url": "http://127.0.0.1:8200/mcp"},
                 "coagentspace": {"httpUrl": "http://127.0.0.1:8320/mcp"},
                 "other": {"command": "other"},
             }}), encoding="utf-8")
@@ -147,7 +110,6 @@ class AntigravityWorkspaceTests(unittest.TestCase):
                 cleanup_legacy_mcp_config(8320)
 
             self.assertEqual(self.read_json(config), {"mcpServers": {
-                "agentchattr": {"url": "http://127.0.0.1:8200/mcp"},
                 "other": {"command": "other"},
             }})
 
