@@ -318,7 +318,8 @@ def chat_send(
                         continue
                     try:
                         agents.trigger_sync(target, message=chat_msg,
-                                            channel=job_channel, job_id=job_id, msg_id=msg["id"])
+                                            channel=job_channel, job_id=job_id, msg_id=msg["id"],
+                                            source_sender=sender, source_text=text)
                     except OSError:
                         log.exception("Could not queue job mention for %s", target)
                         agents.delivery_failed(target, msg["id"], job_id)

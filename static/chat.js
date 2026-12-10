@@ -2314,6 +2314,11 @@ function applySettings(data) {
     if (data.rules_refresh_interval !== undefined) {
         document.getElementById('setting-rules-refresh').value = String(data.rules_refresh_interval);
     }
+    if (typeof data.prompt_include_trigger_text === 'boolean') {
+        const toggle = document.getElementById('setting-prompt-include-trigger-text');
+        toggle.checked = data.prompt_include_trigger_text;
+        toggle.disabled = false;
+    }
     if (Array.isArray(data.custom_roles)) {
         window.customRoles = data.custom_roles;
     }
@@ -2371,6 +2376,19 @@ function saveSettings() {
 }
 
 function setupSettingsKeys() {
+    const triggerTextToggle = document.getElementById('setting-prompt-include-trigger-text');
+    triggerTextToggle.addEventListener('change', () => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+            triggerTextToggle.checked = !triggerTextToggle.checked;
+            showToast('Settings could not be saved while disconnected.', 'error');
+            return;
+        }
+        ws.send(JSON.stringify({
+            type: 'update_settings',
+            data: { prompt_include_trigger_text: triggerTextToggle.checked },
+        }));
+    });
+
     // Auto-save on blur/Enter for text/number fields
     for (const id of ['setting-username', 'setting-hops']) {
         const el = document.getElementById(id);

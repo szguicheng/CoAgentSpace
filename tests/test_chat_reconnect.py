@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from collections import deque
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI
@@ -18,6 +19,7 @@ class ChatReconnectTests(unittest.TestCase):
     def setUp(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
+        self.data = Path(workspace.name)
         test_app = FastAPI()
         test_app.router.routes.extend(self._routes)
         for attr in (
@@ -41,6 +43,42 @@ class ChatReconnectTests(unittest.TestCase):
                                  client=("127.0.0.1", 50000))
         self.addCleanup(self.client.close)
         self.headers = {"x-session-token": "dashboard"}
+
+    def test_trigger_text_setting_defaults_off_and_round_trips_through_websocket(self):
+        self.assertIs(app.room_settings["prompt_include_trigger_text"], False)
+        active = self.client.get("/api/rules/active", headers=self.headers)
+        self.assertEqual(active.status_code, 200)
+        self.assertIs(active.json()["include_trigger_text"], False)
+
+        with self.client.websocket_connect("/ws?token=dashboard") as stream:
+            while stream.receive_json()["type"] != "status":
+                pass
+            stream.send_json({
+                "type": "update_settings",
+                "data": {"prompt_include_trigger_text": True},
+            })
+            update = stream.receive_json()
+
+        self.assertEqual(update["type"], "settings")
+        self.assertIs(update["data"]["prompt_include_trigger_text"], True)
+        saved = json.loads((self.data / "settings.json").read_text("utf-8"))
+        self.assertIs(saved["prompt_include_trigger_text"], True)
+        self.assertIs(
+            self.client.get("/api/rules/active", headers=self.headers).json()["include_trigger_text"],
+            True,
+        )
+
+    def test_trigger_text_setting_rejects_non_boolean_values(self):
+        app.room_settings["prompt_include_trigger_text"] = False
+        with self.client.websocket_connect("/ws?token=dashboard") as stream:
+            while stream.receive_json()["type"] != "status":
+                pass
+            stream.send_json({
+                "type": "update_settings",
+                "data": {"prompt_include_trigger_text": "true"},
+            })
+            stream.receive_json()
+        self.assertIs(app.room_settings["prompt_include_trigger_text"], False)
 
     def read_history(self, stream):
         messages = []

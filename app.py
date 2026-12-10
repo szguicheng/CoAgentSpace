@@ -62,6 +62,7 @@ room_settings: dict = {
     "channels": ["general"],
     "history_limit": "all",
     "contrast": "normal",
+    "prompt_include_trigger_text": False,
     "custom_roles": [],
 }
 
@@ -147,6 +148,8 @@ def _load_settings():
         room_settings["channels"] = ["general"]
     elif "general" not in room_settings["channels"]:
         room_settings["channels"].insert(0, "general")
+    if not isinstance(room_settings.get("prompt_include_trigger_text"), bool):
+        room_settings["prompt_include_trigger_text"] = False
 
 
 def _save_settings():
@@ -947,7 +950,9 @@ async def _route_channel_message(msg, *, replayed=None, after_id=None):
             )
         try:
             await agents.trigger(target, message=chat_msg, channel=channel, prompt=prompt,
-                                 msg_id=msg_id, after_id=after_id)
+                                 msg_id=msg_id, after_id=after_id,
+                                 source_sender=sender if msg_id is not None else None,
+                                 source_text=text if msg_id is not None else None)
         except OSError:
             log.exception("Could not queue mention for %s", target)
             agents.delivery_failed(target, msg_id)
@@ -1374,6 +1379,8 @@ async def websocket_endpoint(websocket: WebSocket, since_id: int | None = None,
                         room_settings["rules_refresh_interval"] = max(0, min(ri, 100))
                     except (ValueError, TypeError):
                         pass
+                if isinstance(new.get("prompt_include_trigger_text"), bool):
+                    room_settings["prompt_include_trigger_text"] = new["prompt_include_trigger_text"]
                 if "history_limit" in new:
                     val = str(new["history_limit"]).strip().lower()
                     if val == "all":
@@ -2081,7 +2088,8 @@ async def post_job_message(job_id: int, request: Request):
                 continue
             try:
                 await agents.trigger(target, message=chat_msg, channel=channel,
-                                     job_id=job_id, msg_id=msg["id"])
+                                     job_id=job_id, msg_id=msg["id"],
+                                     source_sender=sender, source_text=text)
             except OSError:
                 log.exception("Could not queue job mention for %s", target)
                 agents.delivery_failed(target, msg["id"], job_id)
@@ -2173,6 +2181,7 @@ async def get_active_rules():
     """Get compact active rules for agent injection."""
     data = rules.active_list()
     data["refresh_interval"] = room_settings.get("rules_refresh_interval", 10)
+    data["include_trigger_text"] = room_settings.get("prompt_include_trigger_text", False)
     return JSONResponse(data)
 
 

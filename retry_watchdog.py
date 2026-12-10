@@ -25,6 +25,9 @@ class PendingTrigger:
     message: str
     prompt: str
     retry_id: str
+    source_sender: str | None = None
+    source_text: str | None = None
+    human: bool = False
     retries: int = 0
     due: float | None = None
 
@@ -43,21 +46,29 @@ class RetryWatchdog:
         self._receipts: dict[tuple[str, int | None, int], dict] = {}
         self._on_receipt = on_receipt
 
-    def enqueue(self, write, agent, message, channel, job_id, prompt, msg_id, after_id):
+    def enqueue(self, write, agent, message, channel, job_id, prompt, msg_id, after_id,
+                source_sender=None, source_text=None):
         with self.lock:
             instance = None
             if self.enabled and self.max_retries and msg_id is not None:
                 instance = self.registry.get_instance(agent)
             retry_id = uuid4().hex if instance else None
-            write(agent, message, channel, job_id, prompt, retry_id)
+            entry = write(
+                agent, message, channel, job_id, prompt, retry_id,
+                msg_id=msg_id, source_sender=source_sender, source_text=source_text,
+            )
             if msg_id is not None:
                 self._record_receipt(agent, job_id, msg_id, "queued")
             key = (agent, channel, job_id)
             self.pending.pop(key, None)
             if retry_id:
                 self.pending[key] = PendingTrigger(
-                    agent, instance["identity_id"], channel, job_id, msg_id,
-                    msg_id if after_id is None else after_id, message, prompt, retry_id,
+                    agent=agent, identity_id=instance["identity_id"], channel=channel,
+                    job_id=job_id, msg_id=msg_id,
+                    after_id=msg_id if after_id is None else after_id,
+                    message=message, prompt=prompt, retry_id=retry_id,
+                    source_sender=source_sender, source_text=source_text,
+                    human=bool(entry.get("human")),
                 )
 
     def _record_receipt(self, agent, job_id, msg_id, status):
@@ -195,7 +206,9 @@ class RetryWatchdog:
                 try:
                     agents.trigger_sync(
                         agent, message=item.message, channel=item.channel, job_id=item.job_id,
-                        prompt=self._prompt(item), retry_id=retry_id,
+                        prompt=self._prompt(item), retry_id=retry_id, msg_id=item.msg_id,
+                        source_sender=item.source_sender, source_text=item.source_text,
+                        human=item.human,
                     )
                 except OSError:
                     log.exception("Could not queue retry for %s", agent)

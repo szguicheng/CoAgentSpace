@@ -141,6 +141,52 @@ class RetryWatchdogTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"#{blocked['id']}", self.queue()[-1]["prompt"])
         self.assertFalse(app.router.is_paused("general"))
 
+    async def test_trigger_queue_preserves_human_source_through_retry(self):
+        with patch("retry_watchdog.monotonic", side_effect=lambda: self.clock):
+            source = await self.mention(sender="Researcher: Alice")
+            first = self.queue()[-1]
+            self.assertEqual(first["msg_id"], source["id"])
+            self.assertEqual(first["sender"], "Researcher: Alice")
+            self.assertEqual(first["source_text"], "@codex do the task")
+            self.assertIs(first["human"], True)
+
+            await self.error(first)
+            self.advance(15)
+            retry = self.queue()[-1]
+            self.assertEqual(retry["msg_id"], first["msg_id"])
+            self.assertEqual(retry["sender"], first["sender"])
+            self.assertEqual(retry["source_text"], first["source_text"])
+            self.assertIs(retry["human"], True)
+            self.assertIs(retry["is_retry"], True)
+
+    async def test_agent_messages_and_synthetic_triggers_have_no_human_source(self):
+        await self.mention(sender="claude")
+        agent_entry = self.queue()[-1]
+        self.assertIs(agent_entry["human"], False)
+        self.assertNotIn("source_text", agent_entry)
+
+        app.agents.trigger_sync(
+            "codex", message="Your suggestion was accepted: Nice idea",
+            prompt="Continue the job suggestion.", msg_id=77,
+        )
+        synthetic = self.queue()[-1]
+        self.assertEqual(synthetic["msg_id"], 77)
+        self.assertIs(synthetic["human"], False)
+        self.assertNotIn("source_text", synthetic)
+
+    async def test_mcp_job_message_keeps_exact_human_source(self):
+        job = app.jobs.create("Source copy", "job", "general", "user")
+        result = mcp_bridge.chat_send(
+            "Researcher: Alice", "@codex please check the colon: exactly as written.",
+            job_id=job["id"],
+        )
+        self.assertIn("Sent to job", result)
+        entry = self.queue()[-1]
+        self.assertEqual(entry["sender"], "Researcher: Alice")
+        self.assertEqual(entry["source_text"], "@codex please check the colon: exactly as written.")
+        self.assertIs(entry["human"], True)
+        self.assertEqual(entry["msg_id"], job["messages"][-1]["id"])
+
     async def test_unavailable_agent_is_reported_without_claiming_a_queue_write(self):
         with patch.object(app.agents, "is_available", return_value=False), \
              patch.object(mcp_bridge, "is_online", return_value=False):

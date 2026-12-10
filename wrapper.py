@@ -26,6 +26,7 @@ import signal
 import sys
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from trigger_queue import take_triggers
 
@@ -472,7 +473,26 @@ def _report_rule_sync(server_port: int, agent_name: str, epoch: int, token: str 
         pass
 
 
-def _latest_queue_entries(entries):
+TRIGGER_TEXT_LIMIT = 2000
+_TRIGGER_RETRY_SCOPES = 64
+
+
+def _human_trigger_line(entry):
+    msg_id = entry.get("msg_id")
+    sender = entry.get("sender")
+    body = entry.get("source_text")
+    if entry.get("is_retry") is True or entry.get("human") is not True or type(msg_id) is not int or msg_id < 0:
+        return ""
+    if not isinstance(sender, str) or not isinstance(body, str):
+        return ""
+    sender = "".join(char for char in sender if char.isprintable())
+    body = "".join(char for char in body if char == "\n" or unicodedata.category(char) != "Cc")
+    if not sender or not body.strip():
+        return ""
+    return f"USER MESSAGE #{msg_id} {sender}: {body}"
+
+
+def _latest_queue_entries(entries, *, collect_source=False):
     """Return the latest valid queue record for every delivery scope."""
     latest = {}
     for entry in entries:
@@ -489,9 +509,34 @@ def _latest_queue_entries(entries):
         if not isinstance(data, dict):
             continue
         scope = (data.get("channel", "general"), data.get("job_id"))
-        latest.pop(scope, None)
+        previous = latest.pop(scope, None)
+        if collect_source:
+            # Deferred entries already contain the ordered excerpt from their earlier poll.
+            current = data.get("_trigger_text")
+            if current is None:
+                current = _human_trigger_line(data)
+            earlier = previous.get("_trigger_text", "") if previous else ""
+            excerpt = "\n".join(text for text in (earlier, current) if text)
+            if len(excerpt) > TRIGGER_TEXT_LIMIT:
+                excerpt = excerpt[:TRIGGER_TEXT_LIMIT - 1] + "…"
+            data = {**data, "_trigger_text": excerpt}
         latest[scope] = data
     return list(latest.values())
+
+
+def _trigger_excerpt_for_injection(trigger, enabled, retry_excerpts):
+    excerpt = trigger.get("_trigger_text", "") if enabled else ""
+    scope = (trigger.get("channel", "general"), trigger.get("job_id"))
+    msg_id = trigger.get("msg_id")
+    if trigger.get("is_retry") is True:
+        snapshot = retry_excerpts.get(scope)
+        return snapshot[1] if enabled and snapshot and snapshot[0] == msg_id else ""
+    if trigger.get("retry_id") and type(msg_id) is int:
+        retry_excerpts.pop(scope, None)
+        retry_excerpts[scope] = (msg_id, excerpt)
+        if len(retry_excerpts) > _TRIGGER_RETRY_SCOPES:
+            retry_excerpts.pop(next(iter(retry_excerpts)))
+    return excerpt
 
 
 def _queue_retry_report(retry_state, retry_id, error_hint):
@@ -529,6 +574,7 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
     last_rules_epoch = 0  # 0 = unknown/cold start — will inject on first trigger
     trigger_count = 0
     deferred_entries = []
+    retry_excerpts = retry_state.setdefault("trigger_excerpts", {}) if retry_state is not None else {}
     if retry_state is not None:
         retry_state.setdefault("idle_reported", threading.Event())
     while True:
@@ -550,7 +596,7 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
 
             _, queue_file = get_identity_fn()
             trigger_entries = _latest_queue_entries(
-                deferred_entries + take_triggers(queue_file)
+                deferred_entries + take_triggers(queue_file), collect_source=True,
             )
             deferred_entries = []
             for index, trigger_data in enumerate(trigger_entries):
@@ -594,10 +640,16 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
                 role = _fetch_role(server_port, current_name, _token)
                 if not role and current_name != agent_name:
                     role = _fetch_role(server_port, agent_name, _token)
+                rules_data = _fetch_active_rules(server_port, _token)
+                excerpt = _trigger_excerpt_for_injection(
+                    trigger_data, bool(rules_data and rules_data.get("include_trigger_text") is True),
+                    retry_excerpts,
+                )
+                if excerpt:
+                    prompt += f"\n\n{excerpt}"
                 if role:
                     prompt += f"\n\nROLE: {role}"
 
-                rules_data = _fetch_active_rules(server_port, _token)
                 trigger_count += 1
                 if rules_data:
                     ri = rules_data.get("refresh_interval", refresh_interval)

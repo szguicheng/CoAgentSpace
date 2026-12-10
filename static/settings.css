@@ -113,6 +113,36 @@
     max-width: 100%;
 }
 
+.settings-trigger-text {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 6px;
+}
+
+.settings-trigger-text label {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.settings-trigger-text input {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    accent-color: var(--accent);
+}
+
+.settings-trigger-text p {
+    padding-left: 24px;
+    color: var(--text-dim);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 [data-settings-section="general"] > h3 {
     grid-column: 1 / -1;
 }

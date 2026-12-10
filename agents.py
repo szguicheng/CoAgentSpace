@@ -47,24 +47,49 @@ class AgentTrigger:
     def trigger_sync(self, agent_name: str, message: str = "", channel: str = "general",
                      job_id: int | None = None, *, prompt: str = "",
                      msg_id: int | None = None, after_id: int | None = None,
-                     retry_id: str | None = None, **kwargs):
+                     retry_id: str | None = None,
+                     source_sender: str | None = None,
+                     source_text: str | None = None,
+                     human: bool | None = None, **kwargs):
         """Write to the agent's queue file. The worker terminal picks it up."""
         if self._retry_watchdog and retry_id is None:
             self._retry_watchdog.enqueue(
                 self._write, agent_name, message, channel, job_id, prompt, msg_id, after_id,
+                source_sender, source_text,
             )
         else:
-            self._write(agent_name, message, channel, job_id, prompt, retry_id)
+            self._write(agent_name, message, channel, job_id, prompt, retry_id,
+                        msg_id=msg_id, source_sender=source_sender,
+                        source_text=source_text, human=human,
+                        is_retry=retry_id is not None)
 
-    def _write(self, agent_name, message, channel, job_id, prompt, retry_id):
+    def _write(self, agent_name, message, channel, job_id, prompt, retry_id,
+               *, msg_id=None, source_sender=None, source_text=None, human=None,
+               is_retry=False):
         queue_file = self._data_dir / f"{agent_name}_queue.jsonl"
         self._data_dir.mkdir(parents=True, exist_ok=True)
+        sender = source_sender or (message.split(":", 1)[0].strip() if ":" in message else "?")
+        if human is None:
+            human = bool(
+                msg_id is not None
+                and source_sender
+                and source_sender.lower() != "system"
+                and not self._registry.is_registered(source_sender)
+                and not self._registry.is_agent_family(source_sender.lower())
+            )
         entry = {
-            "sender": message.split(":")[0].strip() if ":" in message else "?",
+            "sender": sender,
             "text": message,
+            "human": bool(human),
             "time": time.strftime("%H:%M:%S"),
             "channel": channel,
         }
+        if msg_id is not None:
+            entry["msg_id"] = msg_id
+        if entry["human"] and isinstance(source_text, str):
+            entry["source_text"] = source_text
+        if is_retry:
+            entry["is_retry"] = True
         if isinstance(prompt, str) and prompt.strip():
             entry["prompt"] = prompt.strip()
         if job_id is not None:
@@ -75,3 +100,4 @@ class AgentTrigger:
         append_trigger(queue_file, entry)
 
         log.info("Queued @%s trigger (ch=%s, job=%s): %s", agent_name, channel, job_id, message[:80])
+        return entry

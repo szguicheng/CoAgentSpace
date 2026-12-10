@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/static/sessions.css?v=225">
     <link rel="stylesheet" href="/static/jobs.css?v=233">
     <link rel="stylesheet" href="/static/message-search.css?v=3">
-    <link rel="stylesheet" href="/static/settings.css?v=2">
+    <link rel="stylesheet" href="/static/settings.css?v=3">
     <link rel="icon" href="/static/favicon.ico">
 </head>
 <body>
@@ -321,6 +321,13 @@
                         <label>Notification sounds</label>
                         <div id="sound-settings"></div>
                     </div>
+                    <div class="settings-trigger-text">
+                        <label for="setting-prompt-include-trigger-text">
+                            <input type="checkbox" id="setting-prompt-include-trigger-text" aria-describedby="setting-prompt-include-trigger-text-help" disabled>
+                            把触发消息原文附进 agent 的 prompt
+                        </label>
+                        <p id="setting-prompt-include-trigger-text-help">供 claude-mem 等会记录 prompt 的记忆工具使用。开启后，每次唤醒 agent 时，会把触发这次唤醒的人类消息原文（最多 2000 字）拼在 prompt 后面，这样记忆里能保存你的原话。代价是每次唤醒多占一些 token。agent 之间互相 @ 的消息不会附带。</p>
+                    </div>
                 </section>
                 <section id="settings-rules" role="tabpanel" data-settings-section="rules" aria-labelledby="settings-tab-rules" hidden>
                     <div class="rules-header">
@@ -362,7 +369,7 @@
     <script src="/static/channels.js?v=231"></script>
     <script src="/static/rules-panel.js?v=231"></script>
     <script src="/static/workspace.js?v=3"></script>
-    <script src="/static/chat.js?v=287"></script>
+    <script src="/static/chat.js?v=288"></script>
     <script src="/static/message-search.js?v=2"></script>
     <script src="/static/terminal.js?v=10"></script>
 </body>
