@@ -23,6 +23,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from cli_session import has_manual_session
+
 AGENTCHATTR_ROOT = Path(__file__).resolve().parent
 VENV_PYTHON = AGENTCHATTR_ROOT / ".venv" / "bin" / "python"
 PROJECTS_ROOT = AGENTCHATTR_ROOT / "data" / "projects"
@@ -885,11 +887,33 @@ def _cmd_restart_agent(meta: dict, agent: str, new_args: list[str]) -> None:
         _write_instance_state(state_path, state)
         # Older sessions have no saved provider arguments. Preserve their slot and
         # terminal name while using the launcher's current defaults.
+    split = new_args.index("--") if "--" in new_args else len(new_args)
+    options = new_args[:split]
+    fresh = "--new" in options
+    args = [arg for arg in options if arg != "--new"] + new_args[split:]
+    args = args or _stored_agent_args(state)
+    if fresh and has_manual_session(state["base"], args):
+        raise RuntimeError("--new requires provider options without a session selector.")
     _start_server(meta)
     _stop_single_agent(meta, agent, state)
-    args = new_args if new_args else _stored_agent_args(state)
+    state = _refresh_cli_session(state_path, state, fresh=fresh)
     _cmd_agent(meta, state["base"], args, state_path=state_path,
                restart_state=state, defaults=state)
+
+
+def _refresh_cli_session(path: Path, state: dict, *, fresh: bool = False) -> dict:
+    # Discovery can finish between taking the restart snapshot and stopping the wrapper.
+    state = state.copy()
+    if fresh:
+        state.pop("cli_session_id", None)
+        return state
+    try:
+        current = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return state
+    if isinstance(current, dict):
+        state["cli_session_id"] = current.get("cli_session_id")
+    return state
 
 
 def _cmd_restart_all(meta: dict) -> None:
@@ -914,6 +938,7 @@ def _cmd_restart_all(meta: dict) -> None:
         print(f"Restarting {state.get('name') or state['base']}...")
         # Force detach: a foreground launch would execv and end the loop.
         try:
+            state = _refresh_cli_session(path, state)
             _cmd_agent(meta, state["base"], _stored_agent_args(state), state_path=path,
                        restart_state=state, defaults={**state, "detach": True})
         except RuntimeError as exc:  # one failed agent must not leave the rest stopped
@@ -938,7 +963,8 @@ Usage:
   chattr [-C <dir>] status | ls          Show current & all active project rooms
   chattr [-C <dir>] attach [agent]       Attach to project's tmux agent session
   chattr [-C <dir>] stop [agent|--all]   Stop one agent, project, or all projects
-  chattr [-C <dir>] restart <agent>      Restart one agent with saved options
+  chattr [-C <dir>] restart <agent> [--new]
+                                        Restart an agent; --new starts a fresh CLI session
   chattr [-C <dir>] restart server       Restart only the project server
   chattr [-C <dir>] restart all          Restart the server and every running agent
   chattr [-C <dir>] info                 Print project paths, ports, and URL

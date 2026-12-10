@@ -113,6 +113,20 @@ class ChattrRestartTests(unittest.TestCase):
             ["-d", "--label", "Research Codex", "--no-restart", "--", "--model", "o4-mini"],
         )
 
+    def test_restart_new_drops_cli_session_id_but_keeps_saved_options(self):
+        path = self.write_state("current", base="codex", slot=1, name="codex",
+                                cli_session_id="old-session", args=["--model", "o4-mini"])
+        with (
+            mock.patch.object(chattr, "_start_server"),
+            mock.patch.object(chattr, "_stop_single_agent"),
+            mock.patch.object(chattr, "_cmd_agent") as launch,
+        ):
+            chattr._cmd_restart_agent(self.meta, "codex", ["--new"])
+
+        self.assertEqual(launch.call_args.args[2], ["--", "--model", "o4-mini"])
+        self.assertEqual(launch.call_args.kwargs["state_path"], path)
+        self.assertNotIn("cli_session_id", launch.call_args.kwargs["restart_state"])
+
     def test_pid_must_belong_to_this_agent_and_project(self):
         command = (
             f"/opt/python /agentchattr/wrapper.py codex --data-dir {self.meta['data_dir']} "
@@ -218,7 +232,7 @@ class ChattrRestartTests(unittest.TestCase):
 
     def test_restart_all_stops_live_agents_before_server_then_starts_detached(self):
         live = self.write_state("live", base="claude", name="claude", pid=111,
-                                tmux_session="agentchattr-demo-claude")
+                                tmux_session="agentchattr-demo-claude", cli_session_id="cli-one")
         self.write_state("stale", base="codex", name="codex", pid=222,
                          tmux_session="agentchattr-demo-codex")
         calls = []
@@ -230,11 +244,12 @@ class ChattrRestartTests(unittest.TestCase):
                               side_effect=lambda meta, name, state: calls.append(("stop", name))),
             mock.patch.object(chattr, "_cmd_agent",
                               side_effect=lambda meta, base, args, **kw: calls.append(
-                                  ("start", base, kw["state_path"], kw["defaults"]["detach"]))),
+                                  ("start", base, kw["state_path"], kw["defaults"]["detach"],
+                                   kw["restart_state"]["cli_session_id"]))),
         ):
             chattr._cmd_restart_all(self.meta)
 
-        self.assertEqual(calls, [("stop", "claude"), "server", ("start", "claude", live, True)])
+        self.assertEqual(calls, [("stop", "claude"), "server", ("start", "claude", live, True, "cli-one")])
 
     def test_restart_all_restarts_each_agent_once_despite_stale_duplicates(self):
         self.write_state("stale", base="codex", name="codex", pid=222,

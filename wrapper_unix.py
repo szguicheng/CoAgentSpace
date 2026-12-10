@@ -300,15 +300,12 @@ def run_agent(
     session_name=None,
     inject_env=None,
     inject_delay: float = 0.3,
+    cli_session=None,
 ):
     """Run agent inside a tmux session, inject via tmux send-keys."""
     _check_tmux()
 
     session_name = session_name or f"agentchattr-{agent}"
-    agent_cmd = " ".join(
-        [shlex.quote(command)] + [shlex.quote(a) for a in extra_args]
-    )
-
     # Build env(1) prefix for the command INSIDE the tmux session.
     # subprocess.run(env=...) only affects the tmux client binary — the
     # session shell inherits from the tmux server instead.  Use env(1)
@@ -321,8 +318,7 @@ def run_agent(
             f"{shlex.quote(k)}={shlex.quote(v)}"
             for k, v in inject_env.items()
         )
-    if env_parts:
-        agent_cmd = f"env {' '.join(env_parts)} {agent_cmd}"
+    env_prefix = f"env {' '.join(env_parts)} " if env_parts else ""
 
     # Resolve cwd to absolute path (tmux -c needs it)
     from pathlib import Path
@@ -341,6 +337,7 @@ def run_agent(
     MAX_QUICK_CRASHES = 3
 
     while True:
+        attach_client = None
         try:
             # Clean up stale session from a previous crash
             subprocess.run(
@@ -348,13 +345,20 @@ def run_agent(
                 capture_output=True,
             )
 
+            launch_args = cli_session.arguments(extra_args) if cli_session else extra_args
+            agent_cmd = env_prefix + shlex.join([command, *launch_args])
             started_at = time.time()
+            launch_command = ["tmux", "new-session", "-d", "-s", session_name, "-c", abs_cwd]
+            if cli_session and cli_session.resuming:
+                # Keep the pane even if resume exits before tmux returns to the wrapper.
+                launch_command.extend([
+                    ";", "set-option", "-t", f"={session_name}:", "remain-on-exit", "on",
+                    ";", "respawn-pane", "-k", "-t", f"={session_name}:", agent_cmd,
+                ])
+            else:
+                launch_command.append(agent_cmd)
             # Create tmux session running the agent CLI
-            result = subprocess.run(
-                ["tmux", "new-session", "-d", "-s", session_name,
-                 "-c", abs_cwd, agent_cmd],
-                env=env,
-            )
+            result = subprocess.run(launch_command, env=env)
             if result.returncode != 0:
                 print(f"  Error: failed to create tmux session (exit {result.returncode})", flush=True)
                 break
@@ -365,46 +369,31 @@ def run_agent(
                 ["tmux", "set-option", "-t", f"={session_name}:", "remain-on-exit", "on"],
                 capture_output=True,
             )
+            if cli_session:
+                cli_session.started(started_at)
 
+            detached_after_attach = False
             if is_tty:
-                # Attach — blocks until agent exits or user detaches (Ctrl+B, D)
-                subprocess.run(["tmux", "attach-session", "-t", f"={session_name}"])
-                exists, dead, exit_status = _pane_status(session_name)
-                if exists and not dead:
-                    # Session still alive — user detached, agent running in background.
-                    # Keep the wrapper alive so the local proxy and heartbeats survive.
-                    print(f"\n  Detached. {agent.capitalize()} still running in tmux.", flush=True)
-                    print(f"  Reattach: tmux attach -t ={session_name}", flush=True)
-                    while True:
-                        exists, dead, exit_status = _pane_status(session_name)
-                        if not exists or dead:
-                            break
-                        time.sleep(1)
-                    if not exists:
-                        break
-                    # Agent exited while detached: log diagnostics and clean up
-                    if exit_status and exit_status != "0":
-                        tail = _capture_pane_tail(session_name)
-                        print(f"\n  {agent.capitalize()} exited while detached (status {exit_status}).", flush=True)
-                        if tail:
-                            print("  --- Last pane output ---", flush=True)
-                            for ln in tail.splitlines():
-                                print(f"  | {ln}", flush=True)
-                            print("  ------------------------", flush=True)
-                    subprocess.run(["tmux", "kill-session", "-t", f"={session_name}"], capture_output=True)
-                    break
+                # Watch the pane while attached so a failed resume can close it and retry.
+                attach_client = subprocess.Popen(["tmux", "attach-session", "-t", f"={session_name}"])
             else:
                 # Background / detached (-d) mode: never call tmux attach-session
                 # (which fails with "open terminal failed: not a terminal").
                 print(f"  Running {agent.capitalize()} in background tmux session.", flush=True)
-                while True:
-                    exists, dead, exit_status = _pane_status(session_name)
-                    if not exists or dead:
-                        break
-                    time.sleep(1)
-                if not exists:
-                    # Explicitly killed via `tmux kill-session` / `chattr stop`
+            while True:
+                exists, dead, exit_status = _pane_status(session_name)
+                if not exists or dead:
                     break
+                if attach_client and not detached_after_attach and attach_client.poll() is not None:
+                    detached_after_attach = True
+                    print(f"\n  Detached. {agent.capitalize()} still running in tmux.", flush=True)
+                    print(f"  Reattach: tmux attach -t ={session_name}", flush=True)
+                time.sleep(1)
+            if not exists:
+                # Explicitly killed via `tmux kill-session` / `chattr stop`.
+                break
+            if cli_session:
+                cli_session.stopped()
 
             # Pane died (either foreground exited or background exited)
             if exit_status and exit_status != "0":
@@ -416,12 +405,15 @@ def run_agent(
                         print(f"  | {ln}", flush=True)
                     print("  ------------------------", flush=True)
             subprocess.run(["tmux", "kill-session", "-t", f"={session_name}"], capture_output=True)
-
-            # Session gone — agent exited
-            if no_restart or exit_status == "0":
-                break
+            if attach_client:
+                attach_client.wait()
 
             uptime = time.time() - started_at
+            if cli_session and cli_session.retry_fresh(exit_status, uptime):
+                continue
+            if no_restart or detached_after_attach or exit_status == "0":
+                break
+
             if uptime < 30:
                 quick_crashes += 1
                 if quick_crashes >= MAX_QUICK_CRASHES:
@@ -444,3 +436,9 @@ def run_agent(
                 capture_output=True,
             )
             break
+        finally:
+            if cli_session:
+                cli_session.stopped()
+            if attach_client and attach_client.poll() is None:
+                attach_client.terminate()
+                attach_client.wait()

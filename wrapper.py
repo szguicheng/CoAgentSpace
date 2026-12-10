@@ -28,6 +28,8 @@ import threading
 import time
 import unicodedata
 from pathlib import Path
+from atomic_file import atomic_text_writer
+from cli_session import CliSession, has_manual_session
 from trigger_queue import take_triggers
 
 ROOT = Path(__file__).parent
@@ -385,20 +387,21 @@ def _register_instance(server_port: int, base: str, label: str | None = None, *,
         return json.loads(reg_resp.read())
 
 
-def _write_launcher_state(path: Path, instance: dict, tmux_session: str | None):
-    from tempfile import NamedTemporaryFile
+_launcher_state_lock = threading.Lock()
 
-    data = json.loads(path.read_text("utf-8"))
-    data.update({key: instance[key] for key in ("base", "name", "slot", "identity_id")})
-    data.update(pid=os.getpid(), tmux_session=tmux_session)
-    temp = NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
-    tmp = Path(temp.name)
-    try:
-        with temp:
-            json.dump(data, temp)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
+
+def _update_launcher_state(path: Path, **fields):
+    with _launcher_state_lock:
+        data = json.loads(path.read_text("utf-8"))
+        data.update(fields)
+        with atomic_text_writer(path) as stream:
+            json.dump(data, stream)
+        return data
+
+
+def _write_launcher_state(path: Path, instance: dict, tmux_session: str | None):
+    identity = {key: instance[key] for key in ("base", "name", "slot", "identity_id")}
+    return _update_launcher_state(path, **identity, pid=os.getpid(), tmux_session=tmux_session)
 
 
 def _auth_headers(token: str, *, include_json: bool = False) -> dict[str, str]:
@@ -884,8 +887,9 @@ def main():
         unix_session_name = args.tmux_session_name or f"{prefix}{assigned_name}"
         if unix_session_name not in agent_tmux_names(prefix, registration):
             parser.error("tmux session belongs to a different project or agent")
+    launcher_state = {}
     if args.launcher_state:
-        _write_launcher_state(args.launcher_state, registration, unix_session_name)
+        launcher_state = _write_launcher_state(args.launcher_state, registration, unix_session_name)
 
     def _on_term_signal(signum, _frame):
         raise KeyboardInterrupt()
@@ -1001,6 +1005,20 @@ def main():
         mcp_cfg=mcp_cfg,
         project_dir=project_dir,
     )
+    cli_session = None
+    if (args.launcher_state and agent in {"claude", "codex", "antigravity"}
+            and not has_manual_session(agent, extra)):
+        codex_home = None
+        if agent == "codex":
+            codex_home = Path(env.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
+            inject_env["CODEX_HOME"] = str(codex_home)
+        cli_session = CliSession(
+            agent, launcher_state.get("cli_session_id"),
+            lambda session_id: _update_launcher_state(args.launcher_state, cli_session_id=session_id),
+            cwd=Path(cwd).resolve(), codex_home=codex_home,
+        )
+    elif args.launcher_state and launcher_state.get("cli_session_id"):
+        _update_launcher_state(args.launcher_state, cli_session_id=None)
 
     print(f"  === {assigned_name.capitalize()} Chat Wrapper ===")
     if not needs_proxy:
@@ -1223,6 +1241,7 @@ def main():
         pid_holder=_agent_pid,
         inject_env=inject_env,
         inject_delay=agent_cfg.get("inject_delay", 0.3),
+        cli_session=cli_session,
     )
     # Windows-only injection tuning (no-op on other platforms).
     if sys.platform == "win32":

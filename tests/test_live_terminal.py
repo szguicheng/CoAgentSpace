@@ -9,6 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import app
 import mcp_bridge
+from cli_session import CliSession
 from registry import RuntimeRegistry
 from wrapper_unix import run_agent
 
@@ -237,6 +238,24 @@ class LiveTerminalTests(unittest.TestCase):
 
 
 class RegistryTerminalTests(unittest.TestCase):
+    def test_wrapper_retries_failed_resume_while_foreground_client_is_attached(self):
+        saved = []
+        session = CliSession("claude", "missing-id", saved.append)
+        with (
+            patch("wrapper_unix._check_tmux"), patch("builtins.print"),
+            patch("wrapper_unix.sys.stdin.isatty", return_value=True),
+            patch("wrapper_unix.sys.stdout.isatty", return_value=True),
+            patch("wrapper_unix._pane_status", side_effect=[(True, True, "1"), (False, False, "")]),
+            patch("wrapper_unix.subprocess.run", return_value=CompletedProcess([], 0, stdout="")) as tmux,
+            patch("wrapper_unix.subprocess.Popen") as attach,
+        ):
+            run_agent("claude", [], ".", {}, None, "claude", True, lambda _: None, cli_session=session)
+
+        launches = [call.args[0][-1] for call in tmux.call_args_list if call.args[0][1] == "new-session"]
+        self.assertEqual(launches, ["claude --resume missing-id", f"claude --session-id {saved[1]}"])
+        self.assertEqual(attach.call_count, 2)
+        self.assertIsNone(saved[0])
+
     def test_wrapper_cleanup_never_prefix_matches_another_session(self):
         with patch("wrapper_unix._check_tmux"), patch("builtins.print"), patch(
             "wrapper_unix.subprocess.run", return_value=CompletedProcess([], 1),
