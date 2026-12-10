@@ -65,7 +65,7 @@ def main():
     from config_loader import apply_cli_overrides, load_config
     from wrapper import _latest_queue_entries, _register_instance
 
-    # Apply AGENTCHATTR_* overrides (from CLI flags or env) BEFORE loading
+    # Apply COAGENTSPACE_* overrides (AGENTCHATTR_* is also supported) before loading
     # config so the API wrapper connects to the same data_dir/ports as a
     # server launched with matching flags.
     apply_cli_overrides()

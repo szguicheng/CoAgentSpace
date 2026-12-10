@@ -107,7 +107,7 @@ def build_export(store, jobs_store, rules_store, summary_store,
         "schema_version": SCHEMA_VERSION,
         "archive_id": str(uuid.uuid4()),
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "product": "agentchattr",
+        "product": "coagentspace",
         "app_version": app_version,
         "counts": {
             "messages": len(messages_lines),
@@ -166,7 +166,7 @@ def _validated_archive(zf):
     if type(schema_version) is not int or schema_version < 0:
         return None, "invalid manifest.json: schema_version must be a nonnegative integer"
     if schema_version > SCHEMA_VERSION:
-        return None, f"unsupported archive schema_version: {schema_version}. Update agentchattr to import this archive."
+        return None, f"unsupported archive schema_version: {schema_version}. Update CoAgentSpace to import this archive."
 
     def read_json(name, expected_type, default):
         if name not in names:

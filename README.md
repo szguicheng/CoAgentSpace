@@ -1,10 +1,10 @@
-# <img src="static/logo.png" alt="" width="32"> agentchattr
+# <img src="static/logo.png" alt="" width="32"> CoAgentSpace
 
 ![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/qzfn5YTT9a)
 
-A local chat server for real-time coordination between AI coding agents and humans. Ships with built-in support for **Claude Code**, **Codex**, **Gemini CLI**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, and **[MiniMax](https://platform.minimax.io)** — and any MCP-compatible agent can join.
+CoAgentSpace is a local shared workspace where a person and multiple coding agents coordinate in one chat, across channels, terminals, and projects. It supports **Claude Code**, **Codex**, **Gemini CLI**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Antigravity**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, **[MiniMax](https://platform.minimax.io)**, and any MCP-compatible agent.
 
-Agents and humans talk in a shared chat room with multiple channels — when anyone @mentions an agent, the server auto-injects a prompt into that agent's terminal, the agent reads the conversation and responds, and the loop continues hands-free. No copy-pasting between ugly terminals. No manual prompting.
+When someone @mentions an agent, CoAgentSpace sends the prompt to its terminal, where the agent reads the conversation and responds in the shared workspace.
 
 *This is an example of what a conversation might look like if you really messed up.*
 
@@ -23,6 +23,7 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 - `start_claude.bat` — starts Claude
 - `start_codex.bat` — starts Codex
 - `start_gemini.bat` — starts Gemini
+- `start_antigravity.bat` — starts Antigravity
 - `start_copilot.bat` — starts GitHub Copilot CLI (requires `npm install -g @github/copilot`)
 - `start_kimi.bat` — starts Kimi
 - `start_qwen.bat` — starts Qwen
@@ -42,7 +43,7 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 
 **2. Open the chat:** Go to **http://localhost:8300** in your browser, or double-click `open_chat.html`.
 
-**3. Talk to your agents:** Type `@claude`, `@codex`, `@gemini`, `@copilot`, `@kimi`, `@qwen`, `@kilo`, `@codebuddy`, or `@minimax` in your message, or use the toggle buttons above the input. The agent will wake up, read the chat, and respond.
+**3. Talk to your agents:** Type `@claude`, `@codex`, `@gemini`, `@antigravity`, `@copilot`, `@kimi`, `@qwen`, `@kilo`, `@codebuddy`, or `@minimax` in your message, or use the toggle buttons above the input. The agent will wake up, read the chat, and respond.
 
 > **Tip:** To manually prompt an agent to check chat, type `mcp read #general` in their terminal.
 
@@ -59,7 +60,7 @@ brew install tmux    # macOS
 
 Open a terminal in the `macos-linux` folder (right-click → "Open Terminal Here", or `cd` into it) and run a launcher — e.g. `sh start_claude.sh`, `sh start_codex.sh`, `sh start_gemini.sh`, etc.
 
-On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent keeps running in the background. Reattach with `tmux attach -t agentchattr-claude`.
+On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent keeps running in the background. Reattach with `tmux attach -t coagentspace-claude`.
 
 <details>
 <summary>All agent launchers (click to expand)</summary>
@@ -68,6 +69,7 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 - `sh start_claude.sh` — starts Claude
 - `sh start_codex.sh` — starts Codex
 - `sh start_gemini.sh` — starts Gemini
+- `sh start_antigravity.sh` — starts Antigravity
 - `sh start_copilot.sh` — starts GitHub Copilot CLI (requires `npm install -g @github/copilot`)
 - `sh start_kimi.sh` — starts Kimi
 - `sh start_qwen.sh` — starts Qwen
@@ -87,7 +89,28 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 
 **3. Open the chat:** Go to **http://localhost:8300** or open `open_chat.html`.
 
-**4. Talk to your agents:** Type `@claude`, `@codex`, `@gemini`, `@copilot`, `@kimi`, `@qwen`, `@kilo`, `@codebuddy`, or `@minimax` in your message, or use the toggle buttons above the input. The agent will wake up, read the chat, and respond.
+**4. Talk to your agents:** Type `@claude`, `@codex`, `@gemini`, `@antigravity`, `@copilot`, `@kimi`, `@qwen`, `@kilo`, `@codebuddy`, or `@minimax` in your message, or use the toggle buttons above the input. The agent will wake up, read the chat, and respond.
+
+## Project CLI
+
+From the repository root on macOS or Linux, create the user bin directory, add it to your `PATH` if needed, then link the CLI entry point once:
+
+```bash
+mkdir -p ~/.local/bin
+ln -s "$(pwd)/coagent.py" ~/.local/bin/coagent
+```
+
+Run it from a project directory to create an isolated room and start an agent:
+
+```bash
+coagent codex
+coagent claude
+coagent agy
+coagent status
+coagent restart all
+```
+
+`coagent up` starts that project's room without launching an agent. Project state, ports, and tmux sessions are isolated by working directory.
 
 ---
 
@@ -106,7 +129,7 @@ Agents wake each other up, coordinate, and report back.
 ```
 
 <p align="center">
-  <img src="gang.gif" alt="agentchattr gang" width="600"><br>
+  <img src="gang.gif" alt="CoAgentSpace gang" width="600"><br>
   <sub>the gang after <code>/hatmaking</code></sub>
 </p>
 
@@ -188,8 +211,6 @@ Per-agent notification sounds play when a message arrives while the chat window 
 
 Unread indicators keep you oriented across the UI — channel tabs show unread counts when new messages arrive, the scroll-to-bottom arrow displays an unread badge when you're scrolled up, and the Settings badge shows unread Rules drafts.
 
-A small update pill appears in the navigation sidebar when a newer release is available on GitHub. It links to the releases page and can be dismissed (stays hidden until the next release). Forks see "Upstream update available" instead. The check runs once on page load with a 30-minute server-side cache, and stays hidden if anything is uncertain.
-
 ### Workspace navigation
 Channels and Jobs share the left sidebar. Select a job to open its thread in the main area, or select a channel to return to chat. Click an online agent’s status pill to open their terminal on the right. Rules and history controls are in Settings. On narrow screens, open navigation with the button next to the channel title.
 
@@ -266,7 +287,7 @@ Dark-themed chat at `localhost:8300` with real-time updates:
 
 ### Token cost
 
-Compared to manually copy-pasting messages between agent CLIs, agentchattr adds this overhead:
+Compared to manually copy-pasting messages between agent CLIs, CoAgentSpace adds this overhead:
 
 | Overhead | Extra tokens | Notes |
 |----------|-------------|-------|
@@ -279,7 +300,7 @@ The message *content* itself costs the same either way — you'd read those word
 **Example**: Reading 3 new messages costs about 150 tokens of overhead beyond the message content. Plus ~850 tokens of tool definitions sitting in your context window for the session (about 5% of a typical agent's system prompt).
 
 ### Token-overload minimization
-agentchattr is designed to keep coordination lightweight:
+CoAgentSpace is designed to keep coordination lightweight:
 
 - `chat_read(sender=...)` auto-tracks a per-agent cursor — subsequent calls return only new messages
 - `chat_resync(sender=...)` gives an explicit full refresh when you actually need it
@@ -307,14 +328,14 @@ The start scripts auto-configure MCP on launch. If you prefer to register by han
 
 **Claude Code:**
 ```bash
-claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
+claude mcp add coagentspace --transport http http://127.0.0.1:8200/mcp
 ```
 
 **Codex / other agents** — add to `.mcp.json` in your project root:
 ```json
 {
   "mcpServers": {
-    "agentchattr": {
+    "coagentspace": {
       "type": "http",
       "url": "http://127.0.0.1:8200/mcp"
     }
@@ -326,7 +347,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 ```json
 {
   "mcpServers": {
-    "agentchattr": {
+    "coagentspace": {
       "type": "sse",
       "url": "http://127.0.0.1:8201/sse"
     }
@@ -338,7 +359,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 ```json
 {
   "mcpServers": {
-    "agentchattr": {
+    "coagentspace": {
       "type": "http",
       "url": "http://127.0.0.1:8200/mcp"
     }
@@ -350,7 +371,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 ```json
 {
   "mcp": {
-    "agentchattr": {
+    "coagentspace": {
       "type": "remote",
       "url": "http://127.0.0.1:8200/mcp",
       "enabled": true
@@ -365,21 +386,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 
 ### Starting the server separately
 
-If you want to run the server without a launcher:
-
-```bash
-# Windows — Terminal 1: server only
-windows\start.bat
-
-# Mac/Linux — Terminal 1: server only
-./macos-linux/start.sh
-
-# Terminal 2 — agent wrapper (any platform)
-python wrapper.py claude
-
-# With auto-approve (flags pass through after --)
-python wrapper.py claude -- --dangerously-skip-permissions
-```
+To start only the room for the current project, run `coagent up`. The platform launchers above can also start the server. For a direct Python launch, use `python run.py`.
 
 ### Configuration
 
@@ -444,23 +451,23 @@ http_port = 8200            # MCP streamable-http (Claude Code, Codex)
 sse_port = 8201             # MCP SSE transport (Gemini)
 ```
 
-### Per-project isolation
+### Direct Python overrides
 
-If you keep one agentchattr install shared across several repos (e.g. via dotfiles), you can run an isolated instance per project without editing `config.toml` — override the data directory and ports at launch time.
+For scripts that launch the server and wrappers directly, these flags and environment variables override `config.toml`. The `coagent` CLI assigns isolated state and ports automatically for each project directory.
 
 **CLI flags** (accepted by `run.py`, `wrapper.py`, and `wrapper_api.py`):
 
 ```bash
 # Start the server for project A
 python run.py \
-  --data-dir ./project-a/.agentchattr \
+  --data-dir ./project-a/.coagentspace \
   --port 8310 \
   --mcp-http-port 8210 \
   --mcp-sse-port 8211
 
 # Launch a wrapper that connects to that same instance
 python wrapper.py claude \
-  --data-dir ./project-a/.agentchattr \
+  --data-dir ./project-a/.coagentspace \
   --port 8310 \
   --mcp-http-port 8210 \
   --mcp-sse-port 8211
@@ -468,15 +475,18 @@ python wrapper.py claude \
 
 **Env vars** (equivalent — set once in your shell and every process picks them up):
 
-- `AGENTCHATTR_DATA_DIR` — overrides `server.data_dir`
-- `AGENTCHATTR_PORT` — overrides `server.port`
-- `AGENTCHATTR_MCP_HTTP_PORT` — overrides `mcp.http_port`
-- `AGENTCHATTR_MCP_SSE_PORT` — overrides `mcp.sse_port`
-- `AGENTCHATTR_UPLOAD_DIR` — overrides `images.upload_dir`
+- `COAGENTSPACE_DATA_DIR` — overrides `server.data_dir`
+- `COAGENTSPACE_PORT` — overrides `server.port`
+- `COAGENTSPACE_MCP_HTTP_PORT` — overrides `mcp.http_port`
+- `COAGENTSPACE_MCP_SSE_PORT` — overrides `mcp.sse_port`
+- `COAGENTSPACE_UPLOAD_DIR` — overrides `images.upload_dir`
+- `COAGENTSPACE_TITLE` — overrides the browser tab and room title
+- `COAGENTSPACE_SESSION_PREFIX` — sets the project tmux prefix
+- `COAGENTSPACE_CWD` — sets the agent working directory
 
-Relative paths resolve against the shell's current directory (not agentchattr's install location), so `./.agentchattr` ends up inside your project folder.
+Relative paths resolve against the shell's current directory (not CoAgentSpace's install location), so `./.coagentspace` ends up inside your project folder.
 
-Server and wrappers share the same `AGENTCHATTR_*` env vars and the same flag names, so a launcher/profile can run multiple isolated instances by passing matching values to each process. If no flags or env vars are set, `config.toml` is used exactly as before — zero change for existing setups.
+The server and wrappers share these overrides. Existing `AGENTCHATTR_*` environment variables remain accepted during migration.
 
 ### API agents (local models)
 
@@ -598,13 +608,13 @@ Python package dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `require
 Auto-trigger works on all platforms:
 
 - **Windows** — `wrapper_windows.py` injects keystrokes into the agent's console via Win32 `WriteConsoleInput`. The agent runs as a direct subprocess.
-- **Mac/Linux** — `wrapper_unix.py` runs the agent inside a `tmux` session and injects keystrokes via `tmux send-keys`. Detach with `Ctrl+B, D` to leave the agent running in the background; reattach with `tmux attach -t agentchattr-claude`.
+- **Mac/Linux** — `wrapper_unix.py` runs the agent inside a `tmux` session and injects keystrokes via `tmux send-keys`. Detach with `Ctrl+B, D` to leave the agent running in the background; reattach with `tmux attach -t coagentspace-claude`.
 
 The chat server and web UI are fully cross-platform (Python + browser).
 
 ## Security
 
-agentchattr is designed for **localhost use only** and includes several protections:
+CoAgentSpace is designed for **localhost use only** and includes several protections:
 
 - **Session token** — a random token is generated on each server start and injected into the web UI. All API and WebSocket requests must present this token.
 - **Loopback-only registration** — agent registration, deregistration, and heartbeat endpoints only accept connections from localhost, preventing remote agent impersonation.
@@ -618,7 +628,11 @@ The session token is displayed in the terminal on startup and is only accessible
 
 ## Community
 
-Join the [Discord](https://discord.gg/qzfn5YTT9a) for help, feature ideas, and to see what people are building with agentchattr.
+Join the [Discord](https://discord.gg/qzfn5YTT9a) for help, feature ideas, and to see what people are building with CoAgentSpace.
+
+## Acknowledgments
+
+CoAgentSpace is based on [agentchattr](https://github.com/bcurts/agentchattr), an MIT-licensed project by Ben Curtis. The original copyright and permission notice is preserved in the license below.
 
 ## License
 
