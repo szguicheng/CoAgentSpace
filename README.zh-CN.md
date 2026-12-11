@@ -1,4 +1,4 @@
-# <img src="static/logo.png" alt="" width="32"> CoAgentSpace
+# <img src="static/app-icon.png" alt="" width="32"> CoAgentSpace
 
 [English](README.md) | 简体中文
 
