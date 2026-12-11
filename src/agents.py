@@ -28,13 +28,16 @@ class AgentTrigger:
             self._retry_watchdog.delivery_failed(name, message_id, job_id)
 
     def get_status(self) -> dict:
-        from mcp_bridge import is_online, is_active, get_role, needs_input, get_error_hint
+        from mcp_bridge import (
+            is_online, is_active, get_role, needs_input, get_error_hint, get_background_task,
+        )
         instances = self._registry.get_all()
         return {
             name: {
                 "available": is_online(name),
                 "busy": is_active(name),
                 "needs_input": needs_input(name),
+                "background_task": get_background_task(name),
                 "error": bool(error_hint := get_error_hint(name)),
                 "error_hint": error_hint,
                 "label": info["label"],

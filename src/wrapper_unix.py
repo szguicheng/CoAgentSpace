@@ -38,6 +38,54 @@ _INPUT_FOOTER_LINE = re.compile(
     r"Use (?:the )?(?:up|down|arrow|↑|↓)|[↑↓].*navigate)",
     re.IGNORECASE,
 )
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_AGY_BG_TASK_RE = re.compile(
+    r"^\s*[●•◉○◐◓◑◒]\s*\[\d{2}:\d{2}(?::\d{2})?\]\s+(.+?)\s+running\s*$",
+    re.IGNORECASE,
+)
+_CLAUDE_OR_CODEX_BG_RE = re.compile(
+    r"(?:^|[·|•●]\s*)"
+    r"(\d+\s+(?:background\s+(?:tasks?|shells?|terminals?|commands?|processes?)|"
+    r"local\s+agents?)(?:\s+running)?|"
+    r"(?:background\s+(?:task|shell|terminal|command|process)\s+running)|"
+    r"running\s+in\s+(?:the\s+)?background)",
+    re.IGNORECASE,
+)
+_BG_TASK_MAX_CHARS = 120
+
+
+def _detect_background_task(captured: str) -> str:
+    """Detect a running background task indicator in the terminal footer."""
+    cleaned = _ANSI_ESCAPE_RE.sub("", captured)
+    lines = [line.strip() for line in cleaned.rstrip().splitlines() if line.strip()]
+    if not lines:
+        return ""
+    footer = lines[-8:]
+
+    agy_tasks: list[str] = []
+    for line in footer:
+        if line[0] in ">❯›":
+            continue
+        match = _AGY_BG_TASK_RE.match(line)
+        if match:
+            task = re.sub(r"\s+", " ", match.group(1)).strip()
+            if task:
+                agy_tasks.append(task)
+    if agy_tasks:
+        summary = agy_tasks[0]
+        if len(agy_tasks) > 1:
+            summary = f"{summary} (+{len(agy_tasks) - 1} more)"
+        return summary[:_BG_TASK_MAX_CHARS]
+
+    for line in reversed(footer):
+        if line[0] in ">❯›":
+            continue
+        match = _CLAUDE_OR_CODEX_BG_RE.search(line)
+        if match:
+            summary = re.sub(r"\s+", " ", match.group(1)).strip()
+            if summary:
+                return summary[:_BG_TASK_MAX_CHARS]
+    return ""
 
 
 def _normalize_pane_line(line: str) -> str:
@@ -226,6 +274,7 @@ def get_activity_checker(session_name, trigger_flag=None, retry_state=None):
                 if retry_state is not None:
                     retry_state["capture_ok"] = False
                     retry_state["needs_input"] = False
+                    retry_state["background_task"] = ""
                     if attempt_id[0] and attempt_id[0] == retry_state.get("retry_id"):
                         retry_state["report"] = (attempt_id[0], "terminal capture unavailable")
                 needs_input_since[0] = None
@@ -235,6 +284,7 @@ def get_activity_checker(session_name, trigger_flag=None, retry_state=None):
                 captured = captured.decode("utf-8", errors="replace")
             if retry_state is not None:
                 retry_state["capture_ok"] = True
+                retry_state["background_task"] = _detect_background_task(captured)
 
             h = hash(captured)
             changed = last_hash[0] is not None and h != last_hash[0]
@@ -278,6 +328,7 @@ def get_activity_checker(session_name, trigger_flag=None, retry_state=None):
             if retry_state is not None:
                 retry_state["capture_ok"] = False
                 retry_state["needs_input"] = False
+                retry_state["background_task"] = ""
                 if attempt_id[0] and attempt_id[0] == retry_state.get("retry_id"):
                     retry_state["report"] = (attempt_id[0], "terminal capture unavailable")
             needs_input_since[0] = None

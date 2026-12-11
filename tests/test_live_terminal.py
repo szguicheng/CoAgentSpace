@@ -33,7 +33,7 @@ class LiveTerminalTests(unittest.TestCase):
                  "agents": {"codex": {}}}, session_token="dashboard",
             )
         bridge = patch.multiple(mcp_bridge, _presence={}, _activity={}, _activity_ts={},
-                                _needs_input_ts={}, _error_hints={})
+                                _needs_input_ts={}, _background_tasks={}, _error_hints={})
         bridge.start()
         self.addCleanup(bridge.stop)
         self.client = TestClient(test_app, base_url="http://127.0.0.1:8300", client=("127.0.0.1", 1234))
@@ -204,6 +204,33 @@ class LiveTerminalTests(unittest.TestCase):
             self.assertTrue(self.client.get("/api/status", headers=self.headers).json()["codex"]["needs_input"])
         with patch("mcp_bridge.monotonic", return_value=120):
             self.assertFalse(self.client.get("/api/status", headers=self.headers).json()["codex"]["needs_input"])
+
+    def test_authenticated_background_task_appears_in_status_and_clears(self):
+        headers = {"Authorization": f"Bearer {self.reg['token']}"}
+        with patch("mcp_bridge.monotonic", return_value=100):
+            response = self.client.post(
+                "/api/heartbeat/codex",
+                json={"active": False, "background_task": "uv run mh run --all"},
+                headers=headers,
+            )
+            self.assertTrue(response.is_success)
+            status = self.client.get("/api/status", headers=self.headers).json()["codex"]
+            self.assertEqual(status["background_task"], "uv run mh run --all")
+            self.client.post(
+                "/api/heartbeat/codex",
+                json={"active": False, "background_task": ""},
+                headers=headers,
+            )
+            status = self.client.get("/api/status", headers=self.headers).json()["codex"]
+            self.assertEqual(status["background_task"], "")
+            self.client.post(
+                "/api/heartbeat/codex",
+                json={"active": False, "background_task": "2 background tasks"},
+                headers=headers,
+            )
+        with patch("mcp_bridge.monotonic", return_value=120):
+            status = self.client.get("/api/status", headers=self.headers).json()["codex"]
+            self.assertEqual(status["background_task"], "")
 
     def test_error_hint_appears_in_status_and_clears_on_activity_or_trigger(self):
         headers = {"Authorization": f"Bearer {self.reg['token']}"}

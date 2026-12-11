@@ -198,6 +198,67 @@ class RetryWrapperTests(unittest.TestCase):
             checker()
             self.assertFalse(retry_state["needs_input"])
 
+    def test_detects_background_task_for_agy_claude_and_codex_footers(self):
+        cases = [
+            (
+                ">\n"
+                "────────────────────────────────────────\n"
+                "● [03:52:38] uv run mh run --all --concurrency 6 --port 8766 running\n"
+                "[Gemini 4 Neon] | meta-honeypot | auto",
+                "uv run mh run --all --concurrency 6 --port 8766",
+            ),
+            (
+                ">\n"
+                "● [03:52:38] uv run mh run --all running\n"
+                "● [03:54:10] pytest -q running\n"
+                "[Gemini 4 Neon] | meta-honeypot",
+                "uv run mh run --all (+1 more)",
+            ),
+            (
+                "❯ \n"
+                "────────────────────────\n"
+                "2 background tasks · ↓ to manage",
+                "2 background tasks",
+            ),
+            (
+                "› \n"
+                "1 background terminal running",
+                "1 background terminal running",
+            ),
+        ]
+        for capture, expected in cases:
+            with self.subTest(expected=expected):
+                retry_state = {"needs_input": False, "background_task": ""}
+                checker = get_activity_checker("agent", retry_state=retry_state)
+                output = SimpleNamespace(stdout=capture.encode(), returncode=0)
+                with patch("wrapper_unix.subprocess.run", return_value=output):
+                    checker()
+                self.assertEqual(retry_state["background_task"], expected)
+
+    def test_background_task_ignores_scrollback_and_clears_when_finished(self):
+        stale_scrollback = (
+            "● [03:52:38] old task running\n"
+            + "\n".join(f"normal line {i}" for i in range(10))
+        )
+        active_bg = SimpleNamespace(
+            stdout=">\n● [03:52:38] uv run pilot running\n[Gemini 4]".encode(),
+            returncode=0,
+        )
+        finished_bg = SimpleNamespace(
+            stdout=">\n[Gemini 4] | idle".encode(),
+            returncode=0,
+        )
+        stale_out = SimpleNamespace(stdout=stale_scrollback.encode(), returncode=0)
+        retry_state = {"needs_input": False, "background_task": ""}
+        checker = get_activity_checker("agent", retry_state=retry_state)
+        with patch("wrapper_unix.subprocess.run", side_effect=[stale_out, active_bg, finished_bg]):
+            checker()
+            self.assertEqual(retry_state["background_task"], "")
+            checker()
+            self.assertEqual(retry_state["background_task"], "uv run pilot")
+            checker()
+            self.assertEqual(retry_state["background_task"], "")
+
     def test_failed_capture_does_not_report_an_error_for_the_attempt(self):
         retry_state = {
             "retry_id": "attempt-1", "report": (None, None),

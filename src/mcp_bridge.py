@@ -31,6 +31,7 @@ _presence: dict[str, float] = {}
 _activity: dict[str, bool] = {}   # True = screen changed on last poll
 _activity_ts: dict[str, float] = {}  # timestamp of last active=True heartbeat
 _needs_input_ts: dict[str, float] = {}
+_background_tasks: dict[str, tuple[str, float]] = {}
 _error_hints: dict[str, str] = {}
 ACTIVITY_TIMEOUT = 8  # auto-expire activity after 8s without a fresh active=True
 _presence_lock = threading.Lock()   # guards presence, activity and pending input
@@ -533,6 +534,8 @@ def migrate_identity(old_name: str, new_name: str):
             _activity_ts[new_name] = _activity_ts.pop(old_name)
         if old_name in _needs_input_ts:
             _needs_input_ts[new_name] = _needs_input_ts.pop(old_name)
+        if old_name in _background_tasks:
+            _background_tasks[new_name] = _background_tasks.pop(old_name)
         if old_name in _error_hints:
             _error_hints[new_name] = _error_hints.pop(old_name)
         _renamed_from.add(old_name)  # suppress leave message for old name
@@ -555,6 +558,7 @@ def purge_identity(name: str):
         _activity.pop(name, None)
         _activity_ts.pop(name, None)
         _needs_input_ts.pop(name, None)
+        _background_tasks.pop(name, None)
         _error_hints.pop(name, None)
     with _cursors_lock:
         _cursors.pop(name, None)
@@ -848,6 +852,36 @@ def waiting_agents() -> set[str]:
             if now - reported >= PRESENCE_TIMEOUT:
                 del _needs_input_ts[name]
         return set(_needs_input_ts)
+
+
+def set_background_task(name: str, task: str) -> bool:
+    clean = " ".join(str(task or "").split())[:120]
+    now = monotonic()
+    with _presence_lock:
+        previous = _background_tasks.get(name)
+        was_task = previous[0] if (previous is not None and now - previous[1] < PRESENCE_TIMEOUT) else ""
+        if clean:
+            _background_tasks[name] = (clean, now)
+        else:
+            _background_tasks.pop(name, None)
+    return was_task != clean
+
+
+def get_background_task(name: str) -> str:
+    with _presence_lock:
+        entry = _background_tasks.get(name)
+        if entry is None or monotonic() - entry[1] >= PRESENCE_TIMEOUT:
+            return ""
+        return entry[0]
+
+
+def background_agents() -> dict[str, str]:
+    now = monotonic()
+    with _presence_lock:
+        for name, (_, reported) in list(_background_tasks.items()):
+            if now - reported >= PRESENCE_TIMEOUT:
+                del _background_tasks[name]
+        return {name: task for name, (task, _) in _background_tasks.items()}
 
 
 def chat_rules(

@@ -337,6 +337,7 @@ def configure(cfg: dict, session_token: str = ""):
 
     _known_active = set()
     _known_waiting = set()
+    _known_background = {}
 
     def _background_checks():
         import time as _time
@@ -458,12 +459,16 @@ def configure(cfg: dict, session_token: str = ""):
                         currently_active -= set(stale_active)
 
                 currently_waiting = mcp_bridge.waiting_agents()
+                currently_background = mcp_bridge.background_agents()
                 if (currently_active != _known_active or _known_online != currently_online
-                        or currently_waiting != _known_waiting):
+                        or currently_waiting != _known_waiting
+                        or currently_background != _known_background):
                     _known_active.clear()
                     _known_active.update(currently_active)
                     _known_waiting.clear()
                     _known_waiting.update(currently_waiting)
+                    _known_background.clear()
+                    _known_background.update(currently_background)
                     if _event_loop:
                         asyncio.run_coroutine_threadsafe(broadcast_status(), _event_loop)
                 _known_online.clear()
@@ -2442,6 +2447,7 @@ async def heartbeat(agent_name: str, request: Request):
     except Exception:
         body = None  # No body = plain heartbeat
     input_changed = False
+    bg_changed = False
     if auth_inst and isinstance(body, dict):
         error_hint = body.get("error_hint")
         if isinstance(error_hint, str) and not body.get("active", False):
@@ -2461,12 +2467,14 @@ async def heartbeat(agent_name: str, request: Request):
                                       pid if type(pid) is int and pid > 0 else None)
         if isinstance(body.get("needs_input"), bool):
             input_changed = mcp_bridge.set_needs_input(current_name, body["needs_input"])
+        if isinstance(body.get("background_task"), str):
+            bg_changed = mcp_bridge.set_background_task(current_name, body["background_task"])
         if isinstance(body.get("active"), bool):
             retry_watchdog.on_activity(
                 current_name, body["active"], body.get("retry_id"), body.get("error_hint"),
             )
     # Immediately broadcast on activity state change (don't wait for background checker)
-    if _activity_changed or input_changed or error_changed:
+    if _activity_changed or input_changed or error_changed or bg_changed:
         await broadcast_status()
     # Return canonical name so wrapper can track renames
     resp = {"ok": True, "name": current_name}

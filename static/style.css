@@ -633,6 +633,10 @@ body.high-contrast {
 .status-role:not([hidden])::after { content: ' ·'; }
 .status-pill.needs-input .status-text,
 .status-pill.has-error .status-text { color: var(--warning); font-weight: 650; }
+.status-pill.background-task:not(.working):not(.needs-input):not(.has-error) .status-text {
+    color: var(--agent-color, #4ade80);
+    font-weight: 600;
+}
 .status-pill.offline { cursor: default; }
 .status-pill.offline .status-label { color: var(--text-dim); }
 .status-pill.terminal-active { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -701,8 +705,29 @@ body.high-contrast {
     50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 28%, transparent); }
 }
 
+.status-pill.background-task:not(.working):not(.needs-input):not(.has-error) {
+    border-color: color-mix(in srgb, var(--agent-color, #4ade80) 45%, var(--border));
+}
+
+.status-pill.background-task:not(.working):not(.needs-input):not(.has-error) .status-dot {
+    background: var(--agent-color, #4ade80);
+    animation: bg-dot-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes bg-dot-pulse {
+    0%, 100% {
+        opacity: 1;
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--agent-color, #4ade80) 45%, transparent);
+    }
+    50% {
+        opacity: 0.55;
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--agent-color, #4ade80) 0%, transparent);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .status-pill.needs-input { animation: none; }
+    .status-pill.needs-input,
+    .status-pill.background-task .status-dot { animation: none; }
 }
 
 @keyframes spin-border {

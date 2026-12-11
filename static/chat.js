@@ -150,6 +150,7 @@ function getAgentPillStatus(pill) {
     if (pill.classList.contains('has-error')) return 'Error';
     if (pill.classList.contains('needs-input')) return 'Waiting for you';
     if (pill.classList.contains('working')) return 'Working';
+    if (pill.classList.contains('background-task')) return 'Background';
     if (pill.classList.contains('available')) return 'Idle';
     return 'Offline';
 }
@@ -166,6 +167,7 @@ function updateAgentPill(name, pill) {
     const shortModel = model.length > 14 ? `${model.slice(0, 13)}…` : model;
     const status = getAgentPillStatus(pill);
     const errorHint = pill.dataset.errorHint || '';
+    const bgTask = pill.dataset.backgroundTask || '';
     const offline = status === 'Offline';
     pill.querySelector('.status-label').textContent = label;
     pill.querySelector('.status-role').textContent = agyModel || (model ? `${shortModel} · ${effort}` : role);
@@ -182,11 +184,16 @@ function updateAgentPill(name, pill) {
             ? 'offline'
             : status === 'Waiting for you'
                 ? 'waiting for your input · click to open the live terminal'
-                : 'click for live terminal · shift-click for settings';
+                : status === 'Background'
+                    ? `${bgTask || 'background task running'} · click for live terminal`
+                    : (bgTask
+                        ? `bg: ${bgTask} · click for live terminal`
+                        : 'click for live terminal · shift-click for settings');
     pill.title = `@${name}${role && modelEffort ? ` · Role: ${role}` : ''}${modelEffort ? ` · Model${agyModel ? '' : ' · effort'}: ${modelEffort}` : ''} · ${status} · ${statusHint}`;
     pill.setAttribute('aria-label', label + (role ? ', ' + role : '') +
         (modelEffort ? ', ' + modelEffort : '') + '. ' + status + '. ' +
         (status === 'Error' ? (errorHint ? 'Error: ' + errorHint + '. ' : '') : '') +
+        (bgTask ? 'Background task: ' + bgTask + '. ' : '') +
         (status === 'Pending'
             ? 'Shift-click to set up this agent.'
             : offline
@@ -1751,6 +1758,10 @@ function buildStatusPills() {
         if (cfg.state === 'pending') pill.classList.add('pending');
         else pill.classList.add('offline');
         if (needsInputByAgent[name] || cfg.needs_input) pill.classList.add('needs-input');
+        if (cfg.background_task) {
+            pill.classList.add('background-task');
+            pill.dataset.backgroundTask = cfg.background_task;
+        }
         pill.id = `status-${name}`;
         pill.setAttribute('role', 'button');
         pill.style.setProperty('--agent-color', colorOverrides[name] || cfg.color || '#4ade80');
@@ -2358,8 +2369,13 @@ function updateStatus(data) {
         const pending = pill.classList.contains('pending');
         const needsInput = online && !pending && info.needs_input === true;
         const hasError = online && !pending && info.error === true;
+        const bgTask = (online && !pending && typeof info.background_task === 'string')
+            ? info.background_task.trim()
+            : '';
         pill.classList.toggle('has-error', hasError);
         pill.dataset.errorHint = hasError ? (info.error_hint || '') : '';
+        pill.classList.toggle('background-task', !!bgTask);
+        pill.dataset.backgroundTask = bgTask;
 
         const color = colorOverrides[name] || info.color;
         if (color) pill.style.setProperty('--agent-color', color);

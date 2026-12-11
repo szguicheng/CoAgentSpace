@@ -1106,6 +1106,7 @@ def main():
     _retry_state = {
         "retry_id": None, "report": (None, None), "prompt": "",
         "capture_ok": False, "baseline_ready": threading.Event(), "needs_input": False,
+        "background_task": "",
         "idle_reported": threading.Event(), "generation": 0, "pending_reports": [],
     }
     _watcher_retry_state = None if sys.platform == "win32" else _retry_state
@@ -1160,6 +1161,7 @@ def main():
         last_report = None
         last_idle_generation = None
         last_needs_input = None
+        last_background_task = None
         reports_needs_input = sys.platform != "win32"
         REPORT_INTERVAL = 3  # re-send state every 3s while active (keeps server lease fresh)
         while True:
@@ -1174,6 +1176,8 @@ def main():
                 report = _retry_state["report"]
                 needs_input = bool(_retry_state.get("needs_input", False))
                 needs_input_changed = reports_needs_input and needs_input != last_needs_input
+                background_task = str(_retry_state.get("background_task", "") or "")
+                bg_changed = reports_needs_input and background_task != last_background_task
                 pending_reports = _retry_state["pending_reports"]
                 current_report_pending = (
                     report[1]
@@ -1198,6 +1202,7 @@ def main():
                     or (not active and (current_report_pending or pending_report))
                     or idle_ack_pending
                     or needs_input_changed
+                    or bg_changed
                 )
                 if should_send:
                     current_name, _ = get_identity()
@@ -1206,6 +1211,7 @@ def main():
                     heartbeat = {"active": active}
                     if reports_needs_input:
                         heartbeat["needs_input"] = needs_input
+                        heartbeat["background_task"] = background_task
                     if retry_id:
                         heartbeat["retry_id"] = retry_id
                     report_to_send = pending_report or (report if current_report_pending else None)
@@ -1224,6 +1230,7 @@ def main():
                     last_report_time = now
                     if reports_needs_input:
                         last_needs_input = needs_input
+                        last_background_task = background_task
                     if not active and report_to_send:
                         if pending_report == report_to_send and _retry_state["pending_reports"][:1] == [pending_report]:
                             _retry_state["pending_reports"].pop(0)
