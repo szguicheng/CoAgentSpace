@@ -1274,6 +1274,8 @@ def main():
     # Windows-only injection tuning (no-op on other platforms).
     if sys.platform == "win32":
         run_kwargs["enter_backend"] = agent_cfg.get("enter_backend", "console_input")
+        if args.launcher_state:
+            run_kwargs["stop_file"] = args.launcher_state.with_suffix(".stop")
     if sys.platform != "win32":
         run_kwargs["session_name"] = unix_session_name
 

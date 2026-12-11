@@ -27,7 +27,7 @@ from config_loader import tmux_room_prefix
 from agy_workspace import cleanup_legacy_mcp_config, cleanup_workspace_plugin
 
 COAGENTSPACE_ROOT = Path(__file__).resolve().parent
-VENV_PYTHON = COAGENTSPACE_ROOT / ".venv" / "bin" / "python"
+IS_WINDOWS = sys.platform == "win32"
 PROJECTS_ROOT = COAGENTSPACE_ROOT / "data" / "projects"
 
 WEB_PORT_BASE = 18300
@@ -39,6 +39,11 @@ BUILTIN_COMMANDS = {"up", "open", "status", "ls", "attach", "stop", "restart", "
 AGENT_ALIASES = {
     "agy": "antigravity",
 }
+
+
+def _venv_python() -> Path:
+    venv = COAGENTSPACE_ROOT / ".venv"
+    return venv / "Scripts" / "python.exe" if IS_WINDOWS else venv / "bin" / "python"
 
 
 def _resolve_agent(name: str) -> str:
@@ -145,7 +150,8 @@ def _write_instance_state(path: Path, state: dict) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    os.chmod(temporary, 0o600)
+    if not IS_WINDOWS:
+        os.chmod(temporary, 0o600)
     temporary.replace(path)
 
 
@@ -175,7 +181,7 @@ def _wrapper_command(
     label: str | None = None, no_restart: bool = False, restart_state: dict | None = None,
 ) -> list[str]:
     cmd = [
-        str(VENV_PYTHON), str(COAGENTSPACE_ROOT / "wrapper.py"), agent,
+        str(_venv_python()), str(COAGENTSPACE_ROOT / "wrapper.py"), agent,
         "--cwd", meta["project_dir"],
         "--data-dir", meta["data_dir"],
         "--upload-dir", meta["upload_dir"],
@@ -191,7 +197,7 @@ def _wrapper_command(
         if not _is_default_instance_name(restart_state.get("name", ""), agent, slot):
             cmd.extend(["--restart-name", restart_state["name"]])
         session_name = restart_state.get("tmux_session")
-        if session_name and session_name.startswith(_project_tmux_prefix(meta)):
+        if not IS_WINDOWS and session_name and session_name.startswith(_project_tmux_prefix(meta)):
             cmd.extend(["--tmux-session-name", session_name])
     if label:
         cmd.extend(["--label", label])
@@ -204,6 +210,8 @@ def _wrapper_command(
 
 
 def _legacy_instance_state(meta: dict, agent: str) -> dict | None:
+    if IS_WINDOWS:
+        return None
     target = _resolve_agent(agent)
     base, slot = _parse_instance_selector(target)
     instances = _registry_instances(meta)
@@ -280,7 +288,7 @@ def _stop_single_agent(meta: dict, agent: str, state: dict | None = None) -> Non
     if not selected:
         raise RuntimeError(f"No running or saved instance matches '{agent}'.")
 
-    session = selected.get("tmux_session")
+    session = None if IS_WINDOWS else selected.get("tmux_session")
     pid = selected.get("pid")
     legacy_pids = selected.get("legacy_pids", [])
     if pid and not _pid_matches_wrapper(pid, selected.get("base", _resolve_agent(agent)), meta):
@@ -291,11 +299,14 @@ def _stop_single_agent(meta: dict, agent: str, state: dict | None = None) -> Non
         selected.get("identity_id") and (process_running or session_running) and _server_running(meta)
     )
     if process_running:
-        try:
-            os.kill(pid, signal.SIGTERM)
-            print(f"  Stopping {selected.get('name', agent)} wrapper PID {pid}")
-        except OSError:
-            pass
+        if IS_WINDOWS:
+            _request_windows_agent_stop(meta, pid)
+        else:
+            try:
+                os.kill(pid, signal.SIGTERM)
+                print(f"  Stopping {selected.get('name', agent)} wrapper PID {pid}")
+            except OSError:
+                pass
     elif session_running:
         subprocess.run(["tmux", "kill-session", "-t", "=" + session], capture_output=True)
         print(f"  Killed tmux session: {session}")
@@ -348,6 +359,17 @@ def _is_port_open(port: int) -> bool:
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
+    if IS_WINDOWS:
+        import _winapi
+
+        try:
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
+        except OSError:
+            return False
+        try:
+            return _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_TIMEOUT
+        finally:
+            _winapi.CloseHandle(handle)
     try:
         os.kill(pid, 0)
         return True
@@ -407,7 +429,46 @@ def _live_wrapper_pids(agent: str, meta: dict) -> list[int]:
 
 
 def _pid_matches_wrapper(pid: int, agent: str, meta: dict) -> bool:
+    if IS_WINDOWS:
+        return _windows_process_matches(pid, [
+            str(COAGENTSPACE_ROOT / "wrapper.py"), agent, "--cwd", meta["project_dir"],
+            "--data-dir", meta["data_dir"],
+        ])
     return _command_matches_wrapper(_process_argv(pid), agent, meta)
+
+
+def _windows_process_matches(pid: int, arguments: list[str]) -> bool:
+    if not _pid_alive(pid):
+        return False
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+         "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+         f'$line = (Get-CimInstance Win32_Process -Filter "ProcessId = {pid:d}").CommandLine; '
+         "[Console]::Write([string]$line)"],
+        capture_output=True, encoding="utf-8", errors="replace",
+        creationflags=subprocess.CREATE_NO_WINDOW, timeout=10,
+    )
+    if result.returncode:
+        raise RuntimeError(f"Could not inspect Windows process PID {pid}.")
+    command = f" {result.stdout.strip()} "
+    return f" {subprocess.list2cmdline(arguments)} " in command
+
+
+def _request_windows_agent_stop(meta: dict, pid: int) -> None:
+    for path, state in _instance_states(meta):
+        if state.get("pid") == pid:
+            path.with_suffix(".stop").touch()
+            return
+    raise RuntimeError(f"No launcher state for Windows wrapper PID {pid}.")
+
+
+def _stop_windows_process(pid: int) -> None:
+    result = subprocess.run(
+        ["taskkill.exe", "/PID", str(pid), "/T", "/F"], capture_output=True,
+        creationflags=subprocess.CREATE_NO_WINDOW, timeout=10,
+    )
+    if result.returncode and _pid_alive(pid):
+        raise RuntimeError(f"Could not stop Windows process tree for PID {pid}.")
 
 
 def _legacy_launch_options(pid: int, agent: str, meta: dict) -> dict:
@@ -491,7 +552,16 @@ def _save_meta(meta: dict) -> None:
 
 def _server_running(meta: dict) -> bool:
     pid = _read_pid(Path(meta["root"]) / "server.pid")
-    return bool(pid and _pid_alive(pid) and _is_port_open(meta["port"]))
+    running = bool(pid and _pid_alive(pid) and _is_port_open(meta["port"]))
+    if running and IS_WINDOWS:
+        return _windows_server_matches(pid, meta)
+    return running
+
+
+def _windows_server_matches(pid: int, meta: dict) -> bool:
+    return _windows_process_matches(pid, [
+        str(COAGENTSPACE_ROOT / "run.py"), "--data-dir", meta["data_dir"],
+    ])
 
 
 def _ensure_free_ports(meta: dict) -> dict:
@@ -517,8 +587,9 @@ def _start_server(meta: dict) -> bool:
     if _server_running(meta):
         return False
 
-    if not VENV_PYTHON.exists():
-        print(f"Error: CoAgentSpace venv not found at {VENV_PYTHON}", file=sys.stderr)
+    python = _venv_python()
+    if not python.exists():
+        print(f"Error: CoAgentSpace venv not found at {python}", file=sys.stderr)
         sys.exit(1)
 
     meta = _ensure_free_ports(meta)
@@ -529,7 +600,7 @@ def _start_server(meta: dict) -> bool:
     pid_file = proj_root / "server.pid"
 
     cmd = [
-        str(VENV_PYTHON),
+        str(python),
         str(COAGENTSPACE_ROOT / "run.py"),
         "--data-dir", meta["data_dir"],
         "--upload-dir", meta["upload_dir"],
@@ -540,6 +611,9 @@ def _start_server(meta: dict) -> bool:
         "--session-prefix", meta["session_prefix"],
     ]
 
+    process_options = (
+        {"creationflags": subprocess.CREATE_NO_WINDOW} if IS_WINDOWS else {"start_new_session": True}
+    )
     with open(log_file, "ab") as lf:
         proc = subprocess.Popen(
             cmd,
@@ -547,7 +621,7 @@ def _start_server(meta: dict) -> bool:
             stdin=subprocess.DEVNULL,
             stdout=lf,
             stderr=subprocess.STDOUT,
-            start_new_session=True,
+            **process_options,
         )
 
     pid_file.write_text(f"{proc.pid}\n", encoding="utf-8")
@@ -565,7 +639,9 @@ def _start_server(meta: dict) -> bool:
 
 
 def _open_browser(url: str) -> None:
-    if sys.platform == "darwin":
+    if IS_WINDOWS:
+        os.startfile(url)
+    elif sys.platform == "darwin":
         subprocess.run(["open", url], check=False)
     else:
         subprocess.run(["xdg-open", url], check=False)
@@ -590,6 +666,16 @@ def _list_tmux_sessions(prefix: str | None = None) -> list[str]:
 
 
 def _stop_project(meta: dict) -> None:
+    if IS_WINDOWS:
+        for _, state in _instance_states(meta):
+            pid = state.get("pid")
+            if pid and _pid_alive(pid):
+                _stop_single_agent(meta, state.get("name") or state["base"], state)
+        _stop_server(meta)
+        cleanup_workspace_plugin(Path(meta["project_dir"]))
+        cleanup_legacy_mcp_config(meta.get("mcp_http_port"))
+        return
+
     proj_root = Path(meta["root"])
     prefix = _project_tmux_prefix(meta)
 
@@ -625,7 +711,17 @@ def _stop_server(meta: dict) -> None:
     proj_root = Path(meta["root"])
     pid_file = proj_root / "server.pid"
     spid = _read_pid(pid_file)
-    if spid and _pid_alive(spid):
+    if IS_WINDOWS:
+        if spid and _windows_server_matches(spid, meta):
+            _stop_windows_process(spid)
+            ports = (meta["port"], meta["mcp_http_port"], meta["mcp_sse_port"])
+            deadline = time.monotonic() + 5
+            while any(_is_port_open(port) for port in ports):
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"Server PID {spid} did not release the project ports.")
+                time.sleep(0.15)
+            print(f"  Stopped server PID {spid} (port {meta['port']})")
+    elif spid and _pid_alive(spid):
         try:
             os.kill(spid, signal.SIGTERM)
             for _ in range(20):
@@ -645,10 +741,22 @@ def _stop_server(meta: dict) -> None:
     pid_file.unlink(missing_ok=True)
 
 
+def _project_sessions(meta: dict, agent: str = "") -> list[str]:
+    if not IS_WINDOWS:
+        return _list_tmux_sessions(_project_tmux_prefix(meta) + agent)
+    names = {inst.get("identity_id"): name for name, inst in _registry_instances(meta).items()}
+    return [
+        f"{names.get(state.get('identity_id'), state.get('name') or state['base'])} (PID {pid})"
+        for _, state in _instance_states(meta)
+        if (not agent or state.get("base") == agent) and (pid := state.get("pid"))
+        and _pid_matches_wrapper(pid, state["base"], meta)
+    ]
+
+
 def _cmd_status(current_meta: dict) -> None:
     print(f"Current project: {current_meta['project_dir']}")
     cur_running = _server_running(current_meta)
-    cur_sessions = _list_tmux_sessions(_project_tmux_prefix(current_meta))
+    cur_sessions = _project_sessions(current_meta)
     print(f"  URL:      http://127.0.0.1:{current_meta['port']} ({'RUNNING' if cur_running else 'stopped'})")
     print(f"  MCP:      http={current_meta['mcp_http_port']} sse={current_meta['mcp_sse_port']}")
     print(f"  Data:     {current_meta['data_dir']}")
@@ -664,7 +772,7 @@ def _cmd_status(current_meta: dict) -> None:
         except Exception:
             continue
         running = _server_running(m)
-        sessions = _list_tmux_sessions(_project_tmux_prefix(m))
+        sessions = _project_sessions(m)
         if running or sessions:
             rows.append((m, running, sessions))
 
@@ -673,11 +781,15 @@ def _cmd_status(current_meta: dict) -> None:
         for m, running, sessions in rows:
             state = "RUNNING" if running else "server-down"
             sess_str = ", ".join(sessions) if sessions else "-"
-            print(f"  - {m['title']}  http://127.0.0.1:{m['port']}  [{state}]  tmux: {sess_str}")
+            terminal = "console" if IS_WINDOWS else "tmux"
+            print(f"  - {m['title']}  http://127.0.0.1:{m['port']}  [{state}]  {terminal}: {sess_str}")
             print(f"    dir: {m['project_dir']}")
 
 
 def _cmd_attach(meta: dict, agent: str | None) -> None:
+    if IS_WINDOWS:
+        print("Agents on Windows run in native console windows. Switch to the agent's console.")
+        sys.exit(1)
     prefix = _project_tmux_prefix(meta)
     sessions = _list_tmux_sessions(prefix)
     if not sessions:
@@ -734,13 +846,13 @@ def _cmd_agent(
 
     # The project runtime plugin is shared by every Antigravity process in this project.
     if agent == "antigravity":
-        sessions = _list_tmux_sessions(_project_tmux_prefix(meta) + "antigravity")
+        sessions = _project_sessions(meta, agent)
         if sessions:
-            print(
-                f"Antigravity (agy) is already running in this project ({meta['title']}).\n"
-                f"  Active tmux: {', '.join(sessions)}\n"
-                "  Attach with: coagent attach agy"
-            )
+            print(f"Antigravity (agy) is already running in this project ({meta['title']}).")
+            if IS_WINDOWS:
+                print(f"  Active console: {', '.join(sessions)}")
+            else:
+                print(f"  Active tmux: {', '.join(sessions)}\n  Attach with: coagent attach agy")
             return
 
     newly_started = _start_server(meta)
@@ -762,10 +874,35 @@ def _cmd_agent(
         "label": label,
         "no_restart": no_restart,
     })
+    if IS_WINDOWS:
+        state.pop("pid", None)
+        state_path.with_suffix(".stop").unlink(missing_ok=True)
     _write_instance_state(state_path, state)
     cmd = _wrapper_command(meta, agent, state_path, passthrough, label, no_restart, restart_state)
 
-    if detached:
+    if IS_WINDOWS:
+        proc = subprocess.Popen(cmd, cwd=str(COAGENTSPACE_ROOT), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        time.sleep(1.5)
+        if proc.poll() is not None:
+            raise RuntimeError(f"{agent} wrapper exited early (code {proc.returncode}).")
+        # A Windows venv can launch the real interpreter as a child of its redirector.
+        current = json.loads(state_path.read_text("utf-8"))
+        pid = current.get("pid", proc.pid)
+        pid_file = state_path.parent / f"wrapper-{agent}-{pid}.pid"
+        pid_file.write_text(f"{pid}\n", encoding="utf-8")
+        print(f"  Started {agent} in a native console (wrapper PID {pid}).")
+        if not detached:
+            try:
+                code = proc.wait()
+            except KeyboardInterrupt:
+                state_path.with_suffix(".stop").touch()
+                proc.wait()
+                raise SystemExit(130)
+            finally:
+                pid_file.unlink(missing_ok=True)
+            if code:
+                raise SystemExit(code)
+    elif detached:
         proj_root = Path(meta["root"])
         log_file = proj_root / f"wrapper-{agent}.log"
         with open(log_file, "ab") as lf:
@@ -789,7 +926,7 @@ def _cmd_agent(
             print(f"  Attach anytime: coagent attach {agent}  (tmux: {', '.join(sessions)})")
         print(f"  Logs: {log_file}")
     else:
-        os.execv(str(VENV_PYTHON), cmd)
+        os.execv(cmd[0], cmd)
 
 
 def _cmd_stop_agent(meta: dict, agent: str) -> None:
@@ -839,17 +976,22 @@ def _refresh_cli_session(path: Path, state: dict, *, fresh: bool = False) -> dic
 
 def _cmd_restart_all(meta: dict) -> None:
     # Only instances with a live wrapper or tmux session; stale instance-*.json records are skipped.
-    sessions = _list_tmux_sessions()
+    sessions = set() if IS_WINDOWS else _list_tmux_sessions()
+    registered_names = (
+        {inst.get("identity_id"): name for name, inst in _registry_instances(meta).items()}
+        if IS_WINDOWS else {}
+    )
     # Stale records of one agent share its tmux session name: keep one per name, a live pid wins.
-    by_name: dict[str, tuple[int, Path, dict]] = {}
+    by_instance: dict[str, tuple[int, Path, dict]] = {}
     for path, state in _instance_states(meta):
         pid_live = bool(state.get("pid") and _pid_alive(state["pid"])
                         and _pid_matches_wrapper(state["pid"], state.get("base", ""), meta))
         rank = 2 if pid_live else 1 if state.get("tmux_session") in sessions else 0
-        name = state.get("name") or state["base"]
-        if rank and rank > by_name.get(name, (0,))[0]:
-            by_name[name] = (rank, path, state)
-    live = [(path, state) for _, path, state in by_name.values()]
+        name = registered_names.get(state.get("identity_id"), state.get("name") or state["base"])
+        key = f"{state['base']}-{state.get('slot')}" if IS_WINDOWS else name
+        if rank and rank > by_instance.get(key, (0,))[0]:
+            by_instance[key] = (rank, path, {**state, "name": name} if IS_WINDOWS else state)
+    live = [(path, state) for _, path, state in by_instance.values()]
     # Stop agents against the old server first: right after a server restart their
     # tokens are stale, so a shutdown deregister fails and the slot stays taken (409).
     for _, state in live:
@@ -875,14 +1017,15 @@ def _cmd_restart_server(meta: dict) -> None:
 
 
 def _print_help() -> None:
+    attach = "Switch to the agent's native console" if IS_WINDOWS else "Attach to project's tmux agent session"
     print(
-        """coagent — Multi-project isolated launcher for CoAgentSpace
+        f"""coagent — Multi-project isolated launcher for CoAgentSpace
 
 Usage:
   coagent [-C <dir>] <agent> [-d|--detach] [--no-open] [--label NAME] [cli args...]
   coagent [-C <dir>] up | open            Start server for project and open Web UI
   coagent [-C <dir>] status | ls          Show current & all active project rooms
-  coagent [-C <dir>] attach [agent]       Attach to project's tmux agent session
+  coagent [-C <dir>] attach [agent]       {attach}
   coagent [-C <dir>] stop [agent|--all]   Stop one agent, project, or all projects
   coagent [-C <dir>] restart <agent> [--new]
                                         Restart an agent; --new starts a fresh CLI session
@@ -908,6 +1051,8 @@ Examples:
   coagent stop                            # Shut down current project's room & agents
 """
     )
+    if IS_WINDOWS:
+        print("On Windows, switch to the agent's console directly. Use -d to return without waiting for it to exit.")
 
 
 def main() -> None:
@@ -947,14 +1092,19 @@ def main() -> None:
         _cmd_attach(meta, rest[0] if rest else None)
     elif cmd == "stop":
         if "--all" in rest:
+            failures = False
             if PROJECTS_ROOT.exists():
                 for meta_file in sorted(PROJECTS_ROOT.glob("*/meta.json")):
                     try:
                         m = json.loads(meta_file.read_text(encoding="utf-8"))
                         print(f"Stopping {m['title']} ({m['project_dir']})...")
                         _stop_project(m)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        if IS_WINDOWS:
+                            print(f"Could not stop project {meta_file.parent.name}: {exc}", file=sys.stderr)
+                            failures = True
+            if failures:
+                sys.exit(1)
             print("All CoAgentSpace project instances stopped.")
         elif rest:
             _cmd_stop_agent(meta, rest[0])

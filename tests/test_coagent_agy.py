@@ -11,6 +11,7 @@ import coagent
 
 class CoagentAntigravityLaunchTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(mock.patch.object(coagent, "IS_WINDOWS", False))
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)

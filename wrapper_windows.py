@@ -428,7 +428,7 @@ def _vt_keepalive_thread():
     t.start()
 
 
-def run_agent(command, extra_args, cwd, env, queue_file, agent, no_restart, start_watcher, strip_env=None, pid_holder=None, session_name=None, inject_env=None, inject_delay: float = 0.3, enter_backend: str = "console_input", cli_session=None):
+def run_agent(command, extra_args, cwd, env, queue_file, agent, no_restart, start_watcher, strip_env=None, pid_holder=None, session_name=None, inject_env=None, inject_delay: float = 0.3, enter_backend: str = "console_input", cli_session=None, stop_file=None):
     """Run agent as a direct subprocess, inject via Win32 console."""
     # Newer codex/claude/etc TUIs require VT processing on the parent console;
     # without this, ANSI escape sequences leak as text into the terminal.
@@ -440,7 +440,8 @@ def run_agent(command, extra_args, cwd, env, queue_file, agent, no_restart, star
         env = {**env, **inject_env}
     start_watcher(lambda text: inject(text, delay=inject_delay, enter_backend=enter_backend))
 
-    while True:
+    while not (stop_file and stop_file.exists()):
+        proc = None
         try:
             launch_args = cli_session.arguments(extra_args) if cli_session else extra_args
             started_at = time.time()
@@ -449,6 +450,11 @@ def run_agent(command, extra_args, cwd, env, queue_file, agent, no_restart, star
                 pid_holder[0] = proc.pid
             if cli_session:
                 cli_session.started(started_at)
+            if stop_file:
+                while proc.poll() is None and not stop_file.exists():
+                    time.sleep(0.25)
+                if stop_file.exists():
+                    return
             proc.wait()
             if pid_holder is not None:
                 pid_holder[0] = None
@@ -466,5 +472,14 @@ def run_agent(command, extra_args, cwd, env, queue_file, agent, no_restart, star
         except KeyboardInterrupt:
             break
         finally:
+            if stop_file and proc is not None and proc.poll() is None:
+                # Stop the CLI tree while the wrapper is still able to deregister.
+                result = subprocess.run(
+                    ["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"],
+                    capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                if result.returncode and proc.poll() is None:
+                    proc.terminate()
+                proc.wait()
             if cli_session:
                 cli_session.stopped()
