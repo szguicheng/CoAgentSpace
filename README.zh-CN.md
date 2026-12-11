@@ -26,8 +26,16 @@
   mkdir -p ~/.local/bin
   ln -s "$(pwd)/coagent.py" ~/.local/bin/coagent
   ```
-- **Windows**：将仓库下的 `windows` 目录（内含 `windows\coagent.cmd`）加入系统 `PATH`，即可在 PowerShell 或 CMD 中直接使用 `coagent`（需要 Python 3.11+ 与对应的 Agent CLI）。
-  > Windows 上每个 Agent 运行在独立原生控制台窗口中；传入 `-d` 会让当前终端立即返回，Agent 控制台继续在后台运行，需要查看或操作时直接切换到对应控制台窗口即可。*（注：Windows 原生 `coagent` CLI 已通过单元测试，尚待 Windows 实机验证。）*
+- **Windows（PowerShell）**：在 CoAgentSpace 仓库根目录运行以下命令，将 `windows\`（内含 `coagent.cmd`）加入用户 `PATH`（需要 Python 3.11+ 与对应的 Agent CLI）：
+  ```powershell
+  $winDir = (Resolve-Path ".\windows").Path
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (($userPath -split ';') -notcontains $winDir) {
+    [Environment]::SetEnvironmentVariable("Path", "$userPath;$winDir", "User")
+  }
+  $env:Path += ";$winDir"  # 当前窗口立即生效；新开 PowerShell / CMD 自动生效
+  ```
+  > Windows 上每个 Agent 运行在独立控制台窗口中；传入 `-d` 会让当前终端立即返回，同时保持 Agent 控制台继续运行。
 
 > 首次启动时会自动创建 `.venv` 并安装依赖。
 

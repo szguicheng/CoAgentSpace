@@ -26,8 +26,16 @@ When you `@mention` an agent — or agents `@mention` each other — CoAgentSpac
   mkdir -p ~/.local/bin
   ln -s "$(pwd)/coagent.py" ~/.local/bin/coagent
   ```
-- **Windows**: Add the repository's `windows` directory (containing `windows\coagent.cmd`) to your `PATH`, then run `coagent` directly in PowerShell or CMD (requires Python 3.11+ and the target Agent CLI).
-  > On Windows, each agent runs in its own native console window. Passing `-d` returns control to your current shell while the agent console keeps running — switch to that console window directly when you want to view or interact with it. *(Note: Native Windows `coagent` CLI is covered by unit tests and pending live Windows verification.)*
+- **Windows (PowerShell)**: Run the following from the CoAgentSpace repo root to add `windows\` (`coagent.cmd`) to your user `PATH`, then reopen PowerShell / CMD (requires Python 3.11+ and the target Agent CLI):
+  ```powershell
+  $winDir = (Resolve-Path ".\windows").Path
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (($userPath -split ';') -notcontains $winDir) {
+    [Environment]::SetEnvironmentVariable("Path", "$userPath;$winDir", "User")
+  }
+  $env:Path += ";$winDir"  # use immediately in the current window
+  ```
+  > On Windows, each agent runs in its own console window. Passing `-d` returns control to your current terminal while keeping the agent console running.
 
 > On first run, CoAgentSpace auto-creates `.venv` and installs Python dependencies.
 
