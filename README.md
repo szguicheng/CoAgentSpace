@@ -369,3 +369,13 @@ CoAgentSpace is **dual-licensed**:
 
 - **Open Source (GNU AGPL-3.0):** Free to use, modify, and share under the [GNU Affero General Public License v3.0](LICENSE). Derivatives and network-hosted modifications must retain attribution and be released under the same license.
 - **Commercial License:** If you wish to use CoAgentSpace commercially without the copyleft obligations of AGPL-3.0, please contact the author (see [NOTICE](NOTICE)) to obtain a commercial license.
+
+## Star History
+
+<a href="https://www.star-history.com/#szguicheng/CoAgentSpace&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=szguicheng/CoAgentSpace&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=szguicheng/CoAgentSpace&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=szguicheng/CoAgentSpace&type=Date" />
+ </picture>
+</a>

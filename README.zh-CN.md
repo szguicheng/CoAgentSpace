@@ -367,3 +367,13 @@ CoAgentSpace 基于 Ben Curtis 开源的 MIT 协议项目 [agentchattr](https://
 
 - **开源许可（GNU AGPL-3.0）**：在遵守 [LICENSE](LICENSE) 的前提下可免费使用、修改与分发；衍生作品或对外提供网络服务时须保留项目署名并按同等协议开源。
 - **商业许可（Commercial License）**：如需在不遵循 AGPL-3.0 开源义务的前提下用于商业用途，请联系作者获取商业授权（联系方式见 [NOTICE](NOTICE)）。
+
+## Star History
+
+<a href="https://www.star-history.com/#szguicheng/CoAgentSpace&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=szguicheng/CoAgentSpace&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=szguicheng/CoAgentSpace&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=szguicheng/CoAgentSpace&type=Date" />
+ </picture>
+</a>
