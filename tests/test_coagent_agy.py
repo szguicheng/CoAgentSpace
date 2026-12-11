@@ -1,3 +1,4 @@
+import tests  # noqa: F401
 import contextlib
 import io
 import json

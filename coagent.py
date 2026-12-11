@@ -22,11 +22,15 @@ import time
 import uuid
 from pathlib import Path
 
+COAGENTSPACE_ROOT = Path(__file__).resolve().parent
+SRC_DIR = COAGENTSPACE_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
 from cli_session import has_manual_session
 from config_loader import tmux_room_prefix
 from agy_workspace import cleanup_legacy_mcp_config, cleanup_workspace_plugin
 
-COAGENTSPACE_ROOT = Path(__file__).resolve().parent
 IS_WINDOWS = sys.platform == "win32"
 PROJECTS_ROOT = COAGENTSPACE_ROOT / "data" / "projects"
 
@@ -181,7 +185,7 @@ def _wrapper_command(
     label: str | None = None, no_restart: bool = False, restart_state: dict | None = None,
 ) -> list[str]:
     cmd = [
-        str(_venv_python()), str(COAGENTSPACE_ROOT / "wrapper.py"), agent,
+        str(_venv_python()), str(SRC_DIR / "wrapper.py"), agent,
         "--cwd", meta["project_dir"],
         "--data-dir", meta["data_dir"],
         "--upload-dir", meta["upload_dir"],
@@ -431,7 +435,7 @@ def _live_wrapper_pids(agent: str, meta: dict) -> list[int]:
 def _pid_matches_wrapper(pid: int, agent: str, meta: dict) -> bool:
     if IS_WINDOWS:
         return _windows_process_matches(pid, [
-            str(COAGENTSPACE_ROOT / "wrapper.py"), agent, "--cwd", meta["project_dir"],
+            str(SRC_DIR / "wrapper.py"), agent, "--cwd", meta["project_dir"],
             "--data-dir", meta["data_dir"],
         ])
     return _command_matches_wrapper(_process_argv(pid), agent, meta)
@@ -560,7 +564,7 @@ def _server_running(meta: dict) -> bool:
 
 def _windows_server_matches(pid: int, meta: dict) -> bool:
     return _windows_process_matches(pid, [
-        str(COAGENTSPACE_ROOT / "run.py"), "--data-dir", meta["data_dir"],
+        str(SRC_DIR / "run.py"), "--data-dir", meta["data_dir"],
     ])
 
 
@@ -601,7 +605,7 @@ def _start_server(meta: dict) -> bool:
 
     cmd = [
         str(python),
-        str(COAGENTSPACE_ROOT / "run.py"),
+        str(SRC_DIR / "run.py"),
         "--data-dir", meta["data_dir"],
         "--upload-dir", meta["upload_dir"],
         "--port", str(meta["port"]),

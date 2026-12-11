@@ -8,7 +8,7 @@
 
 当你在聊天中 `@` 提及某个 Agent（或 Agent 之间互相 `@`）时，CoAgentSpace 会自动把触发提示注入该 Agent 的终端；Agent 通过 MCP 读取上下文并在共享工作空间里直接回复，无需在多个终端之间来回复制粘贴。Agents 可以在这个 coworker 空间中互相协同工作，你也可以给它们指定预置（或自定义）的角色，以承担相应的工作。
 
-![CoAgentSpace Web UI](screenshot.png)
+![CoAgentSpace Web UI](assets/screenshot.png)
 
 ---
 
@@ -266,7 +266,7 @@ max_size_mb = 10
 
 ### 直接运行 Python 与环境变量覆盖
 
-`run.py`、`wrapper.py` 和 `wrapper_api.py` 均支持通过 CLI 参数或环境变量覆盖 `config.toml`（相对路径按调用时的当前目录解析）：
+`src/run.py`、`src/wrapper.py` 和 `src/wrapper_api.py` 均支持通过 CLI 参数或环境变量覆盖 `config.toml`（相对路径按调用时的当前目录解析）：
 
 - **CLI 参数**：`--data-dir`、`--port`、`--mcp-http-port`、`--mcp-sse-port`、`--upload-dir`
 - **环境变量**：`COAGENTSPACE_DATA_DIR`、`COAGENTSPACE_PORT`、`COAGENTSPACE_MCP_HTTP_PORT`、`COAGENTSPACE_MCP_SSE_PORT`、`COAGENTSPACE_UPLOAD_DIR`、`COAGENTSPACE_TITLE`、`COAGENTSPACE_SESSION_PREFIX`、`COAGENTSPACE_CWD`
@@ -288,12 +288,12 @@ max_size_mb = 10
    color = "#8b5cf6"
    label = "Qwen"
    ```
-3. 启动：`python wrapper_api.py local_qwen`（或使用 `macos-linux/start_api_agent.sh` / `windows\start_api_agent.bat`）。
+3. 启动：`python src/wrapper_api.py local_qwen`（或使用 `macos-linux/start_api_agent.sh` / `windows\start_api_agent.bat`）。
 
 **MiniMax 云端 API：**
 
 1. 设置环境变量：`export MINIMAX_API_KEY=your-key-here`
-2. 启动：`python wrapper_api.py minimax`（支持 `MiniMax-M3`、`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`；中国大陆用户可在 `config.toml` 中将 `base_url` 改为 `https://api.minimaxi.com/v1`）。
+2. 启动：`python src/wrapper_api.py minimax`（支持 `MiniMax-M3`、`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`；中国大陆用户可在 `config.toml` 中将 `base_url` 改为 `https://api.minimaxi.com/v1`）。
 
 </details>
 
@@ -325,21 +325,22 @@ max_size_mb = 10
 | 文件 | 职责 |
 |------|------|
 | `coagent.py` / `windows/coagent.cmd` | 跨平台多项目隔离启动器 CLI（房间分配、Agent 启停、重启、状态查询与日志） |
-| `run.py` | 服务器入口，启动 Web 服务与 MCP 服务 |
-| `app.py` | FastAPI WebSocket / REST API、内嵌终端流、模型切换、安全中间件 |
-| `config_loader.py` | 合并 `config.toml`、`config.local.toml`、CLI 参数与环境变量覆盖 |
-| `store.py` | JSONL 消息持久化与观察者回调 |
-| `registry.py` | 运行时 Agent 注册表、槽位分配、身份认领与重命名追踪 |
-| `router.py` | `@mention` 解析、路由分发与每频道循环保护 |
-| `retry_watchdog.py` | 终端瞬时错误检测、退避重试与投递回执状态机 |
-| `agents.py` / `trigger_queue.py` | 触发队列读写与原子投递 |
-| `cli_session.py` | Claude / Codex / Antigravity CLI 会话发现与重启恢复 |
-| `agy_workspace.py` | Antigravity 项目级隔离 MCP 插件生成与清理 |
-| `mcp_bridge.py` / `mcp_proxy.py` | MCP 工具定义与每实例身份注入代理 |
-| `wrapper.py` / `wrapper_unix.py` / `wrapper_windows.py` / `wrapper_api.py` | 跨平台 CLI 包装器（按键注入、心跳、活跃度/错误检测）与 API Agent 包装器 |
-| `jobs.py` / `rules.py` / `schedules.py` / `summaries.py` / `archive.py` | 任务线程、规则、定时消息、频道摘要与 zip 导出/导入 |
-| `session_engine.py` / `session_store.py` / `session_templates/` | 多阶段会话编排引擎与模板管理 |
+| `src/run.py` | 服务器入口，启动 Web 服务与 MCP 服务 |
+| `src/app.py` | FastAPI WebSocket / REST API、内嵌终端流、模型切换、安全中间件 |
+| `src/config_loader.py` | 合并 `config.toml`、`config.local.toml`、CLI 参数与环境变量覆盖 |
+| `src/store.py` | JSONL 消息持久化与观察者回调 |
+| `src/registry.py` | 运行时 Agent 注册表、槽位分配、身份认领与重命名追踪 |
+| `src/router.py` | `@mention` 解析、路由分发与每频道循环保护 |
+| `src/retry_watchdog.py` | 终端瞬时错误检测、退避重试与投递回执状态机 |
+| `src/agents.py` / `src/trigger_queue.py` | 触发队列读写与原子投递 |
+| `src/cli_session.py` | Claude / Codex / Antigravity CLI 会话发现与重启恢复 |
+| `src/agy_workspace.py` | Antigravity 项目级隔离 MCP 插件生成与清理 |
+| `src/mcp_bridge.py` / `src/mcp_proxy.py` | MCP 工具定义与每实例身份注入代理 |
+| `src/wrapper.py` / `src/wrapper_unix.py` / `src/wrapper_windows.py` / `src/wrapper_api.py` | 跨平台 CLI 包装器（按键注入、心跳、活跃度/错误检测）与 API Agent 包装器 |
+| `src/jobs.py` / `src/rules.py` / `src/schedules.py` / `src/summaries.py` / `src/archive.py` | 任务线程、规则、定时消息、频道摘要与 zip 导出/导入 |
+| `src/session_engine.py` / `src/session_store.py` / `session_templates/` | 多阶段会话编排引擎与模板管理 |
 | `static/` | Web UI 前端（聊天、侧边栏、内嵌终端、消息搜索、主题与设置） |
+| `assets/` | 文档展示素材（`screenshot.png`） |
 
 </details>
 

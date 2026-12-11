@@ -30,7 +30,7 @@ from pathlib import Path
 
 from trigger_queue import take_triggers
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _auth_headers(token: str, *, include_json: bool = False) -> dict[str, str]:

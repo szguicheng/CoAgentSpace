@@ -25,7 +25,7 @@ if "%MINIMAX_API_KEY%"=="" (
 REM Start server if not already running, then wait for it
 netstat -ano | findstr :8300 | findstr LISTENING >nul 2>&1
 if %errorlevel% neq 0 (
-    start "CoAgentSpace server" cmd /c "python run.py"
+    start "CoAgentSpace server" cmd /c "python src\run.py"
 )
 :wait_server
 netstat -ano | findstr :8300 | findstr LISTENING >nul 2>&1
@@ -34,7 +34,7 @@ if %errorlevel% neq 0 (
     goto :wait_server
 )
 
-python wrapper_api.py minimax
+python src\wrapper_api.py minimax
 if %errorlevel% neq 0 (
     echo.
     echo   Agent exited unexpectedly. Check the output above.

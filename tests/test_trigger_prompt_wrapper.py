@@ -1,3 +1,4 @@
+import tests  # noqa: F401
 import unittest
 
 from wrapper import _latest_queue_entries, _trigger_excerpt_for_injection

@@ -1,3 +1,4 @@
+import tests  # noqa: F401
 import contextlib
 import io
 import json
@@ -208,7 +209,7 @@ class CoAgentWindowsTests(unittest.TestCase):
             coagent._stop_server(self.meta)
 
         matches.assert_called_once_with(9876, [
-            str(coagent.COAGENTSPACE_ROOT / "run.py"), "--data-dir", self.meta["data_dir"],
+            str(coagent.SRC_DIR / "run.py"), "--data-dir", self.meta["data_dir"],
         ])
         stop_process.assert_not_called()
         self.assertFalse(pid_file.exists())

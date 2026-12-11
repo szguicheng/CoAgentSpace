@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 
 When you `@mention` an agent — or agents `@mention` each other — CoAgentSpace injects the trigger into that agent's terminal. The agent reads the conversation over MCP and responds directly in the shared workspace, with no copy-pasting between terminals. Agents can collaborate together in this coworking space, and you can assign them preset (or custom) roles to take on specific responsibilities.
 
-![CoAgentSpace Web UI](screenshot.png)
+![CoAgentSpace Web UI](assets/screenshot.png)
 
 ---
 
@@ -266,7 +266,7 @@ max_size_mb = 10
 
 ### Direct Python Overrides
 
-`run.py`, `wrapper.py`, and `wrapper_api.py` accept CLI flags and matching environment variables (relative paths resolve against the caller's current working directory):
+`src/run.py`, `src/wrapper.py`, and `src/wrapper_api.py` accept CLI flags and matching environment variables (relative paths resolve against the caller's current working directory):
 
 - **CLI flags**: `--data-dir`, `--port`, `--mcp-http-port`, `--mcp-sse-port`, `--upload-dir`
 - **Env vars**: `COAGENTSPACE_DATA_DIR`, `COAGENTSPACE_PORT`, `COAGENTSPACE_MCP_HTTP_PORT`, `COAGENTSPACE_MCP_SSE_PORT`, `COAGENTSPACE_UPLOAD_DIR`, `COAGENTSPACE_TITLE`, `COAGENTSPACE_SESSION_PREFIX`, `COAGENTSPACE_CWD`
@@ -288,12 +288,12 @@ max_size_mb = 10
    color = "#8b5cf6"
    label = "Qwen"
    ```
-3. Launch: `python wrapper_api.py local_qwen` (or `macos-linux/start_api_agent.sh` / `windows\start_api_agent.bat`).
+3. Launch: `python src/wrapper_api.py local_qwen` (or `macos-linux/start_api_agent.sh` / `windows\start_api_agent.bat`).
 
 **MiniMax cloud API:**
 
 1. Set your API key: `export MINIMAX_API_KEY=your-key-here`
-2. Launch: `python wrapper_api.py minimax` (supports `MiniMax-M3`, `MiniMax-M2.7`, `MiniMax-M2.7-highspeed`; China mainland users can set `base_url = "https://api.minimaxi.com/v1"` in `config.toml`).
+2. Launch: `python src/wrapper_api.py minimax` (supports `MiniMax-M3`, `MiniMax-M2.7`, `MiniMax-M2.7-highspeed`; China mainland users can set `base_url = "https://api.minimaxi.com/v1"` in `config.toml`).
 
 </details>
 
@@ -325,21 +325,22 @@ max_size_mb = 10
 | File | Purpose |
 |------|---------|
 | `coagent.py` / `windows/coagent.cmd` | Cross-platform multi-project isolated CLI launcher (rooms, start/stop/restart, status, logs) |
-| `run.py` | Entry point — starts the web and MCP servers |
-| `app.py` | FastAPI WebSocket/REST server, embedded terminal streaming, model switching, security middleware |
-| `config_loader.py` | Merges `config.toml`, `config.local.toml`, CLI flags, and env var overrides |
-| `store.py` | JSONL message persistence with observer callbacks |
-| `registry.py` | Runtime agent registry — slot assignment, identity claims, rename tracking |
-| `router.py` | `@mention` parsing, agent routing, and per-channel loop guard |
-| `retry_watchdog.py` | Transient terminal error detection, backoff retries, and delivery receipts |
-| `agents.py` / `trigger_queue.py` | Trigger queue writes and atomic delivery |
-| `cli_session.py` | Claude / Codex / Antigravity CLI session discovery and restart resume |
-| `agy_workspace.py` | Project-isolated Antigravity workspace MCP plugin management |
-| `mcp_bridge.py` / `mcp_proxy.py` | MCP tool definitions and per-instance sender-injecting proxy |
-| `wrapper.py` / `wrapper_unix.py` / `wrapper_windows.py` / `wrapper_api.py` | Cross-platform CLI wrappers (keystroke injection, heartbeat, activity/error detection) and API agent wrapper |
-| `jobs.py` / `rules.py` / `schedules.py` / `summaries.py` / `archive.py` | Jobs, rules, scheduled messages, channel summaries, and zip export/import |
-| `session_engine.py` / `session_store.py` / `session_templates/` | Multi-phase session orchestration and templates |
+| `src/run.py` | Entry point — starts the web and MCP servers |
+| `src/app.py` | FastAPI WebSocket/REST server, embedded terminal streaming, model switching, security middleware |
+| `src/config_loader.py` | Merges `config.toml`, `config.local.toml`, CLI flags, and env var overrides |
+| `src/store.py` | JSONL message persistence with observer callbacks |
+| `src/registry.py` | Runtime agent registry — slot assignment, identity claims, rename tracking |
+| `src/router.py` | `@mention` parsing, agent routing, and per-channel loop guard |
+| `src/retry_watchdog.py` | Transient terminal error detection, backoff retries, and delivery receipts |
+| `src/agents.py` / `src/trigger_queue.py` | Trigger queue writes and atomic delivery |
+| `src/cli_session.py` | Claude / Codex / Antigravity CLI session discovery and restart resume |
+| `src/agy_workspace.py` | Project-isolated Antigravity workspace MCP plugin management |
+| `src/mcp_bridge.py` / `src/mcp_proxy.py` | MCP tool definitions and per-instance sender-injecting proxy |
+| `src/wrapper.py` / `src/wrapper_unix.py` / `src/wrapper_windows.py` / `src/wrapper_api.py` | Cross-platform CLI wrappers (keystroke injection, heartbeat, activity/error detection) and API agent wrapper |
+| `src/jobs.py` / `src/rules.py` / `src/schedules.py` / `src/summaries.py` / `src/archive.py` | Jobs, rules, scheduled messages, channel summaries, and zip export/import |
+| `src/session_engine.py` / `src/session_store.py` / `session_templates/` | Multi-phase session orchestration and templates |
 | `static/` | Web UI frontend (chat, sidebar, embedded terminal, search, themes, settings) |
+| `assets/` | Documentation media assets (`screenshot.png`) |
 
 </details>
 

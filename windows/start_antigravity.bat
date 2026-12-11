@@ -32,7 +32,7 @@ if %errorlevel% neq 0 (
 REM Start server if not already running, then wait for it
 netstat -ano | findstr :8300 | findstr LISTENING >nul 2>&1
 if %errorlevel% neq 0 (
-    start "CoAgentSpace server" cmd /c "python run.py"
+    start "CoAgentSpace server" cmd /c "python src\run.py"
 )
 :wait_server
 netstat -ano | findstr :8300 | findstr LISTENING >nul 2>&1
@@ -41,7 +41,7 @@ if %errorlevel% neq 0 (
     goto :wait_server
 )
 
-python wrapper.py antigravity
+python src\wrapper.py antigravity
 
 REM Always pause on exit so the window never vanishes silently — lets you read
 REM any error above whether the wrapper crashed or exited cleanly.

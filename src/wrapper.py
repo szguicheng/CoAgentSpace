@@ -38,7 +38,7 @@ from atomic_file import atomic_text_writer
 from cli_session import CliSession, has_manual_session
 from trigger_queue import take_triggers
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent
 
 SERVER_NAME = "coagentspace"
 

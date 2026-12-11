@@ -308,7 +308,7 @@ def configure(cfg: dict, session_token: str = ""):
                           on_error_clear=_schedule_status_broadcast)
 
     # Sessions
-    ROOT = Path(__file__).parent
+    ROOT = Path(__file__).resolve().parent.parent
     session_store = SessionStore(
         str(Path(data_dir) / "session_runs.json"),
         templates_dir=str(ROOT / "session_templates"),
