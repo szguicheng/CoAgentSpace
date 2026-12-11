@@ -1,0 +1,28 @@
+CoAgentSpace
+Copyright (c) 2026 guicheng
+
+Dual Licensing
+==============
+
+CoAgentSpace is dual-licensed:
+
+1. Open Source License (GNU AGPL v3.0)
+   Unless you have obtained a separate commercial license from the copyright
+   holder, your use, modification, distribution, and network-service deployment
+   of CoAgentSpace (including all modifications and additions made in this
+   repository) are governed by the GNU Affero General Public License v3.0
+   (see the LICENSE file).
+
+2. Commercial License
+   If you wish to use, modify, distribute, or deploy CoAgentSpace commercially
+   without being bound by the copyleft obligations of the GNU AGPL v3.0, you
+   must contact the copyright holder to obtain a commercial license:
+   guicheng <guicheng_2002@163.com>
+
+Attribution & Upstream Notice
+=============================
+
+CoAgentSpace is derived from agentchattr (https://github.com/bcurts/agentchattr),
+Copyright (c) 2026 Ben Curtis, licensed under the MIT License. The original
+copyright notice and MIT permission notice are preserved in
+THIRD_PARTY_LICENSES.md.

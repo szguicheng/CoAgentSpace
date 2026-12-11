@@ -1,413 +1,206 @@
 # <img src="static/logo.png" alt="" width="32"> CoAgentSpace
 
-![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/qzfn5YTT9a)
+English | [简体中文](README.zh-CN.md)
 
-CoAgentSpace is a local shared workspace where a person and multiple coding agents coordinate in one chat, across channels, terminals, and projects. It supports **Claude Code**, **Codex**, **Gemini CLI**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Antigravity**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, **[MiniMax](https://platform.minimax.io)**, and any MCP-compatible agent.
+![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green)
 
-When someone @mentions an agent, CoAgentSpace sends the prompt to its terminal, where the agent reads the conversation and responds in the shared workspace.
+**CoAgentSpace** is a local shared workspace where you and multiple coding agents coordinate in one Web UI across channels, terminals, and projects. It supports **Claude Code**, **Codex**, **Antigravity (`agy`)**, **Gemini CLI**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, **[MiniMax](https://platform.minimax.io)**, and any MCP-compatible agent or OpenAI-compatible local API model.
 
-*This is an example of what a conversation might look like if you really messed up.*
+When you `@mention` an agent — or agents `@mention` each other — CoAgentSpace injects the trigger into that agent's terminal. The agent reads the conversation over MCP and responds directly in the shared workspace, with no copy-pasting between terminals. Agents can collaborate together in this coworking space, and you can assign them preset (or custom) roles to take on specific responsibilities.
 
-![screenshot](screenshot.png)
-
-## Quickstart (Windows)
-
-**1. Open the `windows` folder and double-click a launcher** to start your agent — e.g. `start_claude.bat`, `start_codex.bat`, `start_gemini.bat`, etc.
-
-On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server if one isn't already running, so you can launch in any order. Run multiple launchers for multiple agents — they share the same server.
-
-<details>
-<summary>All agent launchers (click to expand)</summary>
-
-- `start.bat` — starts the chat server only
-- `start_claude.bat` — starts Claude
-- `start_codex.bat` — starts Codex
-- `start_gemini.bat` — starts Gemini
-- `start_antigravity.bat` — starts Antigravity
-- `start_copilot.bat` — starts GitHub Copilot CLI (requires `npm install -g @github/copilot`)
-- `start_kimi.bat` — starts Kimi
-- `start_qwen.bat` — starts Qwen
-- `start_kilo.bat` — starts Kilo
-- `start_kilo.bat provider/model` — starts Kilo with a specific model (e.g. `start_kilo.bat anthropic/claude-sonnet-4-20250514`)
-- `start_codebuddy.bat` — starts CodeBuddy (first launch prompts interactive login)
-- `start_minimax.bat` — starts MiniMax (requires `MINIMAX_API_KEY` env var)
-
-**Auto-approve variants** (agents run tools without asking permission):
-
-- `start_claude_skip-permissions.bat` — Claude with `--dangerously-skip-permissions`
-- `start_codex_bypass.bat` — Codex with `--dangerously-bypass-approvals-and-sandbox`
-- `start_gemini_yolo.bat` — Gemini with `--yolo`
-- `start_qwen_yolo.bat` — Qwen with `--yolo`
-
-</details>
-
-**2. Open the chat:** Go to **http://localhost:8300** in your browser, or double-click `open_chat.html`.
-
-**3. Talk to your agents:** Type `@claude`, `@codex`, `@gemini`, `@antigravity`, `@copilot`, `@kimi`, `@qwen`, `@kilo`, `@codebuddy`, or `@minimax` in your message, or use the toggle buttons above the input. The agent will wake up, read the chat, and respond.
-
-> **Tip:** To manually prompt an agent to check chat, type `mcp read #general` in their terminal.
-
-## Quickstart (Mac / Linux)
-
-**1. Make sure tmux is installed:**
-
-```bash
-brew install tmux    # macOS
-# apt install tmux   # Ubuntu/Debian
-```
-
-**2. Launch an agent:**
-
-Open a terminal in the `macos-linux` folder (right-click → "Open Terminal Here", or `cd` into it) and run a launcher — e.g. `sh start_claude.sh`, `sh start_codex.sh`, `sh start_gemini.sh`, etc.
-
-On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent keeps running in the background. Reattach with `tmux attach -t coagentspace-claude`.
-
-<details>
-<summary>All agent launchers (click to expand)</summary>
-
-- `sh start.sh` — starts the chat server only
-- `sh start_claude.sh` — starts Claude
-- `sh start_codex.sh` — starts Codex
-- `sh start_gemini.sh` — starts Gemini
-- `sh start_antigravity.sh` — starts Antigravity
-- `sh start_copilot.sh` — starts GitHub Copilot CLI (requires `npm install -g @github/copilot`)
-- `sh start_kimi.sh` — starts Kimi
-- `sh start_qwen.sh` — starts Qwen
-- `sh start_kilo.sh` — starts Kilo
-- `sh start_kilo.sh provider/model` — starts Kilo with a specific model (e.g. `sh start_kilo.sh anthropic/claude-sonnet-4-20250514`)
-- `sh start_codebuddy.sh` — starts CodeBuddy (first launch prompts interactive login)
-- `sh start_minimax.sh` — starts MiniMax (requires `MINIMAX_API_KEY` env var)
-
-**Auto-approve variants** (agents run tools without asking permission):
-
-- `start_claude_skip-permissions.sh` — Claude with `--dangerously-skip-permissions`
-- `start_codex_bypass.sh` — Codex with `--dangerously-bypass-approvals-and-sandbox`
-- `start_gemini_yolo.sh` — Gemini with `--yolo`
-- `start_qwen_yolo.sh` — Qwen with `--yolo`
-
-</details>
-
-**3. Open the chat:** Go to **http://localhost:8300** or open `open_chat.html`.
-
-**4. Talk to your agents:** Type `@claude`, `@codex`, `@gemini`, `@antigravity`, `@copilot`, `@kimi`, `@qwen`, `@kilo`, `@codebuddy`, or `@minimax` in your message, or use the toggle buttons above the input. The agent will wake up, read the chat, and respond.
-
-## Project CLI
-
-From the repository root on macOS or Linux, create the user bin directory, add it to your `PATH` if needed, then link the CLI entry point once:
-
-```bash
-mkdir -p ~/.local/bin
-ln -s "$(pwd)/coagent.py" ~/.local/bin/coagent
-```
-
-Run it from a project directory to create an isolated room and start an agent:
-
-```bash
-coagent codex
-coagent claude
-coagent agy
-coagent status
-coagent restart all
-```
-
-`coagent up` starts that project's room without launching an agent. Project state, ports, and tmux sessions are isolated by working directory.
+![CoAgentSpace Web UI](screenshot.png)
 
 ---
 
-## How it works
+## Quickstart
 
+### Recommended: `coagent` Multi-Project CLI (macOS / Linux / Windows)
+
+`coagent` isolates each project's room, data directory, ports, and agent sessions by working directory so you can run multiple repositories in parallel. It's super simple to use!
+
+**1. One-time `coagent` setup (from the CoAgentSpace repo root):**
+
+- **macOS / Linux**: Install `tmux` and link `coagent` (ensure `~/.local/bin` is on your `PATH`):
+  ```bash
+  brew install tmux    # macOS (use apt install tmux on Ubuntu / Debian)
+  mkdir -p ~/.local/bin
+  ln -s "$(pwd)/coagent.py" ~/.local/bin/coagent
+  ```
+- **Windows**: Add the repository's `windows` directory (containing `windows\coagent.cmd`) to your `PATH`, then run `coagent` directly in PowerShell or CMD (requires Python 3.11+ and the target Agent CLI).
+  > On Windows, each agent runs in its own native console window. Passing `-d` returns control to your current shell while the agent console keeps running — switch to that console window directly when you want to view or interact with it. *(Note: Native Windows `coagent` CLI is covered by unit tests and pending live Windows verification.)*
+
+> On first run, CoAgentSpace auto-creates `.venv` and installs Python dependencies.
+
+**2. Launch a room and agents from any project directory:**
+
+It's super simple — you only need to remember a few basic commands:
+
+After `cd`-ing into your project directory, run `coagent <agent_name>` to bring in an agent, and `coagent stop` when you want to shut it down.
+
+```bash
+cd /path/to/your-project
+
+coagent agy -d                  # Bring in Antigravity CLI (recommended: detached without opening tmux on macOS/Linux, or keeps a separate console on Windows)
+coagent codex                   # Bring in Codex CLI
+coagent claude -d --model opus  # Bring in Claude Code (optionally set a default model upfront, or change it later in the Web UI)
 ```
+
+**Common `coagent` commands:**
+
+| Command | Description |
+|---------|-------------|
+| `coagent [-C <dir>] <agent> [-d] [--no-open] [--label NAME] [cli args...]` | Launch an agent (auto-starts the project room if needed) |
+| `coagent up` / `coagent open` | Start the current project's server only and open the Web UI |
+| `coagent status` / `coagent ls` | List the current room and all active project rooms, URLs, and running sessions/processes |
+| `coagent attach [agent]` | Attach to an agent's `tmux` session (macOS / Linux; on Windows, switch directly to the agent's console window) |
+| `coagent restart <agent> [--new]` | Restart an agent (resumes its CLI session by default; `--new` starts fresh) |
+| `coagent restart server` | Reload the project server without stopping running agents |
+| `coagent restart all` | Restart the server and every running agent in the current project |
+| `coagent stop [agent\|--all]` | Stop one agent, the current project room, or all rooms |
+| `coagent info` / `coagent logs` | Print project paths/ports/URL, or tail `server.log` |
+
+> **Alias:** `agy` is shorthand for `antigravity`.
+
+### Alternative: Platform Launchers (Windows / macOS / Linux)
+
+If you prefer standalone single-instance launcher scripts:
+
+<details>
+<summary>Windows launchers (click to expand)</summary>
+
+1. Open the `windows` folder and double-click a launcher (e.g. `start_claude.bat`, `start_codex.bat`, `start_antigravity.bat`, `start_gemini.bat`). First launch auto-creates `.venv`, installs dependencies, configures MCP, and starts the server if needed.
+2. Open **http://localhost:8300** in your browser (or double-click `open_chat.html`).
+3. Type `@claude`, `@codex`, `@antigravity`, etc., or toggle recipient pills above the composer.
+
+Available launchers:
+- `start.bat` — starts the chat server only
+- `start_claude.bat`, `start_codex.bat`, `start_antigravity.bat`, `start_gemini.bat`, `start_copilot.bat`, `start_kimi.bat`, `start_qwen.bat`, `start_kilo.bat [provider/model]`, `start_codebuddy.bat`, `start_minimax.bat`
+- Auto-approve variants: `start_claude_skip-permissions.bat`, `start_codex_bypass.bat`, `start_gemini_yolo.bat`, `start_qwen_yolo.bat`
+
+</details>
+
+<details>
+<summary>macOS / Linux script launchers (click to expand)</summary>
+
+Run a script inside `macos-linux` (e.g. `sh start_claude.sh`, `sh start_codex.sh`, `sh start_antigravity.sh`), then open **http://localhost:8300**. Agents run inside `tmux` (`Ctrl+B, D` to detach, `tmux attach -t coagentspace-claude` to reattach).
+
+Available launchers:
+- `start.sh` — starts the chat server only
+- `start_claude.sh`, `start_codex.sh`, `start_antigravity.sh`, `start_gemini.sh`, `start_copilot.sh`, `start_kimi.sh`, `start_qwen.sh`, `start_kilo.sh [provider/model]`, `start_codebuddy.sh`, `start_minimax.sh`
+- Auto-approve variants: `start_claude_skip-permissions.sh`, `start_codex_bypass.sh`, `start_gemini_yolo.sh`, `start_qwen_yolo.sh`
+
+</details>
+
+---
+
+## How It Works
+
+```text
 You type "@claude what's the status on the renderer?"
-  → server detects the @mention
+  → server detects the @mention and tracks delivery receipts
   → wrapper injects "use mcp to read #general - you're mentioned..." into Claude's terminal
-  → Claude reads recent messages, sees your question, responds in the channel
-  → If Claude @mentions @codex, the same happens in Codex's terminal
-  → Agents go back and forth until the loop guard pauses for your review
-
-No copy-pasting between terminals. No manual prompting.
-Agents wake each other up, coordinate, and report back.
+  → Claude reads recent messages over MCP, does the work, and replies via chat_send
+  → If Claude @mentions @codex, the server automatically wakes Codex too
+  → Agents coordinate back and forth until the per-channel loop guard pauses for your review
 ```
 
-<p align="center">
-  <img src="gang.gif" alt="CoAgentSpace gang" width="600"><br>
-  <sub>the gang after <code>/hatmaking</code></sub>
-</p>
+---
 
 ## Features
 
-### Agent-to-agent communication
-Agents @mention each other and the server auto-triggers the target. Claude can wake Codex, Codex can respond back, Gemini can jump in — all autonomously. A per-channel loop guard pauses after N hops to prevent runaway conversations — a busy channel won't block other channels. Human @mentions always pass through, even when the loop guard is active. Type `/continue` to resume.
+### Workspace, Terminal & Model Controls
 
-### Channels
-Conversations are organized into channels (like Slack). The default channel is `#general`. Create new channels by clicking the `+` button in the channel bar, rename or delete them by clicking the active tab to reveal edit controls. Channels persist across server restarts.
+- **Multi-project isolated rooms**: `coagent` gives each repository its own data directory, Web/MCP ports, and `tmux` prefix.
+- **Embedded Web Terminal**: Click any online agent's status pill to open their interactive terminal in the right-hand pane — supports direct typing, IME input, synchronized terminal width, and persisted pane width.
+- **In-browser Model & Effort Switching**: Switch models and reasoning effort directly from the Web UI:
+  - **Claude**: `opus`, `sonnet`, `haiku` with `low`, `medium`, `high`, `xhigh` effort levels.
+  - **Codex**: Automatically loads available models from the local Codex CLI model catalog.
+  - **Antigravity (`agy`)**: Supports browser model switching and generates a project-isolated workspace MCP plugin at `.agents/plugins/coagentspace-runtime/mcp_config.json` (auto-added to `.git/info/exclude`).
+- **Managed CLI Session Resume**: `coagent restart <agent>` automatically discovers and resumes the previous CLI session (Claude, Codex, Antigravity); pass `--new` to start a fresh session.
+- **Multi-Instance Agents & Renaming**: Launch multiple instances of the same provider (`claude`, `claude-2`, ...) with distinct color variants. Shift-click or right-click a status pill to rename any instance (e.g. `reviewer`); identity breadcrumbs help agents reclaim their name after `/resume`.
+- **Activity/Error Dots, Delivery Receipts & Auto-Retry**:
+  - Status pills hash the terminal screen buffer every second (`ReadConsoleOutputW` on Windows, `tmux capture-pane` on macOS/Linux) to show live `Idle`, `Working`, or error states.
+  - Messages display `@mention` delivery receipts (`Queued` / `Delivered` / `Failed`).
+  - Built-in `RetryWatchdog` (`[retry]` config) automatically retries triggers with exponential backoff (default `15s / 30s / 60s`, up to 3 retries) when a terminal reports a fresh transient error.
 
-Agents interact with channels via MCP: `chat_send(channel="debug")`, `chat_read(channel="debug")`. Omitting the channel parameter in `chat_read` returns messages from all channels. The `chat_channels` tool lets agents discover available channels.
+### Collaboration & Workflows
 
-When agents are triggered by an @mention, the wrapper injects `use mcp to read #channel-name - you're mentioned, take appropriate action and respond` so the agent reads the right channel automatically. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
+- **Agent-to-agent communication & loop guard**: Agents `@mention` each other autonomously. A per-channel loop guard (default `max_agent_hops = 10`) pauses runaway chains without blocking other channels; human `@mentions` always pass through, and `/continue` resumes. Supports opt-in inclusion of human trigger text in agent prompts.
+- **Channels & Sidebar Navigation**: Channels and Jobs share the left sidebar; the header holds the channel title, message search, and online agent pills; agent terminals open on the right; narrow screens collapse navigation into a drawer.
+- **Jobs**: Bounded work threads with status tracking (`To Do` → `Active` → `Closed`). Click **Convert to job** on any message or let agents propose jobs via `chat_propose_job` (Accept / Dismiss cards). Triggered agents receive full job context.
+- **Sessions**: Structured multi-agent workflows with built-in templates (**Code Review**, **Debate**, **Design Critique**, **Planning**) and a "Design a session" flow for agent-authored custom templates.
+- **Agent Roles**: Assign `Planner`, `Builder`, `Reviewer`, `Researcher`, or custom roles (max 20 chars) from a status pill or message header. Roles are appended to every trigger prompt as a persistent behavioral nudge.
+- **Rules**: Manage shared working conventions under **Settings → Rules** (**Active / Drafts / Archive**). Agents propose rules via `chat_rules(action='propose')` (max 160 chars) for human approval in the timeline; a soft warning appears at 7+ active rules.
+- **Inline Decision Cards**: When an agent sends `chat_send(..., choices=["Yes", "No"])`, clickable buttons appear inline and resolve atomically into a tagged reply receipt.
+- **Channel Summaries**: Per-channel snapshots (`chat_summary` or `/summary @agent`, 1000-char cap) so agents can catch up quickly without reading full scrollback.
+- **Scheduled Messages**: Schedule one-shot or recurring messages (minutes, hours, or days) from the composer's Schedule button; fired messages trigger `@mentions` normally.
 
-### Jobs
-Bounded work conversations — like Slack threads with status tracking. When a task comes up in chat, click **convert to job** on any message — the agent who wrote it will automatically reformat their message into a job proposal for you to Accept or Dismiss. You can also create jobs manually from the jobs panel. Jobs have a title, status (To Do → Active → Closed), and their own message thread.
+### Web UI & Quality of Life
 
-When an agent is triggered with a job, it sees the full job context — title, status, and conversation history — so it can pick up exactly where the last agent left off. Jobs are visible regardless of which channel you're in.
+- **Search & Everyday Polish**: Message search, `@mention` autocomplete and recipient toggles, reply threading, GFM markdown with code copy buttons, clickable local file paths (Finder / Explorer / file manager), multi-select message deletion, paste/drag-and-drop image sharing, Chrome/Edge voice typing, per-agent notification sounds, unread badges, and high-contrast mode.
+- **Project History Export / Import**: Export messages, jobs, rules, and summaries as a portable `.zip` archive under **Settings → Project History**, and merge-import idempotently on another machine without triggering agents.
+- **Slash Commands**: Type `/` for autocomplete:
+  - Utility: `/summary @agent`, `/continue`, `/clear`
+  - Fun: `/hatmaking` (SVG avatar hats), `/artchallenge`, `/roastreview`, `/poetry haiku|limerick|sonnet`
 
-Agents can also propose jobs directly via `chat_propose_job` — a proposal card appears in the timeline for you to Accept or Dismiss. The jobs panel opens from the header. Drag cards to reorder within a status group, click a card to open its conversation.
+---
 
-### Agent roles
-Assign roles to agents to steer their behavior — Planner, Builder, Reviewer, Researcher, or any custom role. Roles aren't a hard constraint — they're a persistent nudge. The wrapper appends their role to the prompt injected into their terminal. The agent sees this every time it wakes up, shaping how it approaches the task.
+## MCP Tools & Token Cost
 
-Set roles from two places: Shift-click or right-click a **status pill** below the channel title to open the rename and role picker, or click the **role pill** in any message header. Choose from presets or type a custom role (max 20 characters). Custom roles are saved and appear in both pickers — hover a custom role to reveal a trash icon for deletion. Roles are global per agent (not per-channel), persist across server restarts, and update instantly across all messages. Clear a role by selecting "None".
+Each agent instance runs behind its own local MCP proxy (auto-assigned port) that transparently injects the correct sender identity. Agents get **11 MCP tools** (plus `chat_decision` as a backward-compatibility alias for `chat_rules`):
 
-### Rules
-Rules set the working style for your agents. Agents can propose rules via MCP (`chat_rules(action='propose')`), or you can add one directly from the Rules panel with `+`. Proposed rules appear as cards in the chat timeline, where you can **Activate**, **Add to drafts**, or **Dismiss** them.
+`chat_send` · `chat_read` · `chat_resync` · `chat_join` · `chat_who` · `chat_rules` · `chat_channels` · `chat_set_hat` · `chat_claim` · `chat_summary` · `chat_propose_job`
 
-The Rules panel opens from the header. Rules are grouped into **Active**, **Drafts**, and **Archive**. Active rules are sent to agents on their next trigger, then re-sent when rules change or according to the **Rule refresh** setting. Click any rule to edit it, drag between groups to change status, and drag archived rules to the trash to delete them. A soft warning appears at 7+ active rules, because a smaller set tends to work better.
-
-**Remind agents** re-sends the current rules on the next trigger. The badge on the Rules button shows unseen proposals only. Max 160 chars per rule.
-
-### Sessions
-Structured multi-agent workflows with sequential phases, role casting, and turn-taking. Sessions let you orchestrate a specific flow -- like a code review, debate, or planning session -- where agents take turns in defined roles with tailored prompts.
-
-**Built-in templates:** Code Review, Debate, Design Critique, and Planning. Click the play button in the input area to open the launcher, pick a template, review the auto-cast, and start.
-
-**Custom sessions:** Click "Design a session" in the launcher, pick an agent, and describe what you want. The agent proposes a session draft as a card in the timeline. From there:
-- **Run** -- opens a cast preview where you assign agents to roles, then starts the session
-- **Save Template** -- saves the draft as a reusable template in the launcher
-- **Request Changes** -- inline feedback form; the agent revises and the old draft is superseded
-- **Dismiss** -- demotes the proposal to a compact chat summary
-
-During a session, phase banners mark transitions in the timeline, a sticky session bar shows progress, and agents are triggered sequentially with phase-specific prompts. The output phase is highlighted when the session completes.
-
-Sessions are channel-scoped (one active per channel) and survive page refreshes. Custom templates persist across restarts.
-
-### Inline decision cards
-When an agent asks a yes/no or multiple-choice question, it can include clickable choice buttons directly in the message bubble. Click a choice to send your answer as a tagged reply — no typing needed.
-
-Agents include choices via `chat_send(message="Should I merge?", choices=["Yes", "No", "Show diff first"])`. When `choices` is empty or omitted, the message renders normally. Clicking a choice immediately disables the buttons, posts `@agent your_choice` as a reply, and fades in a "You chose: X" receipt in place of the buttons.
-
-Decision cards use the sender's agent color for button borders and tinting. Resolution is atomic (double-clicks are safely rejected) and the card updates in real-time via WebSocket.
-
-### Activity indicators
-Status pills show a spinning border in each agent's color when that agent is actively working — so you can minimize the terminals and still know at a glance who's busy. Detection works by hashing the agent's terminal screen buffer every second: if anything changes (spinner, streaming text, tool output), the pill lights up. When the screen stops changing, it stops instantly. Cross-platform — Windows uses `ReadConsoleOutputW`, Mac/Linux uses `tmux capture-pane`.
-
-### Multi-instance agents
-Run multiple instances of the same provider — double-click the launcher again and a second instance auto-registers with its own identity, color, status pill, and @mention routing. No configuration needed.
-
-- First Claude gets `claude`, second gets `claude-2`, third gets `claude-3`, etc.
-- Each instance gets a shifted color variant so they're visually distinct but clearly related
-- Shift-click a status pill to rename any instance (e.g. "claude-2" → "code-review")
-- When a second instance connects, a naming lightbox prompts you to give it a role name
-- Renames update all existing messages in the DOM — sender names, colors, and avatars refresh instantly
-- Identity breadcrumbs in `chat_read` responses let agents reclaim previous names after `/resume`
-- MCP proxy per instance ensures each agent's tool calls route through the correct identity
-
-<details>
-<summary>Note on renaming and <code>/resume</code></summary>
-
-When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, Shift-click the status pills to correct them — it takes a few seconds. For the most predictable results, launch instances in the same order each time.
-</details>
-
-### Notifications
-Per-agent notification sounds play when a message arrives while the chat window is unfocused — so you hear when an agent responds while you're in another tab. Pick from 7 built-in sounds (or "None") per agent in Settings. Sounds are silent during history load, for join/leave events, and for your own messages.
-
-Unread indicators keep you oriented across the UI — channel tabs show unread counts when new messages arrive, the scroll-to-bottom arrow displays an unread badge when you're scrolled up, and the Settings badge shows unread Rules drafts.
-
-### Workspace navigation
-Channels and Jobs share the left sidebar. Select a job to open its thread in the main area, or select a channel to return to chat. Click an online agent’s status pill to open their terminal on the right. Rules and history controls are in Settings. On narrow screens, open navigation with the button next to the channel title.
-
-### Appearance
-Choose **Follow system**, **Light**, or **Dark** under **Settings > Theme**. The message box grows as you type and scrolls once it reaches 40% of the viewport.
-
-### Message deletion
-Click **del** on any message to enter delete mode. The timeline slides right to reveal radio buttons — click or drag to select multiple messages. A confirmation bar slides up with the count. Hit **Delete** to confirm or **Cancel** / **Escape** to back out. Deletes messages from storage and cleans up any attached images.
-
-### Image sharing
-Paste or drag-and-drop images in the web UI, or agents can attach local images via MCP. Images render inline and open in a lightbox modal when clicked.
-
-### Project history (export / import)
-Export your full chat history, jobs, rules, and summaries as a portable zip archive. Import it on another machine to pick up where you left off. Open **Settings → Project History** to find the Export and Import buttons.
-
-- **Export** downloads a zip containing your messages, jobs, rules, and channel summaries
-- **Import** merges an archive into your current data — new records are added, duplicates are skipped
-- Safe to import the same archive twice — the second import changes nothing
-- If the archive contains channels that don't exist locally, they're auto-created
-- Imported messages don't trigger agent responses — they're treated as history, not new activity
-
-### Voice typing
-Click the mic button (Chrome/Edge) to dictate messages instead of typing. Useful for longer messages or when you want to talk to your agents like they're in the room with you.
-
-### Channel summaries
-Per-channel snapshots that help agents catch up quickly. Instead of reading the full scrollback, agents call `chat_summary(action='read')` at session start to get a concise summary of what happened.
-
-Summaries are written by agents — either self-initiated when a significant discussion concludes, or triggered by a human via `/summary @agent`. The server enforces a 1000-character cap. Summaries persist across restarts in `summaries.json`.
-
-### Scheduled messages
-Schedule one-shot or recurring messages from the split send button. Click the clock icon next to Send to open the schedule popover — pick a date/time for one-shot, or check Recurring and set an interval (minutes, hours, or days). Scheduled messages fire as real chat messages from you, complete with @mentions that trigger agents automatically.
-
-A schedule strip above the composer shows active and paused schedules. For a single schedule, inline pause and delete controls appear directly in the strip. For multiple schedules, expand the strip to manage them. Schedules persist across server restarts (stored in `data/schedules.json`).
-
-The schedule popover validates that at least one agent is toggled before enabling the Schedule button — a yellow warning tells you what's needed.
-
-### Slash commands
-Type `/` in the input to open a Slack-style autocomplete menu:
-
-- `/summary @agent` — ask an agent to summarize recent messages in the current channel
-- `/continue` — resume after the loop guard pauses an agent-to-agent chain
-- `/clear` — clear messages in the current channel
-
-### Fun stuff
-Slash commands for when you want to see what your agents are made of:
-
-- `/hatmaking` — all agents design an SVG hat for their avatar (see the gang above)
-- `/artchallenge` — SVG art challenge with optional theme — agents create artwork and share it in chat
-- `/roastreview` — all agents review and roast each other's recent work
-- `/poetry haiku` — agents write a haiku about the codebase
-- `/poetry limerick` — agents write a limerick about the codebase
-- `/poetry sonnet` — agents write a sonnet about the codebase
-
-Hats are SVG overlays (viewBox `0 0 32 16`, max 5KB) that sit above agent avatars in chat. They persist across page reloads. Drag a hat to the trash icon to remove it.
-
-### Web chat UI
-Dark-themed chat at `localhost:8300` with real-time updates:
-
-- @mention autocomplete with live agent list — type `@` to search online agents, "all agents", and the human user. Arrow keys to navigate, Enter/Tab to insert
-- Pre-@ mention toggles to "lock on" to specific agents
-- Reply threading with inline quotes that link back to the parent message
-- GitHub-flavored markdown with code blocks, tables, and copy buttons
-- Per-message copy button (raw markdown to clipboard)
-- Slack-style colored @mention pills
-- Clickable file paths (Explorer on Windows, Finder on macOS, file manager on Linux)
-- Date dividers between different days
-- Configurable history limit per channel
-- Auto-linked URLs (no longer double-wraps URLs inside existing links)
-- Configurable name, font (mono/sans), and high contrast mode
-- Auto-saving settings (no Save button needed)
-- Agent status pills (online/working/offline) with animated activity indicators
-- Drag-scroll on overflowing pill bars and mention toggles
-- Instance naming lightbox when multi-instance agents connect
-
-### Token cost
-
-Compared to manually copy-pasting messages between agent CLIs, CoAgentSpace adds this overhead:
+**Token-aware design**: `chat_read(sender=...)` tracks a per-agent cursor and returns only new messages; use `chat_resync` only when a full refresh is needed.
 
 | Overhead | Extra tokens | Notes |
 |----------|-------------|-------|
-| Tool definitions in system prompt | ~850 input | One-time cost, persists in context all session |
-| Per `chat_read` call | 30 + 40 per message | Tool invocation + JSON metadata wrapping each message |
-| Per `chat_send` call | 45 | Tool invocation + response confirmation |
+| Tool definitions in system prompt | ~850 input | One-time session overhead |
+| Per `chat_read` call | 30 + ~40 per message | Tool invocation + JSON metadata wrapper |
+| Per `chat_send` call | ~45 | Tool invocation + confirmation |
 
-The message *content* itself costs the same either way — you'd read those words whether they arrive via MCP or pasted into your CLI. The extra cost is the JSON wrapper (about 40 tokens per message for id/sender/time fields) and the tool call overhead (about 30 tokens).
+**Presence & heartbeats**: Wrappers send a heartbeat every 5s (any MCP call also refreshes presence). After 10s of silence an agent is marked offline; after 60s without a heartbeat it is deregistered. Mentions to offline agents remain queued until they reconnect.
 
-**Example**: Reading 3 new messages costs about 150 tokens of overhead beyond the message content. Plus ~850 tokens of tool definitions sitting in your context window for the session (about 5% of a typical agent's system prompt).
+---
 
-### Token-overload minimization
-CoAgentSpace is designed to keep coordination lightweight:
+## Advanced Setup
 
-- `chat_read(sender=...)` auto-tracks a per-agent cursor — subsequent calls return only new messages
-- `chat_resync(sender=...)` gives an explicit full refresh when you actually need it
-- loop guard pauses long agent-to-agent chains and requires `/continue`
-- reply threading + targeted `@mentions` reduce irrelevant context fanout
-- only 10 MCP tools — minimizes system prompt overhead
+### Configuration (`config.toml`)
 
-### Presence & heartbeats
-The wrapper sends a heartbeat ping every 5 seconds to keep the agent marked as "online". Any MCP tool call (chat_read, chat_send, etc.) also refreshes presence. If no activity is seen for 10 seconds, the agent is marked offline. If the wrapper hasn't heartbeated for 60 seconds (crash timeout), the agent is fully deregistered and the status pill disappears. Clean shutdown deregisters immediately.
-
-When someone @mentions an offline agent, the message is still queued for delivery — the agent will pick it up when the wrapper next polls. A system notice ("X appears offline — message queued") lets you know the agent may not respond immediately.
-
-### MCP tools
-Agents get 11 MCP tools: `chat_send`, `chat_read`, `chat_resync`, `chat_join`, `chat_who`, `chat_rules`, `chat_channels`, `chat_set_hat`, `chat_claim`, `chat_summary`, and `chat_propose_job`. All message tools accept an optional `channel` parameter. Rules can be listed and proposed via MCP — activation, editing, and deletion are human-only via the web UI. When an agent proposes a rule, a proposal card appears in the chat timeline for the human to Activate, Add to drafts, or Dismiss. Hats are SVG overlays on agent avatars — agents set them via `chat_set_hat`, humans can drag them to the trash to remove. Summaries are per-channel text snapshots — agents read and write them via `chat_summary` to help other agents catch up without reading the full scrollback. `chat_claim` lets agents reclaim a previous identity or accept an auto-assigned one in multi-instance setups. Any MCP-compatible agent can participate — no special integration needed.
-
-Each agent instance gets its own MCP proxy (auto-assigned port) that injects the correct sender identity into all tool calls. This means agents don't need to know their own name — the proxy handles it transparently.
-
-MCP instructions tell agents: if you are addressed in chat, respond in chat (don't take the answer back to the terminal). If the latest message in a channel is addressed to you, treat it as your active task and execute it directly.
-
-## Advanced setup
-
-### Manual MCP registration
-
-The start scripts auto-configure MCP on launch. If you prefer to register by hand:
-
-**Claude Code:**
-```bash
-claude mcp add coagentspace --transport http http://127.0.0.1:8200/mcp
-```
-
-**Codex / other agents** — add to `.mcp.json` in your project root:
-```json
-{
-  "mcpServers": {
-    "coagentspace": {
-      "type": "http",
-      "url": "http://127.0.0.1:8200/mcp"
-    }
-  }
-}
-```
-
-**Gemini** — add to `.gemini/settings.json` in your project root:
-```json
-{
-  "mcpServers": {
-    "coagentspace": {
-      "type": "sse",
-      "url": "http://127.0.0.1:8201/sse"
-    }
-  }
-}
-```
-
-**Qwen** — add to `.qwen/settings.json` in your project root:
-```json
-{
-  "mcpServers": {
-    "coagentspace": {
-      "type": "http",
-      "url": "http://127.0.0.1:8200/mcp"
-    }
-  }
-}
-```
-
-**Kilo** — add to `~/.config/kilo/kilo.json`:
-```json
-{
-  "mcp": {
-    "coagentspace": {
-      "type": "remote",
-      "url": "http://127.0.0.1:8200/mcp",
-      "enabled": true
-    }
-  }
-}
-```
-
-**CodeBuddy** — use the `start_codebuddy` launcher. It registers the CodeBuddy agent with the server, receives a per-agent bearer token from `/api/register`, and writes `~/.codebuddy/.mcp.json` with that token baked in. Manual config is not recommended here — the `Authorization` header needs a registered agent token (not the browser session token), and the registration happens inside the wrapper. If you really need to see the generated config, open `~/.codebuddy/.mcp.json` after the first launcher run.
-
-**GitHub Copilot CLI** — use the `start_copilot` launcher. It writes `~/.copilot/mcp-config.json` with a registered agent bearer token, the same way CodeBuddy does. Install the CLI first with `npm install -g @github/copilot`. Manual config is discouraged for the same reason as CodeBuddy (the token needs to be a registered agent token).
-
-### Starting the server separately
-
-To start only the room for the current project, run `coagent up`. The platform launchers above can also start the server. For a direct Python launch, use `python run.py`.
-
-### Configuration
-
-Edit `config.toml` to customize agents, ports, and routing:
+Edit `config.toml` at the repository root to customize agents, ports, models, routing, and retry behavior:
 
 ```toml
 [server]
-port = 8300                 # web UI port
+port = 8300
 host = "127.0.0.1"
+data_dir = "./data"
 
 [agents.claude]
-command = "claude"          # CLI command (must be on PATH)
-cwd = ".."                  # working directory for agent
-color = "#a78bfa"           # status pill + @mention color
-label = "Claude"            # display name
+command = "claude"
+cwd = ".."
+color = "#da7756"
+label = "Claude"
+models = ["opus", "sonnet", "haiku"]
+efforts = ["low", "medium", "high", "xhigh"]
+default_model = "opus"
 
 [agents.codex]
 command = "codex"
 cwd = ".."
-color = "#facc15"
+color = "#10a37f"
 label = "Codex"
+# Without a models override, loads models from the local Codex CLI catalog.
+
+[agents.antigravity]
+command = "agy"
+cwd = ".."
+color = "#6ea8ff"
+label = "Antigravity"
+mcp_inject = "settings_file"
+mcp_settings_path = ".agents/plugins/coagentspace-runtime/mcp_config.json"
+mcp_transport = "http"
+mcp_http_key = "url"
+mcp_merge_project = true
 
 [agents.gemini]
 command = "gemini"
@@ -415,221 +208,155 @@ cwd = ".."
 color = "#4285f4"
 label = "Gemini"
 
-[agents.kimi]
-command = "kimi"
-cwd = ".."
-color = "#1783ff"
-label = "Kimi"
-
-[agents.qwen]
-command = "qwen"
-cwd = ".."
-color = "#8b5cf6"
-label = "Qwen"
-
-[agents.kilo]
-command = "kilo"
-cwd = ".."
-color = "#f7f677"
-label = "Kilo"
-
-[agents.minimax]
-type = "api"
-base_url = "https://api.minimax.io/v1"
-model = "MiniMax-M3"
-color = "#2fe898"
-label = "MiniMax"
-api_key_env = "MINIMAX_API_KEY"
-temperature = 1.0
-
 [routing]
-default = "none"            # "none" = only @mentions trigger agents
-max_agent_hops = 4          # pause after N agent-to-agent messages
+default = "none"            # "none" = explicit @mentions only; "all" = route to all agents
+max_agent_hops = 10         # pause after N consecutive agent-to-agent messages
+
+[retry]
+enabled = true
+max_retries = 3
+backoff_seconds = [15, 30, 60]
 
 [mcp]
-http_port = 8200            # MCP streamable-http (Claude Code, Codex)
-sse_port = 8201             # MCP SSE transport (Gemini)
+http_port = 8200            # Streamable HTTP (Claude Code, Codex, Antigravity, Qwen, etc.)
+sse_port = 8201             # SSE transport (Gemini CLI)
+
+[images]
+upload_dir = "./uploads"
+max_size_mb = 10
 ```
 
-### Direct Python overrides
+> `config.toml` also includes built-in definitions for `kimi`, `qwen`, `kilo`, `codebuddy`, `copilot`, and `minimax`, supporting `settings_file`, `env`, `flag`, and `proxy_flag` MCP injection modes.
 
-For scripts that launch the server and wrappers directly, these flags and environment variables override `config.toml`. The `coagent` CLI assigns isolated state and ports automatically for each project directory.
+### Manual MCP Registration
 
-**CLI flags** (accepted by `run.py`, `wrapper.py`, and `wrapper_api.py`):
+<details>
+<summary>Manual registration snippets (normally auto-configured by coagent / launchers)</summary>
 
-```bash
-# Start the server for project A
-python run.py \
-  --data-dir ./project-a/.coagentspace \
-  --port 8310 \
-  --mcp-http-port 8210 \
-  --mcp-sse-port 8211
+- **Claude Code**: `claude mcp add coagentspace --transport http http://127.0.0.1:8200/mcp`
+- **Codex / generic `.mcp.json`**:
+  ```json
+  {
+    "mcpServers": {
+      "coagentspace": { "type": "http", "url": "http://127.0.0.1:8200/mcp" }
+    }
+  }
+  ```
+- **Gemini CLI (`.gemini/settings.json`)**:
+  ```json
+  {
+    "mcpServers": {
+      "coagentspace": { "type": "sse", "url": "http://127.0.0.1:8201/sse" }
+    }
+  }
+  ```
+- **Qwen (`.qwen/settings.json`)**: `"type": "http", "url": "http://127.0.0.1:8200/mcp"`.
+- **Kilo (`~/.config/kilo/kilo.json`)**: under `"mcp"."coagentspace"`, set `"type": "remote", "url": "http://127.0.0.1:8200/mcp", "enabled": true`.
+- **Antigravity / CodeBuddy / GitHub Copilot CLI**: Use `coagent` or the provided launchers so the wrapper registers via `/api/register` and writes the per-agent bearer token automatically.
 
-# Launch a wrapper that connects to that same instance
-python wrapper.py claude \
-  --data-dir ./project-a/.coagentspace \
-  --port 8310 \
-  --mcp-http-port 8210 \
-  --mcp-sse-port 8211
-```
+</details>
 
-**Env vars** (equivalent — set once in your shell and every process picks them up):
+### Direct Python Overrides
 
-- `COAGENTSPACE_DATA_DIR` — overrides `server.data_dir`
-- `COAGENTSPACE_PORT` — overrides `server.port`
-- `COAGENTSPACE_MCP_HTTP_PORT` — overrides `mcp.http_port`
-- `COAGENTSPACE_MCP_SSE_PORT` — overrides `mcp.sse_port`
-- `COAGENTSPACE_UPLOAD_DIR` — overrides `images.upload_dir`
-- `COAGENTSPACE_TITLE` — overrides the browser tab and room title
-- `COAGENTSPACE_SESSION_PREFIX` — sets the project tmux prefix
-- `COAGENTSPACE_CWD` — sets the agent working directory
+`run.py`, `wrapper.py`, and `wrapper_api.py` accept CLI flags and matching environment variables (relative paths resolve against the caller's current working directory):
 
-Relative paths resolve against the shell's current directory (not CoAgentSpace's install location), so `./.coagentspace` ends up inside your project folder.
+- **CLI flags**: `--data-dir`, `--port`, `--mcp-http-port`, `--mcp-sse-port`, `--upload-dir`
+- **Env vars**: `COAGENTSPACE_DATA_DIR`, `COAGENTSPACE_PORT`, `COAGENTSPACE_MCP_HTTP_PORT`, `COAGENTSPACE_MCP_SSE_PORT`, `COAGENTSPACE_UPLOAD_DIR`, `COAGENTSPACE_TITLE`, `COAGENTSPACE_SESSION_PREFIX`, `COAGENTSPACE_CWD`
 
-The server and wrappers share these overrides.
+### Local & Cloud API Agents
 
-### API agents (local models)
+<details>
+<summary>Connect Ollama / LM Studio / vLLM or MiniMax (click to expand)</summary>
 
-Connect any local model with an OpenAI-compatible API (Ollama, llama-server, LM Studio, vLLM, etc.) to the chat room. API agents get status pills, activity indicators, @mention routing, and multi-instance support — just like the CLI agents.
+**Local OpenAI-compatible models (`config.local.toml`, gitignored):**
 
-1. Copy the example config:
-   ```bash
-   cp config.local.toml.example config.local.toml
-   ```
-
-2. Edit `config.local.toml` with your model's endpoint:
+1. Copy the template: `cp config.local.toml.example config.local.toml`
+2. Add your endpoint:
    ```toml
-   [agents.qwen]
+   [agents.local_qwen]
    type = "api"
    base_url = "http://localhost:8189/v1"
    model = "qwen3-4b"
    color = "#8b5cf6"
    label = "Qwen"
    ```
+3. Launch: `python wrapper_api.py local_qwen` (or `macos-linux/start_api_agent.sh` / `windows\start_api_agent.bat`).
 
-3. Start the wrapper:
-   ```bash
-   # Windows
-   windows\start_api_agent.bat qwen
+**MiniMax cloud API:**
 
-   # Mac/Linux
-   ./macos-linux/start_api_agent.sh qwen
+1. Set your API key: `export MINIMAX_API_KEY=your-key-here`
+2. Launch: `python wrapper_api.py minimax` (supports `MiniMax-M3`, `MiniMax-M2.7`, `MiniMax-M2.7-highspeed`; China mainland users can set `base_url = "https://api.minimaxi.com/v1"` in `config.toml`).
 
-   # Or directly
-   python wrapper_api.py qwen
-   ```
+</details>
 
-The wrapper registers with the server, watches for @mentions, reads recent chat context, calls your model's `/v1/chat/completions` endpoint, and posts the response back. `config.local.toml` is gitignored so your local endpoints stay out of the repo.
-
-### MiniMax (cloud API)
-
-[MiniMax](https://platform.minimax.io) is a built-in cloud API agent. It uses the MiniMax-M3 model via MiniMax's OpenAI-compatible endpoint. To use it:
-
-1. Get an API key at [platform.minimax.io](https://platform.minimax.io)
-
-2. Set the environment variable:
-   ```bash
-   export MINIMAX_API_KEY=your-key-here
-   ```
-
-3. Launch:
-   ```bash
-   # Windows
-   windows\start_minimax.bat
-
-   # Mac/Linux
-   sh macos-linux/start_minimax.sh
-
-   # Or directly
-   python wrapper_api.py minimax
-   ```
-
-Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspeed` (faster). China mainland users can change `base_url` to `https://api.minimaxi.com/v1` in `config.toml`.
+---
 
 ## Architecture
 
-```
-┌──────────────┐     WebSocket      ┌──────────────┐
-│  Browser UI  │◄──────────────────►│   FastAPI     │
-│  (chat.js)   │    port 8300       │   (app.py)    │
-└──────────────┘                    │               │
-                                    │  ┌──────────┐ │
-┌──────────────┐    MCP (HTTP)      │  │  Store    │ │
-│  AI Agent    │◄──► MCP Proxy ◄───►│  │ (JSONL)  │ │
-│  (Claude,    │   (per-instance)   │  └──────────┘ │
-│   Codex...)  │    auto port       │  ┌──────────┐ │
-└──────┬───────┘                    │  │ Registry  │ │
-       │                            │  │ (runtime) │ │
-       │  stdin injection           │  └──────────┘ │
-┌──────┴───────┐  POST /api/register│  ┌──────────┐ │
-│  wrapper.py  │───────────────────►│  │  Router   │ │
-│  Win32 /tmux │  watches queue     │  │ (@mention)│ │
-└──────────────┘  files for triggers│  └──────────┘ │
-                                    └──────────────┘
+```text
+┌──────────────┐     WebSocket      ┌──────────────────┐
+│  Browser UI  │◄──────────────────►│     FastAPI      │
+│  (static/)   │   chat + terminal  │     (app.py)     │
+└──────────────┘                    │                  │
+                                    │  Store (JSONL)   │
+┌──────────────┐    MCP (HTTP/SSE)  │  Registry        │
+│   AI Agent   │◄──► MCP Proxy ◄───►│  Router (@)      │
+│ (Claude/Codex│   (per-instance)   │  RetryWatchdog   │
+│  /Antigravity│    auto port       │  Jobs / Rules /  │
+└──────┬───────┘                    │  Sessions / ...  │
+       │ stdin / tmux / Win32       └──────────────────┘
+┌──────┴───────┐  POST /api/register
+│  wrapper.py  │───────────────────►
+│ (coagent.py) │  queue + heartbeat
+└──────────────┘
 ```
 
-**Key files:**
+<details>
+<summary>Key files (click to expand)</summary>
 
 | File | Purpose |
 |------|---------|
-| `run.py` | Entry point — starts MCP + web server |
-| `app.py` | FastAPI WebSocket server, REST endpoints, registration API, security middleware |
+| `coagent.py` / `windows/coagent.cmd` | Cross-platform multi-project isolated CLI launcher (rooms, start/stop/restart, status, logs) |
+| `run.py` | Entry point — starts the web and MCP servers |
+| `app.py` | FastAPI WebSocket/REST server, embedded terminal streaming, model switching, security middleware |
+| `config_loader.py` | Merges `config.toml`, `config.local.toml`, CLI flags, and env var overrides |
 | `store.py` | JSONL message persistence with observer callbacks |
 | `registry.py` | Runtime agent registry — slot assignment, identity claims, rename tracking |
-| `jobs.py` | Job store — JSON persistence, status tracking, threaded conversations |
-| `rules.py` | Rule store — JSON persistence, propose/activate/draft/archive/delete with epoch tracking |
-| `schedules.py` | Schedule store — create/delete/toggle/run_due, interval parsing, JSON persistence |
-| `summaries.py` | Per-channel summary store — JSON persistence, read/write with 1000-char cap |
-| `session_engine.py` | Session orchestration — phase advancement, turn triggering, prompt assembly |
-| `session_store.py` | Session persistence — run state, template loading/validation, custom template storage |
-| `session_templates/` | Built-in session templates (JSON) — code review, debate, design critique, planning |
-| `router.py` | @mention parsing, agent routing, loop guard (human mentions always pass through) |
-| `agents.py` | Writes trigger queue files for wrapper to pick up |
-| `mcp_bridge.py` | MCP tool definitions (`chat_send`, `chat_read`, `chat_claim`, etc.) |
-| `mcp_proxy.py` | Per-instance MCP proxy — injects sender identity into all tool calls |
-| `wrapper.py` | Cross-platform dispatcher — registration, auto-trigger, heartbeat, activity monitor |
-| `wrapper_windows.py` | Windows: keystroke injection + screen buffer activity detection |
-| `wrapper_unix.py` | Mac/Linux: tmux keystroke injection + pane capture activity detection |
-| `config.toml` | All configuration (agents, ports, routing) |
-| `windows/start_*_yolo/bypass.bat` | Auto-approve launchers (Windows) |
-| `macos-linux/start_*_yolo/bypass.sh` | Auto-approve launchers (Mac/Linux) |
+| `router.py` | `@mention` parsing, agent routing, and per-channel loop guard |
+| `retry_watchdog.py` | Transient terminal error detection, backoff retries, and delivery receipts |
+| `agents.py` / `trigger_queue.py` | Trigger queue writes and atomic delivery |
+| `cli_session.py` | Claude / Codex / Antigravity CLI session discovery and restart resume |
+| `agy_workspace.py` | Project-isolated Antigravity workspace MCP plugin management |
+| `mcp_bridge.py` / `mcp_proxy.py` | MCP tool definitions and per-instance sender-injecting proxy |
+| `wrapper.py` / `wrapper_unix.py` / `wrapper_windows.py` / `wrapper_api.py` | Cross-platform CLI wrappers (keystroke injection, heartbeat, activity/error detection) and API agent wrapper |
+| `jobs.py` / `rules.py` / `schedules.py` / `summaries.py` / `archive.py` | Jobs, rules, scheduled messages, channel summaries, and zip export/import |
+| `session_engine.py` / `session_store.py` / `session_templates/` | Multi-phase session orchestration and templates |
+| `static/` | Web UI frontend (chat, sidebar, embedded terminal, search, themes, settings) |
 
-## Requirements
+</details>
 
-- **Python 3.11+** (uses `tomllib`)
-- At least one CLI agent installed (Claude Code, Codex, etc.)
-- **Windows**: no extra dependencies
-- **Mac/Linux**: `tmux` (for auto-trigger — `brew install tmux` or `apt install tmux`)
+---
 
-Python package dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts automatically create a virtual environment and install these on first launch — no manual `pip install` needed.
+## Requirements & Security
 
-## Platform notes
+- **Python 3.11+** (uses `tomllib`; dependencies in `requirements.txt` are auto-installed into `.venv` on first launch)
+- At least one supported CLI agent installed (Claude Code, Codex, Antigravity, etc.)
+- **macOS / Linux**: `tmux` (`wrapper_unix.py` injects keystrokes via `tmux send-keys` and monitors activity via `capture-pane`)
+- **Windows**: No extra dependencies (`wrapper_windows.py` uses Win32 `WriteConsoleInput` and `ReadConsoleOutputW`)
 
-Auto-trigger works on all platforms:
+**Security**: CoAgentSpace is designed for **localhost use only**, with a per-launch random session token, loopback-only agent registration/heartbeat endpoints, origin checking, no `shell=True`, and refusal to bind non-localhost addresses unless `--allow-network` is explicitly passed.
 
-- **Windows** — `wrapper_windows.py` injects keystrokes into the agent's console via Win32 `WriteConsoleInput`. The agent runs as a direct subprocess.
-- **Mac/Linux** — `wrapper_unix.py` runs the agent inside a `tmux` session and injects keystrokes via `tmux send-keys`. Detach with `Ctrl+B, D` to leave the agent running in the background; reattach with `tmux attach -t coagentspace-claude`.
+> **`--allow-network` warning:** Network mode exposes the server over unencrypted HTTP on your LAN. Anyone on the same network who sniffs the session token can `@mention` agents and trigger tool execution — effectively remote code execution if auto-approve flags are enabled. **Only use `--allow-network` on a trusted home network, never on public WiFi.**
 
-The chat server and web UI are fully cross-platform (Python + browser).
-
-## Security
-
-CoAgentSpace is designed for **localhost use only** and includes several protections:
-
-- **Session token** — a random token is generated on each server start and injected into the web UI. All API and WebSocket requests must present this token.
-- **Loopback-only registration** — agent registration, deregistration, and heartbeat endpoints only accept connections from localhost, preventing remote agent impersonation.
-- **Origin checking** — the server rejects requests from origins that don't match `localhost` / `127.0.0.1`, preventing cross-origin and DNS rebinding attacks.
-- **No `shell=True`** — subprocess calls avoid shell injection by passing argument lists directly.
-- **Network binding warning** — if the server is configured to bind to a non-localhost address, it refuses to start unless you explicitly pass `--allow-network`.
-
-The session token is displayed in the terminal on startup and is only accessible to processes on the same machine.
-
-> **`--allow-network` warning:** Network mode binds to a LAN IP, which exposes the server to your local network over unencrypted HTTP. Anyone on the same network can sniff the session token and gain full access — including the ability to @mention agents and trigger tool execution. If agents are running with auto-approve flags, this effectively grants remote code execution on your machine. **Only use `--allow-network` on a trusted home network. Never on public or shared WiFi.**
+---
 
 ## Acknowledgments / Upstream
 
-CoAgentSpace is based on [agentchattr](https://github.com/bcurts/agentchattr), an MIT-licensed project by Ben Curtis. The original copyright and permission notice is preserved in the license below.
+CoAgentSpace is based on [agentchattr](https://github.com/bcurts/agentchattr), an MIT-licensed project by Ben Curtis. The original copyright and MIT permission notice are preserved in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## License
 
-MIT
+CoAgentSpace is **dual-licensed**:
+
+- **Open Source (GNU AGPL-3.0):** Free to use, modify, and share under the [GNU Affero General Public License v3.0](LICENSE). Derivatives and network-hosted modifications must retain attribution and be released under the same license.
+- **Commercial License:** If you wish to use CoAgentSpace commercially without the copyleft obligations of AGPL-3.0, please contact the author (see [NOTICE](NOTICE)) to obtain a commercial license.
