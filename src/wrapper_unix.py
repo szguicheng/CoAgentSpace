@@ -23,21 +23,27 @@ _NEEDS_INPUT_STABLE_SECONDS = 3
 _NEEDS_INPUT_PATTERNS = [
     re.compile(r"^\s*[›❯>]\s*\d+\."),
     re.compile(r"^\s*.*(?:\(y\s*/\s*n\)|\[y\s*/\s*n\])\s*$", re.IGNORECASE),
-    re.compile(r"^\s*[?ℹ]?\s*Do you want to\b", re.IGNORECASE),
+    re.compile(r"^\s*[?ℹ⚠]?\s*Do you (?:want to|trust)\b", re.IGNORECASE),
     re.compile(r"^\s*(?:Allow|Approve)\b.*\?\s*$", re.IGNORECASE),
     re.compile(r"^\s*(?:[›❯>]\s*)?(?:Allow|Approve)(?:\s+(?:once|always))?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*Press Enter to\b", re.IGNORECASE),
+    re.compile(r"^\s*(?:Press\s+)?Enter to\s+(?:confirm|continue|accept|proceed|submit|select)\b", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:[⚠ℹ?]\s*)?(?:Review hooks|Trust (?:this (?:folder|directory|project|workspace)|hooks|all and continue))\b",
+        re.IGNORECASE,
+    ),
 ]
 _INPUT_OPTION_LINE = re.compile(
     r"^\s*(?:[›❯>]\s*)?(?:\d+\.\s+|"
-    r"(?:Allow|Approve|Reject|Deny|Yes|No)(?:\s+(?:once|always))?\s*$)",
+    r"(?:Allow|Approve|Reject|Deny|Yes|No)(?:\s+(?:once|always))?\s*$|"
+    r"(?:Trust all and continue|Trust and continue|Skip hooks|Disable hooks)\b)",
     re.IGNORECASE,
 )
 _INPUT_FOOTER_LINE = re.compile(
-    r"^\s*(?:Esc(?:ape)? to cancel|Press Enter to\b|"
-    r"Use (?:the )?(?:up|down|arrow|↑|↓)|[↑↓].*navigate)",
+    r"^\s*(?:Esc(?:ape)? to (?:cancel|exit|quit|abort)|(?:Press\s+)?Enter to\b|"
+    r"Use (?:the )?(?:up|down|arrow|↑|↓)|[↑↓].*(?:navigate|move|select)|Tab to\b)",
     re.IGNORECASE,
 )
+_BOX_BORDER_ONLY_RE = re.compile(r"^[\s╭╮╰╯─━═┄┅┈┉│┃┌┐└┘├┤┬┴┼\-_]+$")
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _AGY_BG_TASK_RE = re.compile(
     r"^\s*[●•◉○◐◓◑◒]\s*\[\d{2}:\d{2}(?::\d{2})?\]\s+(.+?)\s+running\s*$",
@@ -122,9 +128,9 @@ def _error_hint(line: str) -> str | None:
 
 
 def _needs_input_prompt(captured: str) -> bool:
-    lines = [
-        line.strip() for line in captured.rstrip().splitlines()[-15:] if line.strip()
-    ]
+    cleaned = _ANSI_ESCAPE_RE.sub("", captured)
+    raw_lines = [line.strip().strip("│┃").strip() for line in cleaned.rstrip().splitlines()[-18:]]
+    lines = [line for line in raw_lines if line and not _BOX_BORDER_ONLY_RE.match(line)]
     if not lines:
         return False
 
@@ -140,18 +146,23 @@ def _needs_input_prompt(captured: str) -> bool:
         _NEEDS_INPUT_PATTERNS[0],
         _NEEDS_INPUT_PATTERNS[2],
         _NEEDS_INPUT_PATTERNS[3],
+        _NEEDS_INPUT_PATTERNS[6],
     )
     for index, line in enumerate(lines[:-1]):
         if not any(pattern.search(line) for pattern in prompt_patterns):
             continue
         following = lines[index + 1:]
-        if (
-            any(_INPUT_OPTION_LINE.search(line) for line in following)
-            and all(
-                _INPUT_OPTION_LINE.search(line) or _INPUT_FOOTER_LINE.search(line)
-                for line in following
-            )
-        ):
+        first_opt = next(
+            (i for i, item in enumerate(following) if _INPUT_OPTION_LINE.search(item)),
+            None,
+        )
+        # Allow a short explanatory subtitle (up to 4 lines) between a modal header
+        # (e.g., "Do you trust..." / "Review hooks") and the first selectable option.
+        max_preamble = 0 if _NEEDS_INPUT_PATTERNS[0].search(line) else 4
+        if first_opt is None or first_opt > max_preamble:
+            continue
+        tail = following[first_opt:]
+        if all(_INPUT_OPTION_LINE.search(item) or _INPUT_FOOTER_LINE.search(item) for item in tail):
             return True
     return False
 

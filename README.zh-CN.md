@@ -127,7 +127,7 @@ coagent claude -d --model opus  # 引入 Claude Code，可以提前指定默认�
 - **重启自动续接 CLI 会话**：执行 `coagent restart <agent>` 时会自动定位并恢复该实例之前的 CLI 会话（支持 Claude、Codex、Antigravity）；传入 `--new` 可强制开启全新会话。
 - **多实例与自定义命名**：同一模型可启动多个实例（自动编号如 `claude`、`claude-2` 并分配区分色），支持 Shift-click 或右键状态胶囊重命名（如改为 `reviewer`）；`/resume` 后可通过身份标记自动认领原名称。
 - **实时状态点、投递回执与瞬时错误自动重试**：
-  - 状态胶囊通过每秒检测终端缓冲区变化（Windows `ReadConsoleOutputW` / macOS & Linux `tmux capture-pane`）实时显示 `Idle` / `Working` / 错误状态。
+  - 状态胶囊通过每秒检测终端缓冲区变化（Windows `ReadConsoleOutputW` / macOS & Linux `tmux capture-pane`）实时显示 `Ready` / `Working` / `Background` / `Waiting for you` / `Error` 状态。
   - 消息展示 `@mention` 投递回执（Queued / Delivered / Failed）。
   - 内置 `RetryWatchdog`（`[retry]` 配置）：当终端报告新的瞬时错误时自动按退避策略（默认 `15s / 30s / 60s`，最多 3 次）重新触发。
 

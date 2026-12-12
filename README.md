@@ -127,7 +127,7 @@ You type "@claude what's the status on the renderer?"
 - **Managed CLI Session Resume**: `coagent restart <agent>` automatically discovers and resumes the previous CLI session (Claude, Codex, Antigravity); pass `--new` to start a fresh session.
 - **Multi-Instance Agents & Renaming**: Launch multiple instances of the same provider (`claude`, `claude-2`, ...) with distinct color variants. Shift-click or right-click a status pill to rename any instance (e.g. `reviewer`); identity breadcrumbs help agents reclaim their name after `/resume`.
 - **Activity/Error Dots, Delivery Receipts & Auto-Retry**:
-  - Status pills hash the terminal screen buffer every second (`ReadConsoleOutputW` on Windows, `tmux capture-pane` on macOS/Linux) to show live `Idle`, `Working`, or error states.
+  - Status pills hash the terminal screen buffer every second (`ReadConsoleOutputW` on Windows, `tmux capture-pane` on macOS/Linux) to show live `Ready`, `Working`, `Background`, `Waiting for you`, or `Error` states.
   - Messages display `@mention` delivery receipts (`Queued` / `Delivered` / `Failed`).
   - Built-in `RetryWatchdog` (`[retry]` config) automatically retries triggers with exponential backoff (default `15s / 30s / 60s`, up to 3 retries) when a terminal reports a fresh transient error.
 

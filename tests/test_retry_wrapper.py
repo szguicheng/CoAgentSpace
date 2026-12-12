@@ -152,6 +152,46 @@ class RetryWrapperTests(unittest.TestCase):
                     checker()
                     self.assertTrue(retry_state["needs_input"])
 
+    def test_needs_input_detects_codex_review_hooks_and_trust_folder_modals(self):
+        modals = [
+            (
+                "╭────────────────────────────────────────╮\n"
+                "│ Review hooks                           │\n"
+                "│ Hooks in ~/.codex/hooks.json changed.  │\n"
+                "│ › 1. Trust all and continue            │\n"
+                "│   2. Skip hooks for this session       │\n"
+                "│ Enter to confirm · Esc to cancel       │\n"
+                "╰────────────────────────────────────────╯"
+            ),
+            (
+                "Do you trust the contents of this directory?\n"
+                "Working with untrusted contents comes with higher risk.\n"
+                "› 1. Yes, continue\n"
+                "  2. No, quit\n"
+                "Press enter to continue"
+            ),
+            (
+                "Do you trust the files in this folder?\n"
+                "/Volumes/Extention/Users/guicheng/Code/demo\n"
+                "› 1. Yes, proceed\n"
+                "  2. No, exit\n"
+                "Enter to confirm · Esc to exit"
+            ),
+        ]
+        for capture in modals:
+            with self.subTest(capture=capture[:32]):
+                clock = [0.0]
+                retry_state = {"needs_input": False}
+                checker = get_activity_checker("agent", retry_state=retry_state)
+                output = SimpleNamespace(stdout=capture.encode(), returncode=0)
+                with patch("wrapper_unix.time.monotonic", side_effect=lambda: clock[0]), patch(
+                    "wrapper_unix.subprocess.run", return_value=output
+                ):
+                    checker()
+                    clock[0] = 3.0
+                    checker()
+                self.assertTrue(retry_state["needs_input"])
+
     def test_needs_input_ignores_stale_and_mid_sentence_prompts(self):
         screens = [
             "The transcript says Allow once, then the tool completed.",

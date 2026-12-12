@@ -151,7 +151,7 @@ function getAgentPillStatus(pill) {
     if (pill.classList.contains('needs-input')) return 'Waiting for you';
     if (pill.classList.contains('working')) return 'Working';
     if (pill.classList.contains('background-task')) return 'Background';
-    if (pill.classList.contains('available')) return 'Idle';
+    if (pill.classList.contains('available')) return 'Ready';
     return 'Offline';
 }
 
