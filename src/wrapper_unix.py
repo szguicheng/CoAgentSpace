@@ -26,9 +26,13 @@ _NEEDS_INPUT_PATTERNS = [
     re.compile(r"^\s*[?ℹ⚠]?\s*Do you (?:want to|trust)\b", re.IGNORECASE),
     re.compile(r"^\s*(?:Allow|Approve)\b.*\?\s*$", re.IGNORECASE),
     re.compile(r"^\s*(?:[›❯>]\s*)?(?:Allow|Approve)(?:\s+(?:once|always))?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(?:Press\s+)?Enter to\s+(?:confirm|continue|accept|proceed|submit|select)\b", re.IGNORECASE),
     re.compile(
-        r"^\s*(?:[⚠ℹ?]\s*)?(?:Review hooks|Trust (?:this (?:folder|directory|project|workspace)|hooks|all and continue))\b",
+        r"^\s*(?:Press\s+)?Enter(?:\s+to)?\s+(?:confirm|continue|accept|proceed|submit|select|skip)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:[⚠ℹ?]\s*)?(?:Review hooks|Update available|"
+        r"Trust (?:this (?:folder|directory|project|workspace)|hooks|all and continue))\b",
         re.IGNORECASE,
     ),
 ]
@@ -39,8 +43,9 @@ _INPUT_OPTION_LINE = re.compile(
     re.IGNORECASE,
 )
 _INPUT_FOOTER_LINE = re.compile(
-    r"^\s*(?:Esc(?:ape)? to (?:cancel|exit|quit|abort)|(?:Press\s+)?Enter to\b|"
-    r"Use (?:the )?(?:up|down|arrow|↑|↓)|[↑↓].*(?:navigate|move|select)|Tab to\b)",
+    r"^\s*(?:Esc(?:ape)?(?:\s+to)?\s+(?:cancel|exit|quit|abort|skip|dismiss)\b|"
+    r"(?:Press\s+)?Enter(?:\s+to)?\s+(?:confirm|continue|accept|proceed|submit|select|skip)\b|"
+    r"Use (?:the )?(?:up|down|arrow|↑|↓)|[↑↓].*(?:navigate|move|select)|Tab(?:\s+to)?\b)",
     re.IGNORECASE,
 )
 _BOX_BORDER_ONLY_RE = re.compile(r"^[\s╭╮╰╯─━═┄┅┈┉│┃┌┐└┘├┤┬┴┼\-_]+$")

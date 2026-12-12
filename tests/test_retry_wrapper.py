@@ -177,6 +177,14 @@ class RetryWrapperTests(unittest.TestCase):
                 "  2. No, exit\n"
                 "Enter to confirm · Esc to exit"
             ),
+            (
+                "Update available · 0.175.0 → 0.177.3\n"
+                "Release notes:\n\n"
+                "› 1. Update now (runs `npm install -g @openai/codex`)\n"
+                "  2. Skip\n"
+                "  3. Skip until next version\n\n"
+                "enter continue · esc skip"
+            ),
         ]
         for capture in modals:
             with self.subTest(capture=capture[:32]):
