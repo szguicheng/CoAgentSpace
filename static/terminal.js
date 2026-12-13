@@ -23,7 +23,7 @@ let terminalIsComposing = false;
 let terminalCompositionGeneration = null;
 let terminalSuppressedInput = '';
 let terminalSuppressedInputTimer = null;
-let terminalInitialWidthApplied = false;
+let terminalFitTimer = null;
 let terminalWidthPreferenceSaved = false;
 let terminalCurrentCols = 0;
 let terminalCurrentRows = 0;
@@ -74,7 +74,6 @@ function setTerminalPaneWidth(width, persist = false) {
     if (persist) {
         window.localStorage.setItem(TERMINAL_WIDTH_KEY, String(next));
         terminalWidthPreferenceSaved = true;
-        terminalInitialWidthApplied = true;
     }
     return next;
 }
@@ -88,24 +87,8 @@ function terminalCharacterWidth(output) {
 }
 
 function applyInitialTerminalWidth(cols) {
-    if (terminalInitialWidthApplied || !Number.isFinite(cols) || cols < 1 ||
+    if (terminalWidthPreferenceSaved || !Number.isFinite(cols) || cols < 1 ||
         window.matchMedia('(max-width: 899px)').matches) return;
-    terminalInitialWidthApplied = true;
-    if (terminalWidthPreferenceSaved) {
-        const generation = terminalGeneration;
-        // Wait for the grid to open before measuring the saved pane width.
-        setTimeout(() => {
-            if (generation !== terminalGeneration || !terminalHasScreen ||
-                !terminalCurrentCols || !terminalCurrentRows ||
-                window.matchMedia('(max-width: 899px)').matches ||
-                document.getElementById('app').classList.contains('terminal-resizing')) return;
-            const size = measureTerminalSize();
-            if (size && size.cols !== terminalCurrentCols) {
-                sendTerminalSize({ cols: size.cols, rows: terminalCurrentRows });
-            }
-        }, TERMINAL_LAYOUT_SETTLE_MS);
-        return;
-    }
     const output = document.getElementById('terminal-output');
     const style = getComputedStyle(output);
     const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -213,6 +196,7 @@ function isTerminalAgentOnline(name) {
 
 function closeScreenSocket() {
     terminalGeneration++;
+    clearTimeout(terminalFitTimer);
     clearTerminalInputConfirmation();
     if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
     terminalInputStatusTimer = null;
@@ -414,7 +398,6 @@ function connectScreenSocket(name) {
     closeScreenSocket();
     const generation = terminalGeneration;
     terminalHasScreen = false;
-    terminalInitialWidthApplied = false;
     terminalWasOnline = isTerminalAgentOnline(name);
     const output = document.getElementById('terminal-output');
     output.replaceChildren();
@@ -443,10 +426,13 @@ function connectScreenSocket(name) {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (payload.type === 'screen') {
-            terminalHasScreen = true;
             terminalCurrentCols = Number(payload.cols) || terminalCurrentCols;
             terminalCurrentRows = Number(payload.rows) || terminalCurrentRows;
-            if (Number.isFinite(Number(payload.cols))) applyInitialTerminalWidth(Number(payload.cols));
+            if (!terminalHasScreen) {
+                terminalHasScreen = true;
+                applyInitialTerminalWidth(terminalCurrentCols);
+                scheduleTerminalFit();
+            }
             renderTerminalText(payload.data || '');
             setTerminalStatus('Live');
         } else if (payload.type === 'unavailable') {
@@ -496,25 +482,29 @@ function measureTerminalSize() {
     };
 }
 
-function sendTerminalSize(size) {
-    if (!screenSocket || screenSocket.readyState !== WebSocket.OPEN) return false;
-    if (!size || size.cols < 1 || size.rows < 1) return false;
+function fitTerminalToPane() {
+    if (!terminalHasScreen || !screenSocket || screenSocket.readyState !== WebSocket.OPEN) return;
+    const size = measureTerminalSize();
+    if (!size || (size.cols === terminalCurrentCols && size.rows === terminalCurrentRows)) return;
+    if (size.cols < 20 || size.cols > 500 || size.rows < 5 || size.rows > 300) return;
     screenSocket.send(JSON.stringify({ type: 'resize', ...size }));
     terminalCurrentCols = size.cols;
     terminalCurrentRows = size.rows;
-    return true;
+}
+
+// Measure after the grid transition. Screen updates alone must not trigger resizes.
+function scheduleTerminalFit() {
+    if (!terminalHasScreen) return;
+    clearTimeout(terminalFitTimer);
+    terminalFitTimer = setTimeout(() => {
+        if (!document.getElementById('app').classList.contains('terminal-resizing')) fitTerminalToPane();
+    }, TERMINAL_LAYOUT_SETTLE_MS);
 }
 
 function commitTerminalPaneWidth(width) {
     const app = document.getElementById('app');
     app.classList.add('terminal-resizing');
-    const next = setTerminalPaneWidth(width, true);
-    if (next !== null) {
-        const size = measureTerminalSize();
-        if (size && size.cols !== terminalCurrentCols) {
-            sendTerminalSize({ cols: size.cols, rows: terminalCurrentRows || size.rows });
-        }
-    }
+    if (setTerminalPaneWidth(width, true) !== null) fitTerminalToPane();
     app.classList.remove('terminal-resizing');
 }
 
@@ -690,23 +680,7 @@ function setupTerminalPanel() {
         else return;
         event.preventDefault();
     });
-    // Track geometry without sending tmux updates when the pane opens or changes agents.
-    let observedWidth = output.clientWidth;
-    new ResizeObserver(() => { observedWidth = output.clientWidth; }).observe(output);
-    let beforeViewportResize;
-    let viewportResizeTimer = null;
-    window.addEventListener('resize', () => {
-        if (viewportResizeTimer === null) beforeViewportResize = observedWidth;
-        clearTimeout(viewportResizeTimer);
-        viewportResizeTimer = setTimeout(() => {
-            viewportResizeTimer = null;
-            if (!terminalHasScreen || output.clientWidth >= beforeViewportResize) return;
-            const current = measureTerminalSize();
-            if (current && terminalCurrentCols && current.cols < terminalCurrentCols) {
-                sendTerminalSize({ cols: current.cols, rows: terminalCurrentRows || current.rows });
-            }
-        }, TERMINAL_LAYOUT_SETTLE_MS);
-    });
+    new ResizeObserver(scheduleTerminalFit).observe(output, { box: 'border-box' });
 }
 
 window.openTerminalPanel = openTerminalPanel;

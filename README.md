@@ -119,7 +119,7 @@ You type "@claude what's the status on the renderer?"
 ### Workspace, Terminal & Model Controls
 
 - **Multi-project isolated rooms**: `coagent` gives each repository its own data directory, Web/MCP ports, and `tmux` prefix.
-- **Embedded Web Terminal**: Click any online agent's status pill to open their interactive terminal in the right-hand pane — supports direct typing, IME input, synchronized terminal width, and persisted pane width.
+- **Embedded Web Terminal**: Click any online agent's status pill to open their interactive terminal in the right-hand pane — supports direct typing, IME input, automatic terminal width and height adjustment, and persisted pane width.
 - **In-browser Model & Effort Switching**: Switch models and reasoning effort directly from the Web UI:
   - **Claude**: `opus`, `sonnet`, `haiku` with `low`, `medium`, `high`, `xhigh` effort levels.
   - **Codex**: Automatically loads available models from the local Codex CLI model catalog.

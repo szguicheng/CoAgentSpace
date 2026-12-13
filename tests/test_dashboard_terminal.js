@@ -145,12 +145,25 @@ context.selectTerminalAgent('codex-2');
 assert.equal(sockets[0].closed, true);
 assert.match(sockets[1].url, /\/ws\/agent\/codex-2\/screen\?token=session$/);
 sockets[1].onopen();
-assert.deepEqual(sockets[1].sent, [], 'opening a pane does not resize the existing tmux layout');
+assert.deepEqual(sockets[1].sent, [], 'wait for the first frame before resizing tmux');
+terminalOutput.clientWidth = 670;
+terminalOutput.clientHeight = 928;
 sockets[1].onmessage({ data: JSON.stringify({ type: 'screen', data: 'ready', cols: 80, rows: 24 }) });
 assert.equal(appShell.style.getPropertyValue('--terminal-pane-width'), '679px',
-    'the first screen fits its existing tmux columns without sending resize');
+    'use the initial tmux columns before measuring the settled pane');
 assert.deepEqual(sockets[1].sent, []);
 terminalPanel.classList.remove('hidden');
+function settleLayout() {
+    for (const [id, timer] of [...timers]) {
+        if (timer.delay !== 220) continue;
+        timers.delete(id);
+        timer.callback();
+    }
+}
+settleLayout();
+assert.deepEqual(sockets[1].sent, [{ type: 'resize', cols: 80, rows: 50 }],
+    'opening without a saved width fills the available height');
+
 sockets[0].onmessage({ data: '{"type":"unavailable"}' });
 assert.equal(terminalStatus.textContent, 'Live');
 const reconnectCount = sockets.length;
@@ -242,11 +255,24 @@ savedWidthSocket.onmessage(frame);
 savedWidthSocket.onmessage(frame);
 const initialSync = [...timers.entries()].filter(([id]) => !timersBeforeFrame.has(id));
 assert.equal(initialSync.length, 1, 'multiple frames schedule just one saved-width sync');
-for (const [id, timer] of initialSync) {
-    timers.delete(id);
-    timer.callback();
-}
-assert.deepEqual(savedWidthSocket.sent, [{ type: 'resize', cols: 100, rows: 24 }]);
-savedWidthSocket.onmessage(frame);
-assert.deepEqual(savedWidthSocket.sent, [{ type: 'resize', cols: 100, rows: 24 }],
+settleLayout();
+assert.deepEqual(savedWidthSocket.sent, [{ type: 'resize', cols: 100, rows: 34 }]);
+savedWidthSocket.onmessage({ data: JSON.stringify({ type: 'screen', data: 'resized', cols: 100, rows: 34 }) });
+settleLayout();
+assert.deepEqual(savedWidthSocket.sent, [{ type: 'resize', cols: 100, rows: 34 }],
     'subsequent frames cannot send another initial resize');
+
+terminalOutput.clientHeight = 928;
+context.scheduleTerminalFit();
+context.scheduleTerminalFit();
+settleLayout();
+assert.deepEqual(savedWidthSocket.sent.at(-1), { type: 'resize', cols: 100, rows: 50 });
+context.scheduleTerminalFit();
+settleLayout();
+assert.equal(savedWidthSocket.sent.length, 2, 'unchanged geometry sends no duplicate resize');
+terminalOutput.clientHeight = 460;
+context.scheduleTerminalFit();
+context.toggleAgentTerminal('codex-2');
+settleLayout();
+assert.equal(savedWidthSocket.sent.length, 2);
+assert.deepEqual(sockets.at(-1).sent, [], 'a pending resize cannot leak to the next agent');
