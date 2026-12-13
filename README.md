@@ -128,6 +128,7 @@ You type "@claude what's the status on the renderer?"
 - **Multi-Instance Agents & Renaming**: Launch multiple instances of the same provider (`claude`, `claude-2`, ...) with distinct color variants. Shift-click or right-click a status pill to rename any instance (e.g. `reviewer`); identity breadcrumbs help agents reclaim their name after `/resume`.
 - **Activity/Error Dots, Delivery Receipts & Auto-Retry**:
   - Status pills hash the terminal screen buffer every second (`ReadConsoleOutputW` on Windows, `tmux capture-pane` on macOS/Linux) to show live `Ready`, `Working`, `Background`, `Waiting for you`, or `Error` states.
+  - A dot at the end of the browser tab title pulses while any agent in the workspace is working or running a background task. With reduced motion enabled, the dot stays solid.
   - Messages display `@mention` delivery receipts (`Queued` / `Delivered` / `Failed`).
   - Built-in `RetryWatchdog` (`[retry]` config) automatically retries triggers with exponential backoff (default `15s / 30s / 60s`, up to 3 retries) when a terminal reports a fresh transient error.
 

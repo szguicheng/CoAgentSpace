@@ -44,6 +44,10 @@ window.customRoles = [];  // saved custom roles from settings
 let colorOverrides = JSON.parse(localStorage.getItem('coagentspace-color-overrides') || '{}');
 let schedulesList = [];  // array of schedule objects from server
 let documentTitle = document.title;
+let titleActivityMark = '';
+let titleActivityTimer = null;
+const reducedTitleMotion = matchMedia('(prefers-reduced-motion: reduce)');
+reducedTitleMotion.addEventListener('change', () => setTitleActivity(!!titleActivityMark));
 let needsInputByAgent = Object.create(null);
 let awayUnread = 0;  // active-channel messages from others while the tab is unfocused
 window.addEventListener('focus', () => { awayUnread = 0; updateDocumentTitle(); });
@@ -216,7 +220,6 @@ function updateNeedsInputIndicator(name, pill, needsInput) {
     pill.classList.toggle('needs-input', needsInput);
     updateAgentPill(name, pill);
     if (hadPreviousStatus && needsInput && !wasNeedsInput) notifyNeedsInput(name);
-    updateDocumentTitle();
 }
 
 function buildSoundSettings() {
@@ -704,6 +707,7 @@ function connectWebSocket() {
     };
 
     ws.onclose = (e) => {
+        setTitleActivity(false);
         // Server sends 4003 when session token is invalid (server restarted).
         // Auto-reload to pick up the fresh token from the new HTML page.
         if (e.code === 4003) {
@@ -1462,10 +1466,26 @@ function restoreChannelTimeline(position) {
     if (hiddenUnread) renderChannelSidebar();
 }
 
+function setTitleActivity(active) {
+    if (!active || reducedTitleMotion.matches) {
+        clearInterval(titleActivityTimer);
+        titleActivityTimer = null;
+        titleActivityMark = active ? ' ●' : '';
+    } else if (titleActivityTimer === null) {
+        titleActivityMark = ' ●';
+        titleActivityTimer = setInterval(() => {
+            titleActivityMark = titleActivityMark === ' ●' ? ' ○' : ' ●';
+            updateDocumentTitle();
+        }, 1000);
+    }
+    updateDocumentTitle();
+}
+
 function updateDocumentTitle() {
     const unread = Math.max(unreadCount, awayUnread) + Object.values(channelUnread).reduce((total, count) => total + count, 0);
     const needsInput = Object.values(needsInputByAgent).some(Boolean);
-    document.title = `${needsInput ? '⚠ ' : ''}${unread ? `(${unread}) ` : ''}${documentTitle}`;
+    const title = `${needsInput ? '⚠ ' : ''}${unread ? `(${unread}) ` : ''}${documentTitle}${titleActivityMark}`;
+    if (document.title !== title) document.title = title;
 }
 window.updateDocumentTitle = updateDocumentTitle;
 
@@ -2349,6 +2369,11 @@ const _ROLE_EMOJI = {
 };
 
 function updateStatus(data) {
+    let active = false;
+    // Status broadcasts cover the whole room, including after an agent leaves.
+    for (const name of Object.keys(needsInputByAgent)) {
+        if (!Object.hasOwn(data, name)) delete needsInputByAgent[name];
+    }
     for (const [name, info] of Object.entries(data)) {
         if (name === 'paused') continue;
         const pill = document.getElementById(`status-${name}`);
@@ -2372,6 +2397,7 @@ function updateStatus(data) {
         const bgTask = (online && !pending && typeof info.background_task === 'string')
             ? info.background_task.trim()
             : '';
+        if (bgTask || (online && !pending && info.busy && !needsInput && !hasError)) active = true;
         pill.classList.toggle('has-error', hasError);
         pill.dataset.errorHint = hasError ? (info.error_hint || '') : '';
         pill.classList.toggle('background-task', !!bgTask);
@@ -2387,6 +2413,7 @@ function updateStatus(data) {
         }
         updateNeedsInputIndicator(name, pill, needsInput);
     }
+    setTitleActivity(active);
     window.refreshTerminalAgents?.();
 }
 

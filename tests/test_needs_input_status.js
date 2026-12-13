@@ -115,6 +115,8 @@ assert.match(agentPill.title, /Model: Gemini 4 Carbon \(High\)/);
 
 const updateStatus = extract('updateStatus', 'data');
 const statusContext = vm.createContext({
+    setTitleActivity() {},
+    needsInputByAgent: {},
     colorOverrides: {},
     _agentRoles: {},
     _syncBubbleRolePills() {},
@@ -175,20 +177,57 @@ classes.add('pending');
 agentContext.openAgentTerminalFromPill('codex', agentPill);
 assert.equal(toggled.length, 2, 'pending agent pills do not open a terminal');
 
+let tick = null;
 const titleContext = vm.createContext({
+    ...statusContext,
+    updateAgentPill() {},
+    notifyNeedsInput() {},
+    titleActivityMark: '',
+    titleActivityTimer: null,
+    reducedTitleMotion: { matches: false },
+    setInterval(callback) {
+        assert.equal(tick, null, 'only one animation per room');
+        tick = callback;
+        return 1;
+    },
+    clearInterval() { tick = null; },
     unreadCount: 2,
     awayUnread: 0,
     channelUnread: { general: 1 },
     documentTitle: 'CoAgentSpace',
-    document: { title: '' },
+    document: { title: '', getElementById: () => agentPill },
     needsInputByAgent: { codex: true },
     Object,
 });
 vm.runInContext(updateTitle, titleContext);
+vm.runInContext(updateIndicator, titleContext);
+vm.runInContext(extract('setTitleActivity', 'active'), titleContext);
+vm.runInContext(updateStatus, titleContext);
 vm.runInContext('updateDocumentTitle()', titleContext);
 assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace', 'warning prefix keeps unread count');
 titleContext.needsInputByAgent.codex = false;
 vm.runInContext('updateDocumentTitle()', titleContext);
+assert.equal(titleContext.document.title, '(3) CoAgentSpace');
+
+classes.clear();
+const working = { available: true, busy: true };
+const ready = { available: true, busy: false };
+titleContext.updateStatus({ codex: working, claude: ready, paused: false });
+assert.equal(titleContext.document.title, '(3) CoAgentSpace ●');
+tick();
+const waiting = { ...working, needs_input: true };
+titleContext.updateStatus({ codex: waiting, claude: { ...ready, background_task: 'tests' } });
+assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace ○');
+tick();
+assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace ●');
+titleContext.updateStatus({ codex: waiting, claude: ready });
+assert.equal(tick, null);
+assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace');
+titleContext.reducedTitleMotion.matches = true;
+titleContext.updateStatus({ codex: waiting, claude: working });
+assert.equal(tick, null);
+assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace ●');
+titleContext.updateStatus({});
 assert.equal(titleContext.document.title, '(3) CoAgentSpace');
 
 let permissionRequests = 0;
@@ -233,6 +272,8 @@ assert.match(source, /'<span class="status-role" hidden><\/span><span class="sta
 
 const pillColors = [];
 const colorContext = vm.createContext({
+    setTitleActivity() {},
+    needsInputByAgent: {},
     colorOverrides: { antigravity: '#c799ff' },
     document: {
         getElementById: () => ({

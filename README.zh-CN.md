@@ -128,6 +128,7 @@ coagent claude -d --model opus  # 引入 Claude Code，可以提前指定默认�
 - **多实例与自定义命名**：同一模型可启动多个实例（自动编号如 `claude`、`claude-2` 并分配区分色），支持 Shift-click 或右键状态胶囊重命名（如改为 `reviewer`）；`/resume` 后可通过身份标记自动认领原名称。
 - **实时状态点、投递回执与瞬时错误自动重试**：
   - 状态胶囊通过每秒检测终端缓冲区变化（Windows `ReadConsoleOutputW` / macOS & Linux `tmux capture-pane`）实时显示 `Ready` / `Working` / `Background` / `Waiting for you` / `Error` 状态。
+  - 只要工作区里还有 Agent 正在工作或运行后台任务，浏览器标签页标题末尾的圆点就会闪动。开启系统的“减少动态效果”后，圆点保持常亮。
   - 消息展示 `@mention` 投递回执（Queued / Delivered / Failed）。
   - 内置 `RetryWatchdog`（`[retry]` 配置）：当终端报告新的瞬时错误时自动按退避策略（默认 `15s / 30s / 60s`，最多 3 次）重新触发。
 
