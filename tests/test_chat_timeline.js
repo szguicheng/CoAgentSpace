@@ -32,3 +32,23 @@ assert.equal(context.timelineWindowAtLatest('research', 82), true);
 
 assert.match(source, /if \(!appendToCurrentWindow && !detached && !replace\)/);
 assert.match(scrollToBottom, /renderTimelineWindow\(activeChannel, latestStart, false\)/);
+
+const finishReplay = source.match(/function finishHistoryReplay\(\) \{[\s\S]*?\n\}/)[0];
+for (const atBottom of [true, false]) {
+    const steps = [];
+    const replay = vm.createContext({
+        historyReplayComplete: false, lastReceivedMessageId: atBottom ? null : 80,
+        replayMessages: [], replayDeletedIds: new Set(), replayEdits: new Map(),
+        activeChannel: 'general', autoScroll: atBottom, reconnectWasAtBottom: atBottom,
+        document: { querySelector: () => !atBottom, getElementById: () => null },
+        timelineDomLimit: 120, timelineMessageIds: () => [80, 81],
+        isChannelTimelineVisible: () => true,
+        renderTimelineWindow: () => steps.push('render'),
+        scrollToBottom: instant => steps.push(instant ? 'instant' : 'smooth'),
+        updateScrollAnchor() {}, updateDocumentTitle() {},
+    });
+    vm.runInContext(finishReplay, replay);
+    replay.finishHistoryReplay();
+    assert.deepEqual(steps, atBottom ? ['render', 'instant'] : [],
+        'history opens at the tail synchronously and reconnect preserves a reader’s position');
+}

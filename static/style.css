@@ -1399,8 +1399,8 @@ body.high-contrast {
     }
 }
 
-.message {
-    animation: msg-in 0.2s ease-out both;
+.message.arriving {
+    animation: msg-in 0.2s ease-out;
 }
 
 /* --- Message highlight flash --- */

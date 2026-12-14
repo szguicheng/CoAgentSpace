@@ -425,6 +425,12 @@ function finishHistoryReplay() {
     if (ids.length && (!activeWindowExists || autoScroll)) {
         renderTimelineWindow(activeChannel, Math.max(0, ids.length - timelineDomLimit), false);
     }
+    // Position the history before its first paint, even if status arrives later.
+    document.getElementById('loading-indicator')?.classList.add('hidden');
+    if (isChannelTimelineVisible(activeChannel)) {
+        autoScroll = reconnectWasAtBottom;
+        if (autoScroll) scrollToBottom(true);
+    }
     if (backgroundUnread) renderChannelSidebar();
     updateScrollAnchor();
     updateDocumentTitle();
@@ -587,17 +593,7 @@ function connectWebSocket() {
             if (!soundEnabled) {
                 soundEnabled = true;
                 updateDocumentTitle();
-                const loader = document.getElementById('loading-indicator');
-                if (loader) loader.classList.add('hidden');
-                filterMessagesByChannel();
                 renderChannelSidebar();
-                // Ensure refresh/reconnect lands on the latest visible message.
-                requestAnimationFrame(() => {
-                    if (!isChannelTimelineVisible(activeChannel)) return;
-                    autoScroll = reconnectWasAtBottom;
-                    if (reconnectWasAtBottom) scrollToBottom(true);
-                    else updateScrollAnchor();
-                });
             }
         } else if (event.type === 'typing') {
             updateTyping(event.agent, event.active);
@@ -1198,6 +1194,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
 
     const el = document.createElement('div');
     el.className = 'message';
+    if (live && visibleChannel) el.classList.add('arriving');
     el.dataset.id = msg.id;
     el.dataset.channel = msgChannel;
 
@@ -3214,8 +3211,8 @@ function setupScroll() {
     // Keep pinned to bottom when content changes (e.g. images load)
     const resizeObserver = new ResizeObserver(() => {
         if (!isChannelTimelineVisible(activeChannel)) return;
-        if (autoScroll && soundEnabled) {
-            scrollToBottom(!soundEnabled);
+        if (autoScroll && historyReplayComplete) {
+            scrollToBottom(true);
         } else {
             repositionScrollAnchor();
         }
