@@ -13,8 +13,9 @@ const timelineHistoryIdsByChannel = new Map();
 const timelineHistoryFloorByChannel = new Map();
 const timelineFetches = new Map();
 const timelineOlderAvailable = new Map();
-const timelineDomLimit = 120;
-const timelinePageSize = 60;
+// Keep two overlapping pages mounted. Earlier messages stay in timelineRecords.
+const timelinePageSize = 16;
+const timelineDomLimit = timelinePageSize * 2;
 let replayMessages = [];
 let replayEdits = new Map();
 let replayDeletedIds = new Set();
@@ -423,7 +424,7 @@ function finishHistoryReplay() {
     }
     const ids = timelineMessageIds(activeChannel);
     if (ids.length && (!activeWindowExists || autoScroll)) {
-        renderTimelineWindow(activeChannel, Math.max(0, ids.length - timelineDomLimit), false);
+        renderTimelineWindow(activeChannel, Math.max(0, ids.length - timelineDomLimit));
     }
     // Position the history before its first paint, even if status arrives later.
     document.getElementById('loading-indicator')?.classList.add('hidden');
@@ -952,7 +953,7 @@ function cleanupTimelineDateDividers(channel) {
     }
 }
 
-async function renderTimelineWindow(channel, startIndex, preserveScroll = true) {
+async function renderTimelineWindow(channel, startIndex, anchor = null) {
     const ids = timelineMessageIds(channel);
     const start = Math.max(0, Math.min(startIndex, Math.max(0, ids.length - timelineDomLimit)));
     const messages = ids.slice(start, start + timelineDomLimit)
@@ -990,8 +991,15 @@ async function renderTimelineWindow(channel, startIndex, preserveScroll = true) 
         dayFloatRefresh();
     };
 
-    if (preserveScroll && window._preserveScroll) await window._preserveScroll(render);
-    else render();
+    if (!anchor) return render();
+    // Paging keeps the overlapping message in place, even at the end of an older page.
+    const timeline = document.getElementById('timeline');
+    const id = anchor.dataset.id;
+    const top = anchor.getBoundingClientRect().top;
+    autoScroll = false;
+    render();
+    const restored = document.querySelector(`.message[data-id="${id}"]`);
+    if (restored) timeline.scrollBy({ top: restored.getBoundingClientRect().top - top, behavior: 'instant' });
 }
 
 async function ensureTimelineMessage(messageId, rawMessage = null) {
@@ -1023,8 +1031,11 @@ async function ensureTimelineMessage(messageId, rawMessage = null) {
     if (targetIndex === -1) return null;
     const latestStart = Math.max(0, ids.length - timelineDomLimit);
     const start = Math.max(0, Math.min(targetIndex - Math.floor(timelinePageSize / 2), latestStart));
+    autoScroll = false;
     await renderTimelineWindow(channel, start);
     element = document.querySelector('.message[data-id="' + id + '"]');
+    // Jump before the next scroll event can page away from the requested message.
+    element?.scrollIntoView({ block: 'center', behavior: 'instant' });
     return element || null;
 }
 
@@ -1037,7 +1048,7 @@ window.timelineChannelChanged = async function (channel, savedId) {
     }
     const ids = timelineMessageIds(channel);
     if (ids.length && !document.querySelector('.message[data-channel="' + channel + '"]')) {
-        await renderTimelineWindow(channel, Math.max(0, ids.length - timelineDomLimit), false);
+        await renderTimelineWindow(channel, Math.max(0, ids.length - timelineDomLimit));
     }
 };
 
@@ -1077,7 +1088,8 @@ async function loadTimelinePage(direction) {
         }
 
         const startIndex = Math.max(0, endIndex - timelineDomLimit);
-        await renderTimelineWindow(channel, startIndex, true);
+        if (channel !== activeChannel) return;
+        await renderTimelineWindow(channel, startIndex, direction === 'older' ? elements[0] : elements.at(-1));
     })();
     timelinePageRequest = request;
     try {
@@ -1432,7 +1444,7 @@ function scrollToBottom(instant = false) {
     const lastVisibleId = visible.length ? Number(visible[visible.length - 1].dataset.id) : null;
     if (ids.length && (lastVisibleId === null || lastVisibleId !== ids[ids.length - 1])) {
         const latestStart = Math.max(0, ids.length - timelineDomLimit);
-        renderTimelineWindow(activeChannel, latestStart, false);
+        renderTimelineWindow(activeChannel, latestStart);
     }
     const oldScrollBehavior = timeline.style.scrollBehavior;
     if (instant) timeline.style.scrollBehavior = 'auto';
@@ -2872,6 +2884,7 @@ function _getMaxInputHeight() {
 function syncInputHeight(input) {
     const el = input || document.getElementById('input');
     if (!el) return;
+    if (el.id === 'input' && window.CSS?.supports('field-sizing', 'content')) return;
     if (!el.value) {
         el.style.height = '';
         return;
@@ -2881,8 +2894,33 @@ function syncInputHeight(input) {
     el.style.height = Math.min(el.scrollHeight + borderHeight, _getMaxInputHeight()) + 'px';
 }
 
+// Opt-in, tab-local diagnostics. Only durations are displayed, never typed text.
+function showInputTiming(input) {
+    const hint = document.getElementById('mention-input-hint');
+    if (!window.PerformanceObserver?.supportedEntryTypes.includes('event')) {
+        hint.textContent = 'Input timing unavailable';
+        return;
+    }
+    hint.textContent = 'Input timing · waiting for ≥16 ms';
+    let peak = 0, queue = 0, handler = 0;
+    const observer = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+            if (entry.target !== input ||
+                !['keydown', 'beforeinput', 'input', 'compositionupdate'].includes(entry.name)) continue;
+            peak = Math.max(peak, entry.duration);
+            queue = Math.max(queue, Math.round(entry.processingStart - entry.startTime));
+            handler = Math.max(handler, Math.round(entry.processingEnd - entry.processingStart));
+        }
+        if (!peak) return;
+        const text = `Peak ${peak} ms · max queue ${queue} · max handler ${handler}`;
+        if (hint.textContent !== text) hint.textContent = text;
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+}
+
 function setupInput() {
     const input = document.getElementById('input');
+    if (new URLSearchParams(location.search).get('inputTiming') === '1') showInputTiming(input);
     updateChannelComposerPlaceholder();
     input.addEventListener('focus', updateChannelComposerPlaceholder);
     window.addEventListener('resize', updateChannelComposerPlaceholder);
@@ -2955,8 +2993,11 @@ function setupInput() {
     });
 
     // Auto-resize + slash menu + mention menu + send button state
-    function onInputChange() {
+    let lastInputValue = input.value;
+    function onInputChange(event) {
+        lastInputValue = input.value;
         syncInputHeight(input);
+        if (event.isComposing) return;
         updateSlashMenu(input.value);
         updateMentionMenu();
         updateSendButton();
@@ -2966,10 +3007,9 @@ function setupInput() {
     input.addEventListener('compositionend', onInputChange);
     input.addEventListener('change', onInputChange);
     // Fallback poll for speech-to-text that bypasses all events
-    let _lastInputVal = '';
     setInterval(() => {
-        if (input.value !== _lastInputVal) {
-            _lastInputVal = input.value;
+        if (input.value !== lastInputValue) {
+            lastInputValue = input.value;
             syncInputHeight(input);
             updateSendButton();
         }

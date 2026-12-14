@@ -51,3 +51,12 @@ context.window.innerHeight = 500;
 input.scrollHeight = 500;
 context.syncInputHeight(input);
 assert.equal(input.style.height, '200px', 'the height limit follows viewport resizing');
+
+context.window.CSS = { supports: (key, value) => key === 'field-sizing' && value === 'content' };
+context.syncInputHeight({
+    id: 'input', value: '你好',
+    get offsetHeight() { throw new Error('native sizing must not force layout while typing'); },
+});
+assert.match(css, /#input:not\(:placeholder-shown\)\s*\{\s*field-sizing: content;/);
+context.syncInputHeight(input);
+assert.equal(input.style.height, '200px', 'other editors still use JS sizing');

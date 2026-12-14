@@ -31,7 +31,7 @@ assert.equal(context.timelineWindowAtLatest('general', 120), false);
 assert.equal(context.timelineWindowAtLatest('research', 82), true);
 
 assert.match(source, /if \(!appendToCurrentWindow && !detached && !replace\)/);
-assert.match(scrollToBottom, /renderTimelineWindow\(activeChannel, latestStart, false\)/);
+assert.match(scrollToBottom, /renderTimelineWindow\(activeChannel, latestStart\)/);
 
 const finishReplay = source.match(/function finishHistoryReplay\(\) \{[\s\S]*?\n\}/)[0];
 for (const atBottom of [true, false]) {
@@ -41,7 +41,7 @@ for (const atBottom of [true, false]) {
         replayMessages: [], replayDeletedIds: new Set(), replayEdits: new Map(),
         activeChannel: 'general', autoScroll: atBottom, reconnectWasAtBottom: atBottom,
         document: { querySelector: () => !atBottom, getElementById: () => null },
-        timelineDomLimit: 120, timelineMessageIds: () => [80, 81],
+        timelineDomLimit: 32, timelineMessageIds: () => [80, 81],
         isChannelTimelineVisible: () => true,
         renderTimelineWindow: () => steps.push('render'),
         scrollToBottom: instant => steps.push(instant ? 'instant' : 'smooth'),

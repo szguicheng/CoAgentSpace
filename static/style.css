@@ -2956,6 +2956,7 @@ footer {
     overflow-y: auto;
 }
 
+#input:not(:placeholder-shown) { field-sizing: content; }
 #input:placeholder-shown { overflow-y: hidden; }
 #input:focus { box-shadow: none; }
 #input::placeholder { color: var(--text-dim); }
