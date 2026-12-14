@@ -31,6 +31,7 @@ const input = {
 };
 const context = vm.createContext({
     activeChannel: 'general',
+    quotedSelections: [],
     window: { innerWidth: 1440 },
     document: { getElementById(id) { return id === 'input' ? input : null; } },
 });
@@ -41,6 +42,12 @@ context.activeChannel = 'research';
 context.updateChannelComposerPlaceholder();
 assert.equal(input.placeholder, 'Message #research · @ mention, / command, Shift+Enter new line');
 context.window.innerWidth = 420;
+context.updateChannelComposerPlaceholder();
+assert.equal(input.placeholder, 'Message #research · @ / · Shift+Enter');
+context.quotedSelections.push({ id: 4 });
+context.updateChannelComposerPlaceholder();
+assert.equal(input.placeholder, 'Add a prompt (optional)');
+context.quotedSelections.pop();
 context.updateChannelComposerPlaceholder();
 assert.equal(input.placeholder, 'Message #research · @ / · Shift+Enter');
 

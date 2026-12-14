@@ -1341,8 +1341,7 @@ body.high-contrast {
 
 /* --- Reply preview bar (above input) --- */
 
-#reply-preview,
-.quote-preview {
+#reply-preview {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1368,11 +1367,75 @@ body.high-contrast {
 
 .reply-cancel { margin-left: auto; }
 
-.quote-preview-text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+#quote-previews {
+    display: grid;
+    gap: 6px;
+    max-height: min(32dvh, 340px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 10px 8px;
+    border-bottom: 1px solid var(--border);
 }
+
+.quote-preview {
+    display: grid;
+    grid-template-columns: fit-content(35%) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 3px 10px;
+    min-width: 0;
+    padding: 7px 6px 5px 10px;
+    border-left: 3px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.quote-preview:focus-within { border-color: var(--accent); }
+
+.quote-source {
+    color: var(--text-muted);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.quote-preview-text {
+    max-height: 3em;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--text);
+}
+
+.quote-comment {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    max-height: 12dvh;
+    field-sizing: content;
+    resize: none;
+    border: 0;
+    outline: none;
+    padding: 4px 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.quote-comment::placeholder { color: var(--text); opacity: 0.8; }
+
+.quote-preview .reply-cancel {
+    align-self: start;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: -3px 0;
+    color: var(--text);
+}
+
+.quote-preview .reply-cancel:hover { color: var(--danger); }
 
 .quote-selection-button {
     position: fixed;

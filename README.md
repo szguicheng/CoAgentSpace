@@ -146,6 +146,7 @@ You type "@claude what's the status on the renderer?"
 
 ### Web UI & Quality of Life
 
+- **Quote and comment** — Select a passage and click **Quote**, or click **Quote** beside a message to include the whole text. Repeat to collect more passages and write a comment under each one. The final prompt is optional. Click **Send** or press ⌘/Ctrl + Enter in a comment to send everything together.
 - **Search & Everyday Polish**: Message search, `@mention` autocomplete and recipient toggles, reply threading, GFM markdown with code copy buttons, clickable local file paths (Finder / Explorer / file manager), multi-select message deletion, paste/drag-and-drop image sharing, Chrome/Edge voice typing, per-agent notification sounds, unread badges, and high-contrast mode.
 - **Project History Export / Import**: Export messages, jobs, rules, and summaries as a portable `.zip` archive under **Settings → Project History**, and merge-import idempotently on another machine without triggering agents.
 - **Slash Commands**: Type `/` for autocomplete:

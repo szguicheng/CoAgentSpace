@@ -1348,6 +1348,17 @@ function appendMessage(msg, { detached = false, replace = false, history = false
         el.innerHTML = `${isSelf ? '' : avatarHtml}<div class="chat-bubble" style="--bubble-color: ${senderColor}">${replyHtml}<div class="bubble-header"><span class="msg-sender sender-ink" style="--sender-color: ${senderColor}">${escapeHtml(msg.sender)}</span>${rolePillHtml}<span class="msg-time">${escapeHtml(msg.time || '')}</span><span class="msg-num">#${msg.id}</span></div><div class="msg-text">${textHtml}</div>${choicesHtml}${attachmentsHtml}<button class="convert-job-pill" onclick="startJobFromMessage(${msg.id}); event.stopPropagation();" title="Convert to job">convert to job</button><button class="bubble-copy" onclick="copyMessage(${msg.id}, event)" title="Copy message"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div><div class="msg-actions"><button class="reply-btn" onclick="startReply(${msg.id}, event)">reply</button><button class="delete-btn" onclick="deleteClick(${msg.id}, event)" title="Delete">del</button></div>`;
         if (msg.metadata?.session_output) el.classList.add('session-output');
 
+        if (msg.text.trim()) {
+            const quote = document.createElement('button');
+            quote.type = 'button';
+            quote.className = 'reply-btn quote-btn';
+            quote.textContent = 'quote';
+            quote.addEventListener('click', () => addMessageQuote({
+                id: msg.id, sender: msg.sender, text: msg.text.trim(),
+            }));
+            el.querySelector('.msg-actions .reply-btn').after(quote);
+        }
+
         // Add copy buttons to code blocks
         addCodeCopyButtons(el);
         refreshAgentAvatarControls(el);
@@ -2692,7 +2703,7 @@ function getChannelComposerPlaceholder() {
 function updateChannelComposerPlaceholder() {
     const input = document.getElementById('input');
     if (input && !input.classList.contains('slash-hint-active')) {
-        input.placeholder = getChannelComposerPlaceholder();
+        input.placeholder = quotedSelections.length ? 'Add a prompt (optional)' : getChannelComposerPlaceholder();
     }
 }
 window.updateChannelComposerPlaceholder = updateChannelComposerPlaceholder;
@@ -3021,7 +3032,7 @@ function updateSendButton() {
     const input = document.getElementById('input');
     const group = document.querySelector('.send-group');
     if (!input || !group) return;
-    const hasContent = input.value.trim().length > 0 || pendingAttachments.length > 0;
+    const hasContent = input.value.trim().length > 0 || pendingAttachments.length > 0 || quotedSelections.length > 0;
     group.classList.toggle('inactive', !hasContent);
 }
 
@@ -3029,7 +3040,7 @@ function sendMessage() {
     const input = document.getElementById('input');
     let text = input.value.trim();
 
-    if (!text && pendingAttachments.length === 0) return;
+    if (!text && !pendingAttachments.length && !quotedSelections.length) return;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
         showToast('Message not sent. Your draft is still here while the connection reconnects.', 'error');
         return;
@@ -3058,13 +3069,12 @@ function sendMessage() {
             return;
         }
     }
-    if (activeMentions.size > 0 && text && !skipMentions) {
-        const prefix = [...activeMentions].map(n => `@${n}`).join(' ');
+    if (activeMentions.size > 0 && (text || quotedSelections.length) && !skipMentions) {
         // Only prepend if user didn't already @mention these agents
         const lower = text.toLowerCase();
         const missing = [...activeMentions].filter(n => !lower.includes(`@${n}`));
         if (missing.length > 0) {
-            text = missing.map(n => `@${n}`).join(' ') + ' ' + text;
+            text = [...missing.map(n => `@${n}`), text].join(' ').trimEnd();
         }
     }
 
@@ -3339,21 +3349,34 @@ function cancelReply() {
 }
 
 function withMessageQuotes(text, quotes) {
-    const blocks = quotes.map(({ text: excerpt, id, sender }) => {
+    const blocks = quotes.map(({ text: excerpt, id, sender, comment = '' }) => {
         // Match the line breaks used by the router's splitlines().
         const block = excerpt.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
             .map(line => '> ' + line).join('\n');
         const author = sender.replace(/\s+/g, ' ').replace(/@/g, '\\@');
-        return block + '\n\n— #' + id + ' ' + author;
+        const source = block + '\n\n— #' + id + ' ' + author;
+        return comment.trim() ? source + '\n\n' + comment.trim() : source;
     });
+    if (text && quotes.some(q => q.comment?.trim())) blocks.push('---');
     if (text) blocks.push(text);
     return blocks.join('\n\n');
 }
 
+function addMessageQuote(selection) {
+    quotedSelections.push({ ...selection, comment: '' });
+    renderQuotePreviews();
+    const previews = document.getElementById('quote-previews');
+    previews.lastElementChild.querySelector('textarea').focus({ preventScroll: true });
+    previews.scrollTop = previews.scrollHeight;
+}
+
 function renderQuotePreviews() {
+    updateSendButton();
+    updateChannelComposerPlaceholder();
     let previews = document.getElementById('quote-previews');
     if (!quotedSelections.length) {
         previews?.remove();
+        repositionScrollAnchor();
         return;
     }
     if (!previews) {
@@ -3361,29 +3384,48 @@ function renderQuotePreviews() {
         previews.id = 'quote-previews';
         document.getElementById('input-row').before(previews);
     }
-    previews.replaceChildren();
+    const cards = document.createDocumentFragment();
     for (const [index, quote] of quotedSelections.entries()) {
         const card = document.createElement('div');
         card.className = 'quote-preview';
         const label = document.createElement('span');
-        label.className = 'reply-preview-label';
-        label.textContent = 'Quote #' + quote.id;
+        label.className = 'quote-source';
+        label.textContent = quote.sender + ' · #' + quote.id;
         const excerpt = document.createElement('span');
         excerpt.className = 'quote-preview-text';
-        excerpt.textContent = quote.sender + ': ' + quote.text;
+        excerpt.textContent = quote.text;
+        const comment = document.createElement('textarea');
+        comment.className = 'quote-comment';
+        comment.rows = 1;
+        comment.placeholder = 'Add a comment…';
+        comment.setAttribute('aria-label', `Comment on quote ${index + 1} from message ${quote.id}`);
+        comment.value = quote.comment;
+        comment.addEventListener('input', () => { quote.comment = comment.value; });
+        comment.addEventListener('keydown', event => {
+            if (isImeComposing(event)) return;
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                sendMessage();
+            } else if (event.key === 'Escape') {
+                event.stopPropagation();
+                document.getElementById('input').focus();
+            }
+        });
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'dismiss-btn reply-cancel';
         remove.textContent = '×';
-        remove.setAttribute('aria-label', 'Remove quote from message ' + quote.id);
+        remove.setAttribute('aria-label', `Remove quote ${index + 1} from message ${quote.id}`);
         remove.addEventListener('click', () => {
             quotedSelections.splice(index, 1);
             renderQuotePreviews();
             document.getElementById('input').focus();
         });
-        card.append(label, excerpt, remove);
-        previews.appendChild(card);
+        card.append(label, excerpt, remove, comment);
+        cards.appendChild(card);
     }
+    previews.replaceChildren(cards);
+    repositionScrollAnchor();
 }
 
 function setupQuoteSelection() {
@@ -3411,6 +3453,8 @@ function setupQuoteSelection() {
         const fragment = excerpt.cloneContents();
         fragment.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
         fragment.querySelectorAll('button').forEach(control => control.remove());
+        fragment.querySelectorAll('p, li, pre, h1, h2, h3, h4, h5, h6, tr').forEach(block => block.append('\n'));
+        fragment.querySelectorAll('td, th').forEach(cell => cell.append('\t'));
         const text = fragment.textContent.trim();
         if (!text) return;
         const rect = excerpt.getBoundingClientRect();
@@ -3434,11 +3478,10 @@ function setupQuoteSelection() {
     button.addEventListener('pointerdown', event => event.preventDefault());
     button.addEventListener('click', () => {
         if (!selected) return;
-        quotedSelections.push(selected);
-        renderQuotePreviews();
+        const quote = selected;
         window.getSelection().removeAllRanges();
         button.hidden = true;
-        document.getElementById('input').focus();
+        addMessageQuote(quote);
     });
 }
 

@@ -20,10 +20,48 @@ assert.equal(actual, [
 ].join('\n\n'));
 assert.equal(context.withMessageQuotes('plain draft', []), 'plain draft');
 
+const notes = [
+    { id: 7, sender: 'user', text: '@codex first', comment: '  @claude check\nthis  ' },
+    { id: 7, sender: 'user', text: 'second', comment: 'keep this' },
+    { id: 9, sender: 'claude', text: 'third', comment: '' },
+];
+const annotated = context.withMessageQuotes('', notes);
+assert.equal(annotated, [
+    '> @codex first\n\n— #7 user\n\n@claude check\nthis',
+    '> second\n\n— #7 user\n\nkeep this',
+    '> third\n\n— #9 claude',
+].join('\n\n'));
+assert.equal(context.withMessageQuotes('Overall request', notes), annotated + '\n\n---\n\nOverall request');
+
 const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-const mentions = execFileSync(python, ['-c', [
+const router = [
     'import json, sys',
     'from router import Router',
     'print(json.dumps(Router(["codex", "claude"]).parse_mentions(sys.stdin.read())))',
-].join('\n')], { input: actual, encoding: 'utf8' });
-assert.deepEqual(JSON.parse(mentions), ['claude']);
+].join('\n');
+for (const input of [actual, annotated]) {
+    const mentions = execFileSync(python, ['-c', router], { input, encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(mentions), ['claude']);
+}
+
+const sent = [];
+const draft = { value: '', focus() {} };
+Object.assign(context, {
+    quotedSelections: [...notes], pendingAttachments: [], activeMentions: new Set(['codex']),
+    username: 'user', activeChannel: 'general', replyingTo: { id: 3 },
+    document: { getElementById: () => draft },
+    ws: { readyState: 0, send: raw => sent.push(JSON.parse(raw)) }, WebSocket: { OPEN: 1 },
+    showToast() {}, syncInputHeight() {}, clearAttachments() {}, cancelReply() {},
+    renderQuotePreviews() {}, updateSendButton() {},
+});
+vm.runInNewContext(source.match(/function sendMessage\(\) \{[\s\S]*?\n\}/)[0], context);
+context.sendMessage();
+assert.equal(sent.length, 0);
+assert.deepEqual(context.quotedSelections, notes, 'offline comments stay editable');
+context.ws.readyState = 1;
+context.sendMessage();
+assert.equal(sent[0].text, annotated + '\n\n---\n\n@codex');
+assert.equal(sent[0].reply_to, 3);
+assert.equal(context.quotedSelections.length, 0);
+context.sendMessage();
+assert.equal(sent.length, 1, 'cleared drafts cannot be submitted twice');
