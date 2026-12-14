@@ -65,3 +65,28 @@ assert.equal(sent[0].reply_to, 3);
 assert.equal(context.quotedSelections.length, 0);
 context.sendMessage();
 assert.equal(sent.length, 1, 'cleared drafts cannot be submitted twice');
+
+const field = {};
+const editor = {
+    querySelector: selector => selector === 'textarea' ? field : {},
+    offsetWidth: 352, offsetHeight: 210, style: {}, showModal() {},
+    close(value) { this.returnValue = value; this.onclose(); },
+};
+Object.assign(context, {
+    window: { innerWidth: 900, innerHeight: 600, addEventListener() {}, removeEventListener() {} },
+    document: { getElementById: id => id === 'quote-editor' ? editor : {} },
+    Range: class {}, CSS: {}, isImeComposing: e => e.isComposing,
+});
+vm.runInNewContext(source.match(/function openQuoteEditor\(quote, anchor\) \{[\s\S]*?\n\}/)[0], context);
+const anchor = { getBoundingClientRect: () => ({ left: 120, right: 250, top: 80, bottom: 100 }) };
+context.openQuoteEditor(notes[0], anchor);
+assert.equal(editor.style.left, '260px');
+field.value = 'discard';
+editor.close('cancel');
+context.openQuoteEditor(notes[1], anchor);
+assert.equal(field.value, '');
+assert.equal(context.quotedSelections.length, 0);
+field.value = 'new comment';
+editor.onkeydown({ key: 'Enter', metaKey: true, preventDefault() {} });
+assert.equal(context.quotedSelections[0].comment, 'new comment');
+assert.equal(sent.length, 1, 'confirming a comment adds to draft without sending');

@@ -1449,6 +1449,87 @@ body.high-contrast {
     cursor: pointer;
 }
 
+::highlight(quoted-passage) { background: var(--accent-hover); }
+
+#quote-editor {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: min(352px, 100vw - 20px);
+    max-width: none;
+    max-height: calc(100dvh - 20px);
+    padding: 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--bg-header);
+    color: var(--text);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+}
+
+#quote-editor::backdrop { background: transparent; }
+
+.quote-editor-heading, .quote-editor-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.quote-editor-heading .quote-source {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 400;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+#quote-editor blockquote {
+    border-left: 3px solid var(--accent);
+    margin: 10px 0 12px;
+    padding-left: 9px;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 18px;
+    max-height: 54px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: auto;
+}
+
+#quote-editor textarea {
+    display: block;
+    width: 100%;
+    padding: 9px 10px;
+    background: var(--bg-input);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.45;
+    resize: none;
+}
+
+#quote-editor textarea:focus {
+    outline: 2px solid var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.quote-editor-actions { justify-content: flex-end; margin-top: 12px; }
+.quote-editor-actions button {
+    padding: 7px 12px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+.quote-editor-actions button[value="add"] { background: var(--accent); color: var(--text-on-accent); }
+.quote-editor-actions button:hover { background: var(--accent-hover); }
+.quote-editor-actions button[value="add"]:hover { background: color-mix(in srgb, var(--accent) 90%, black); }
+
 /* --- Message entrance animation --- */
 
 @keyframes msg-in {

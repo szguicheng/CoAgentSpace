@@ -1352,10 +1352,11 @@ function appendMessage(msg, { detached = false, replace = false, history = false
             const quote = document.createElement('button');
             quote.type = 'button';
             quote.className = 'reply-btn quote-btn';
+            quote.setAttribute('aria-haspopup', 'dialog');
             quote.textContent = 'quote';
-            quote.addEventListener('click', () => addMessageQuote({
+            quote.addEventListener('click', () => openQuoteEditor({
                 id: msg.id, sender: msg.sender, text: msg.text.trim(),
-            }));
+            }, quote));
             el.querySelector('.msg-actions .reply-btn').after(quote);
         }
 
@@ -2673,7 +2674,7 @@ async function importHistory(input) {
 
 function setupKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
-        if (e.target.closest?.('#settings-dialog')) return;
+        if (e.target.closest?.('#settings-dialog, #quote-editor')) return;
         const modal = document.getElementById('image-modal');
         const modalOpen = modal && !modal.classList.contains('hidden');
 
@@ -3116,6 +3117,7 @@ function sendMessage() {
 
 function setupPaste() {
     document.addEventListener('paste', async (e) => {
+        if (e.target.closest?.('#quote-editor')) return;
         const items = e.clipboardData?.items;
         if (!items) return;
 
@@ -3362,12 +3364,57 @@ function withMessageQuotes(text, quotes) {
     return blocks.join('\n\n');
 }
 
-function addMessageQuote(selection) {
-    quotedSelections.push({ ...selection, comment: '' });
-    renderQuotePreviews();
-    const previews = document.getElementById('quote-previews');
-    previews.lastElementChild.querySelector('textarea').focus({ preventScroll: true });
-    previews.scrollTop = previews.scrollHeight;
+function openQuoteEditor(quote, anchor) {
+    const editor = document.getElementById('quote-editor');
+    const comment = editor.querySelector('textarea');
+    editor.querySelector('.quote-source').textContent = quote.sender + ' · #' + quote.id;
+    editor.querySelector('blockquote').textContent = quote.text;
+    editor.returnValue = '';
+    comment.value = '';
+    if (anchor instanceof Range && CSS.highlights) {
+        CSS.highlights.set('quoted-passage', new Highlight(anchor));
+    }
+
+    function place() {
+        const rect = anchor.getBoundingClientRect();
+        const gap = 10;
+        const right = window.innerWidth - editor.offsetWidth - gap;
+        const bottom = window.innerHeight - editor.offsetHeight - gap;
+        let x = rect.right + gap;
+        let y = rect.top;
+        if (x > right) {
+            x = rect.left - editor.offsetWidth - gap;
+            if (x < gap) {
+                x = rect.left;
+                y = rect.bottom + gap <= bottom ? rect.bottom + gap : rect.top - editor.offsetHeight - gap;
+            }
+        }
+        editor.style.left = Math.max(gap, Math.min(x, right)) + 'px';
+        editor.style.top = Math.max(gap, Math.min(y, bottom)) + 'px';
+    }
+
+    editor.onkeydown = event => {
+        if (isImeComposing(event)) return;
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            editor.close('add');
+        }
+    };
+    editor.onclose = () => {
+        editor.onclose = null;
+        window.removeEventListener('resize', place);
+        CSS.highlights?.delete('quoted-passage');
+        const value = comment.value;
+        comment.value = '';
+        if (editor.returnValue !== 'add') return;
+        quotedSelections.push({ ...quote, comment: value });
+        renderQuotePreviews();
+        const previews = document.getElementById('quote-previews');
+        previews.scrollTop = previews.scrollHeight;
+    };
+    editor.showModal();
+    place();
+    window.addEventListener('resize', place);
 }
 
 function renderQuotePreviews() {
@@ -3433,6 +3480,7 @@ function setupQuoteSelection() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'quote-selection-button';
+    button.setAttribute('aria-haspopup', 'dialog');
     button.textContent = 'Quote';
     button.hidden = true;
     document.body.appendChild(button);
@@ -3460,16 +3508,15 @@ function setupQuoteSelection() {
         const rect = excerpt.getBoundingClientRect();
         if (rect.bottom < 0 || rect.top > window.innerHeight) return;
         const message = body.closest('.message[data-id]');
-        selected = {
+        const quote = {
             id: message.dataset.id,
             sender: message.querySelector('.msg-sender')?.textContent.trim() || 'Unknown',
             text,
         };
+        selected = { range: excerpt, quote };
         button.hidden = false;
         button.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - button.offsetWidth - 8)) + 'px';
-        const below = rect.bottom + 6;
-        button.style.top = Math.max(8, below + button.offsetHeight <= window.innerHeight
-            ? below : rect.top - button.offsetHeight - 6) + 'px';
+        button.style.top = Math.max(8, rect.top - button.offsetHeight - 6) + 'px';
     }
 
     document.addEventListener('selectionchange', update);
@@ -3478,10 +3525,10 @@ function setupQuoteSelection() {
     button.addEventListener('pointerdown', event => event.preventDefault());
     button.addEventListener('click', () => {
         if (!selected) return;
-        const quote = selected;
+        const { quote, range } = selected;
         window.getSelection().removeAllRanges();
         button.hidden = true;
-        addMessageQuote(quote);
+        openQuoteEditor(quote, range);
     });
 }
 
