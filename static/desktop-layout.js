@@ -33,6 +33,44 @@
 
         agentBar.hidden = true;
         agentBar.setAttribute('aria-hidden', 'true');
+        const actions = document.getElementById('channel-heading-actions');
+        heading.appendChild(actions);
+        const clear = document.getElementById('clear-chat-btn');
+        document.getElementById('channel-actions').before(clear);
+        clear.onclick = () => confirmClearChat(false);
+        clear.setAttribute('aria-haspopup', 'dialog');
+        clear.title = 'Clear messages in this channel…';
+        clear.setAttribute('aria-label', 'Clear chat');
+        document.getElementById('channel-actions').querySelector('summary').title = 'Rename or delete this channel';
+    }
+
+    function confirmClearChat(fromInput) {
+        const channel = window.activeChannel;
+        const dialog = document.createElement('dialog');
+        dialog.id = 'clear-channel-dialog';
+        dialog.setAttribute('aria-labelledby', 'clear-channel-title');
+        dialog.innerHTML = '<h2 id="clear-channel-title"></h2>' +
+            '<p>All messages in this channel will be deleted for everyone. This cannot be undone.</p>' +
+            '<form method="dialog"><button value="cancel" autofocus>Cancel</button>' +
+            '<button value="clear">Clear chat</button></form>';
+        dialog.querySelector('h2').textContent = 'Clear chat in #' + channel + '?';
+        document.body.append(dialog);
+        dialog.addEventListener('keydown', event => event.stopPropagation());
+        dialog.onclose = () => {
+            dialog.remove();
+            if (dialog.returnValue !== 'clear' || channel !== window.activeChannel) return;
+            if (window.ws?.readyState !== WebSocket.OPEN) {
+                showToast('Chat was not cleared. Wait for the workspace to reconnect, then try again.', 'error');
+                return;
+            }
+            window.ws.send(JSON.stringify({ type: 'message', text: '/clear', sender: window.username, channel }));
+            if (fromInput) {
+                const input = document.getElementById('input');
+                input.value = '';
+                input.dispatchEvent(new Event('input'));
+            }
+        };
+        dialog.showModal();
     }
 
     function observeTerminalState() {
@@ -48,8 +86,41 @@
     }
 
     function bindDesktopShortcuts() {
+        document.getElementById('sidebar-close').title = 'Collapse sidebar (⌘\\)';
+        document.getElementById('sidebar-open').title = 'Show sidebar (⌘\\)';
+        document.getElementById('input').title = 'Focus message (⌘/) · Shift+Enter for a new line';
+        document.getElementById('settings-toggle').title = 'Settings (⌘,)';
+        document.querySelector('[data-settings-close]').title = 'Close settings (Esc)';
+        document.querySelector('.sched-pop-close').setAttribute('aria-label', 'Close schedule');
+        document.querySelector('.sched-pop-close').title = 'Close schedule (Esc)';
+        function search() {
+            if (document.getElementById('channel-heading').hidden || document.querySelector('dialog[open]')) return;
+            const panel = document.getElementById('message-search-panel');
+            if (panel.hidden) window.openMessageSearch();
+            document.querySelector('.message-search-input').select();
+        }
+        window.addEventListener('message', event => {
+            if (event.source === window.parent && event.origin === 'tauri://localhost' && event.data?.type === 'search') search();
+        });
         document.addEventListener('keydown', (event) => {
-            if (!event.metaKey || event.altKey || event.ctrlKey) return;
+            if (event.key === 'Escape' && !event.isComposing && !document.querySelector('dialog[open]')) {
+                const schedule = document.getElementById('schedule-popover');
+                if (!schedule.classList.contains('hidden')) {
+                    event.stopImmediatePropagation();
+                    closeSchedulePopover();
+                    document.getElementById('schedule-btn').focus();
+                    return;
+                }
+            }
+            if (!event.metaKey || event.altKey || event.ctrlKey || event.isComposing || document.querySelector('dialog[open]')) return;
+            if (event.key === 'f' && !event.shiftKey) {
+                event.preventDefault();
+                search();
+            }
+            if (event.key === ',') {
+                event.preventDefault();
+                window.toggleSettings();
+            }
             // Cmd+\ toggles left navigation sidebar
             if (event.key === '\\') {
                 const sidebar = document.getElementById('channel-sidebar');
@@ -70,18 +141,17 @@
                     input.focus();
                 }
             }
-        });
+        }, true);
     }
 
     function boot() {
+        document.getElementById('help-btn')?.remove();
+        window.confirmClearChat = confirmClearChat;
         mountUnifiedHeader();
         observeTerminalState();
         bindDesktopShortcuts();
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', boot, { once: true });
-    } else {
-        boot();
-    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+    else boot();
 })();

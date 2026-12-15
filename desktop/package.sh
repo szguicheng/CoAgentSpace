@@ -32,7 +32,7 @@ fi
 cd "$REPO_ROOT"
 cargo build --locked "${CARGO_ARGS[@]}"
 
-APP_BUNDLE="$SCRIPT_DIR/dist/CoAgentSpace.app"
+APP_BUNDLE="${COAGENT_DIST_DIR:-$SCRIPT_DIR/dist}/CoAgentSpace.app"
 EXECUTABLE="$SCRIPT_DIR/target/$BUILD_PROFILE/coagentspace-desktop"
 if [[ ! -x "$EXECUTABLE" ]]; then
     echo "Built executable was not found at $EXECUTABLE" >&2

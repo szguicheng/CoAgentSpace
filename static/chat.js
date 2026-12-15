@@ -23,6 +23,7 @@ let historyReplayComplete = false;
 let replaySupportsHistoryEnd = false;
 let reconnectWasAtBottom = true;
 let pendingAttachments = [];
+let uploadsInFlight = 0;
 let autoScroll = true;
 let reconnectTimer = null;
 let username = 'user';
@@ -454,6 +455,7 @@ function connectWebSocket() {
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(SESSION_TOKEN)}${since}${revision}`);
 
     ws.onopen = () => {
+        updateSendButton();
         console.log('WebSocket connected');
         if (reconnectTimer) {
             clearTimeout(reconnectTimer);
@@ -705,6 +707,7 @@ function connectWebSocket() {
 
     ws.onclose = (e) => {
         setTitleActivity(false);
+        updateSendButton();
         // Server sends 4003 when session token is invalid (server restarted).
         // Auto-reload to pick up the fresh token from the new HTML page.
         if (e.code === 4003) {
@@ -716,7 +719,10 @@ function connectWebSocket() {
         reconnectWasAtBottom = autoScroll;
         soundEnabled = false;  // suppress sounds during reconnect history replay
         const loader = document.getElementById('loading-indicator');
-        if (loader) loader.classList.remove('hidden');
+        if (loader) {
+            loader.querySelector('span').textContent = 'Reconnecting… Your draft is saved in this window.';
+            loader.classList.remove('hidden');
+        }
         reconnectTimer = setTimeout(connectWebSocket, 2000);
     };
 
@@ -3034,7 +3040,12 @@ function updateSendButton() {
     const group = document.querySelector('.send-group');
     if (!input || !group) return;
     const hasContent = input.value.trim().length > 0 || pendingAttachments.length > 0 || quotedSelections.length > 0;
-    group.classList.toggle('inactive', !hasContent);
+    const connected = ws?.readyState === WebSocket.OPEN;
+    const send = document.getElementById('send');
+    send.disabled = !hasContent || !connected || uploadsInFlight > 0;
+    group.classList.toggle('inactive', send.disabled);
+    send.title = !connected ? 'Reconnecting… Your draft is kept here.' :
+        uploadsInFlight ? 'Wait for the image upload to finish' : 'Send message (Enter)';
 }
 
 function sendMessage() {
@@ -3042,8 +3053,14 @@ function sendMessage() {
     let text = input.value.trim();
 
     if (!text && !pendingAttachments.length && !quotedSelections.length) return;
+    if (uploadsInFlight) return;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
         showToast('Message not sent. Your draft is still here while the connection reconnects.', 'error');
+        return;
+    }
+
+    if (/^\/clear(?:\s|$)/i.test(text) && window.confirmClearChat) {
+        window.confirmClearChat(true);
         return;
     }
 
@@ -3189,10 +3206,22 @@ window.handleComposerFiles = handleComposerFiles;
 async function uploadImage(file) {
     const form = new FormData();
     form.append('file', file);
+    const attach = document.getElementById('attachment-button');
+    uploadsInFlight++;
+    attach.setAttribute('aria-busy', 'true');
+    attach.querySelector('span').textContent = 'Uploading…';
+    updateSendButton();
 
     try {
         const resp = await fetch('/api/upload', { method: 'POST', headers: { 'X-Session-Token': SESSION_TOKEN }, body: form });
         const data = await resp.json();
+        if (!resp.ok || !data.url) {
+            const limit = /max (\d+ MB)/i.exec(data.error || '');
+            const reason = limit ? 'Choose an image under ' + limit[1] + '.' :
+                resp.status === 400 ? 'Choose a supported image, such as PNG or JPEG.' : '';
+            showAttachmentError(file, reason);
+            return;
+        }
 
         pendingAttachments.push({
             path: data.path,
@@ -3201,9 +3230,38 @@ async function uploadImage(file) {
         });
 
         renderAttachments();
-    } catch (err) {
-        console.error('Upload failed:', err);
+    } catch {
+        showAttachmentError(file, '');
+    } finally {
+        if (--uploadsInFlight === 0) {
+            attach.removeAttribute('aria-busy');
+            attach.querySelector('span').textContent = 'Attach';
+        }
+        updateSendButton();
     }
+}
+
+function showAttachmentError(file, reason) {
+    const row = document.createElement('div');
+    row.className = 'attachment-error';
+    row.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.textContent = 'Could not attach ' + file.name + '. ' + (reason || 'Check your connection and try again.');
+    const retry = document.createElement('button');
+    retry.className = 'settings-btn';
+    retry.textContent = reason ? 'Choose image' : 'Retry';
+    retry.onclick = () => {
+        row.remove();
+        if (reason) document.getElementById('composer-attachment-input').click();
+        else uploadImage(file);
+    };
+    const dismiss = document.createElement('button');
+    dismiss.className = 'dismiss-btn';
+    dismiss.setAttribute('aria-label', 'Dismiss upload error');
+    dismiss.textContent = '×';
+    dismiss.onclick = () => row.remove();
+    row.append(text, retry, dismiss);
+    document.getElementById('attachments').after(row);
 }
 
 function renderAttachments() {
@@ -3225,10 +3283,12 @@ function renderAttachments() {
 function removeAttachment(index) {
     pendingAttachments.splice(index, 1);
     renderAttachments();
+    updateSendButton();
 }
 
 function clearAttachments() {
     pendingAttachments = [];
+    document.querySelectorAll('.attachment-error').forEach(row => row.remove());
     document.getElementById('attachments').innerHTML = '';
     repositionScrollAnchor();
 }
@@ -4475,6 +4535,7 @@ var _helpOpen = false;
 var _helpResizeTimer = null;
 
 function toggleHelp() {
+    if (!document.getElementById('help-btn')) return;
     _helpOpen ? closeHelp() : openHelp();
 }
 

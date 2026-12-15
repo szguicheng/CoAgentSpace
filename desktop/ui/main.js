@@ -9,13 +9,33 @@ let preference = localStorage.getItem('theme') || 'system';
 let current = '';
 let snapshot = { projects: [], providers: [] };
 let busy = false;
+let alertsBusy = false;
 let toastTimer;
 
-function toast(message, persistent = false) {
+function toast(message, persistent = false, kind = 'info', recovery = null) {
     clearTimeout(toastTimer);
-    $('toast').textContent = message;
-    $('toast').hidden = !message;
-    if (!persistent) toastTimer = setTimeout(() => $('toast').hidden = true, 4200);
+    const status = $('toast');
+    status.textContent = message;
+    status.dataset.kind = kind;
+    status.hidden = !message;
+    if (recovery) {
+        const action = make('button', 'recover', recovery.label);
+        action.onclick = () => { toast(''); recovery.run(); };
+        status.append(action);
+    }
+    if (message && !persistent) {
+        const duration = kind === 'error' ? 9000 : 4200;
+        toastTimer = setTimeout(() => status.hidden = true, duration);
+    }
+}
+
+function operationError(action, name = '') {
+    if (action === 'folder') return 'Couldn\'t open this workspace. Make sure the folder is still accessible.';
+    if (action === 'workspace') return `Couldn\'t open ${name ? `“${name}”` : 'that workspace'}. Check that its folder is available, then try again.`;
+    if (action === 'start') return `Couldn\'t start ${name}. Check the provider setup and any running instances.`;
+    if (action === 'restart') return `Couldn\'t restart ${name}. Check that its CLI is available, then try again.`;
+    if (action === 'stop') return `Couldn\'t stop ${name}. Check that the workspace is running, then try again.`;
+    return 'That action didn\'t work. Try again.';
 }
 
 function room(id = current) {
@@ -50,6 +70,7 @@ function closePanels() {
 }
 
 function toggle(id) {
+    if (busy) return;
     const panel = $(id);
     const show = panel.hidden;
     closePanels();
@@ -63,9 +84,17 @@ function toggle(id) {
 for (const button of document.querySelectorAll('[aria-controls]')) button.onclick = () => toggle(button.getAttribute('aria-controls'));
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.panel, [aria-controls]')) closePanels(); });
 document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closePanels();
+    if (e.key === 'Escape') {
+        if (!$('confirm-agent').open) closePanels();
+        return;
+    }
+    if ($('confirm-agent').open) return;
     if (e.metaKey && e.key === 'k') { e.preventDefault(); toggle('workspaces'); }
     if (e.metaKey && e.key === 'o') { e.preventDefault(); openWorkspace(null); }
+    if (e.metaKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        post(frames.get(current), { type: 'search' });
+    }
 });
 
 function make(tag, cls, text = '') {
@@ -82,7 +111,10 @@ function row(title, subtitle, status, handler) {
     const details = make('span', 'details');
     details.append(make('strong', '', title), make('small', '', subtitle));
     el.append(dot, details);
-    if (handler) el.onclick = handler;
+    if (handler) {
+        el.onclick = handler;
+        el.disabled = busy;
+    }
     return el;
 }
 
@@ -105,18 +137,28 @@ function drawLists() {
         const api = snapshot.providers.some(p => p.name === agent.base && p.type === 'api');
         for (const action of (api ? ['Restart', 'Stop'] : ['Terminal', 'Restart', 'Stop'])) {
             const button = make('button', 'action', action);
+            button.disabled = busy;
             button.onclick = () => {
-                closePanels();
                 if (action === 'Terminal') {
+                    closePanels();
                     post(frames.get(current), { type:'terminal', name:agent.name });
                 } else {
                     const dialog = $('confirm-agent');
                     const id = current;
+                    const trigger = button;
                     dialog.querySelector('p').textContent = action + ' ' + agent.name + ' in ' + room().title + '?';
                     dialog.querySelector('button.primary').textContent = action;
                     dialog.returnValue = '';
                     dialog.onclose = () => {
-                        if (dialog.returnValue === 'confirm' && id === current) runAgent(action.toLowerCase(), agent.name);
+                        if (dialog.returnValue === 'confirm' && id === current) {
+                            runAgent(action.toLowerCase(), agent.name);
+                        } else if (trigger.isConnected && !trigger.disabled && !trigger.closest('[hidden]')) {
+                            trigger.focus();
+                        } else if (!$('agents-toggle').disabled) {
+                            $('agents-toggle').focus();
+                        } else {
+                            $('workspace-toggle').focus();
+                        }
                     };
                     dialog.showModal();
                 }
@@ -130,8 +172,9 @@ function drawLists() {
     providers.replaceChildren();
     for (const model of snapshot.providers) {
         const item = row(model.label || model.name, model.available ? model.name : 'Not configured or missing CLI', model.available ? 'ready' : 'offline', () => runAgent('start', model.name));
-        item.disabled = !model.available || (model.name === 'antigravity' && room()?.agents.some(a => a.base === model.name));
-        if (model.available && item.disabled) item.querySelector('small').textContent = 'Already running';
+        const alreadyRunning = model.name === 'antigravity' && room()?.agents.some(a => a.base === model.name);
+        item.disabled = busy || !model.available || alreadyRunning;
+        if (alreadyRunning) item.querySelector('small').textContent = 'Already running';
         providers.append(item);
     }
 }
@@ -141,9 +184,15 @@ function render(data) {
     const selected = room();
     $('workspace-title').textContent = selected?.title || 'Workspaces';
     $('workspace-toggle').querySelector('.dot').dataset.state = state(selected);
-    $('workspace-toggle').title = selected?.path || 'Switch workspace (⌘K)';
+    $('workspace-toggle').title = selected ? selected.path + ' · Switch workspace (⌘K)' : 'Switch workspace (⌘K)';
     $('agents-toggle').textContent = 'Agents' + (selected?.agents.length ? ' · ' + selected.agents.length : '');
+    $('workspace-toggle').disabled = busy;
+    $('add-project').disabled = busy;
+    $('choose').disabled = busy;
+    $('alerts').disabled = busy || alertsBusy;
     $('agents-toggle').disabled = $('new-agent').disabled = !selected?.running || busy;
+    document.body.setAttribute('aria-busy', String(busy));
+    $('stage').setAttribute('aria-busy', String(busy));
     $('muted').style.display = data.alerts ? 'none' : '';
     $('alerts').setAttribute('aria-pressed', String(!!data.alerts));
     $('alerts').title = data.alerts ? 'Mute desktop notifications' : 'Enable desktop notifications';
@@ -165,7 +214,7 @@ function activate(project) {
     current = project.id;
     unread.delete(current);
     localStorage.setItem('lastProject', current);
-    invoke('select_room', { id:current }).catch(e => toast(String(e)));
+    invoke('select_room', { id:current }).catch(() => toast('Couldn\'t select that workspace. Try opening it again.', false, 'error'));
     for (const [id, frame] of frames) frame.hidden = id !== current;
     let frame = frames.get(current);
     const origin = 'http://127.0.0.1:' + Number(project.port);
@@ -185,47 +234,53 @@ function activate(project) {
     post(frame,{type:'visible'});
 }
 
-async function perform(message, fn) {
+async function perform(message, fn, failure, recovery) {
     if (busy) return;
     busy = true;
     closePanels();
     render(snapshot);
-    toast(message,true);
+    toast(message, true, 'progress');
     try { await fn(); toast(''); }
-    catch (e) { toast(String(e)); }
+    catch { toast(failure || operationError(), false, 'error', recovery); }
     finally { busy=false; render(snapshot); }
 }
 
 function openWorkspace(id) {
-    return perform(id ? 'Opening workspace…' : 'Choose a folder…',async () => {
+    const title = id ? room(id)?.title : '';
+    return perform(id ? `Opening ${title || 'workspace'}…` : 'Opening folder picker…', async () => {
         const project = await invoke('workspace',{id});
         if (!project) return;
-        if (frames.has(project.id)) {
+        toast('Opening workspace…', true, 'progress');
+        if (frames.has(project.id) && !room(project.id)?.running) {
             frames.get(project.id).remove();
             frames.delete(project.id);
         }
         snapshot = await invoke('inventory');
         activate(project);
-    });
+    }, operationError(id ? 'workspace' : 'folder', title), {label:'Open folder…', run:()=>openWorkspace(null)});
 }
 
 function runAgent(action,agent) {
     const id = current;
     const progress = { start:'Starting', stop:'Stopping', restart:'Restarting' };
-    return perform(progress[action] + ' ' + agent + '…',async () => {
+    return perform(progress[action] + ' ' + agent + '…', async () => {
         render(await invoke('agent_action',{id,agent,action}));
-    });
+    }, operationError(action, agent), {label:'Review agents', run:()=>toggle('agents')});
 }
 
 $('add-project').onclick = () => openWorkspace(null);
 $('choose').onclick = () => openWorkspace(room()?.id || null);
 $('alerts').onclick = async () => {
+    if (busy || alertsBusy) return;
+    alertsBusy = true;
     const enabled = !snapshot.alerts;
+    render(snapshot);
     try {
         await invoke('set_alerts',{enabled});
         render({...snapshot,alerts:enabled});
         toast(enabled ? 'Desktop notifications on' : 'Desktop notifications off');
-    } catch (e) { toast(String(e)); }
+    } catch { toast('Couldn\'t update desktop notifications. Try again.', false, 'error'); }
+    finally { alertsBusy = false; render(snapshot); }
 };
 
 window.addEventListener('message',event => {
@@ -256,4 +311,4 @@ async function init() {
     if (initial) activate(initial);
     else if (snapshot.projects.length) toggle('workspaces');
 }
-init().catch(e=>toast(String(e),true));
+init().catch(() => toast('Couldn\'t load workspaces. Reopen the app and try again.', false, 'error'));

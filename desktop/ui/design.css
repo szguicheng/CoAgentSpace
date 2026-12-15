@@ -543,3 +543,35 @@ div.panel button.action:hover {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* Match toolbar controls across the native shell and the room. */
+#toolbar button { border-radius: 8px; }
+#toolbar :is(#add-project, #alerts, #theme-toggle) {
+    inline-size: 30px;
+    padding: 0;
+    flex: none;
+}
+#toolbar button:disabled { cursor: default; }
+#toast[data-kind="error"] {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    border-radius: 14px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+#toast .recover {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+#confirm-agent form { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* R14 and d7 = 1px stroke + 6px inset. Only the lower row meets the parent arc. */
+div.panel .list .row:last-child {
+    border-bottom-left-radius: 7px;
+    border-bottom-right-radius: 7px;
+}
+#confirm-agent form button.primary { border-bottom-right-radius: 7.52381px; } /* R14, d23, B8 */

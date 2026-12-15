@@ -107,7 +107,7 @@
             if (version !== requestVersion || channel !== activeChannel()) return;
             renderResults(messages);
         } catch {
-            if (version === requestVersion) setStatus('Search failed. Try again.');
+            if (version === requestVersion) setStatus('Could not load messages. Check your connection and press Enter to retry.');
         }
     }
 
@@ -120,6 +120,7 @@
     function onKeydown(event) {
         if (event.key === 'Escape') {
             event.preventDefault();
+            event.stopPropagation();
             closeSearch();
             return;
         }
@@ -153,7 +154,8 @@
             button.type = 'button';
             button.className = 'message-search-toggle';
             button.textContent = 'Search';
-            button.title = 'Search channel history';
+            button.title = window.parent !== window && new URLSearchParams(location.search).get('desktop') === '1'
+                ? 'Search channel history (⌘F)' : 'Search channel history';
             button.setAttribute('aria-label', 'Search channel history');
             button.setAttribute('aria-expanded', 'false');
             button.setAttribute('aria-controls', 'message-search-panel');

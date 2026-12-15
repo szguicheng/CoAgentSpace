@@ -14,11 +14,11 @@
         if (window.parent !== window && new URLSearchParams(location.search).get('desktop') === '1') {
             const css = document.createElement('link');
             css.rel = 'stylesheet';
-            css.href = '/static/desktop.css';
+            css.href = '/static/desktop.css?v=2';
             document.head.append(css);
             for (const name of ['desktop-host', 'desktop-layout']) {
                 const script = document.createElement('script');
-                script.src = '/static/' + name + '.js';
+                script.src = '/static/' + name + '.js?v=2';
                 script.async = false;
                 document.head.append(script);
             }
@@ -397,8 +397,8 @@
     <script src="/static/channels.js?v=232"></script>
     <script src="/static/rules-panel.js?v=231"></script>
     <script src="/static/workspace.js?v=5"></script>
-    <script src="/static/chat.js?v=298"></script>
-    <script src="/static/message-search.js?v=2"></script>
+    <script src="/static/chat.js?v=299"></script>
+    <script src="/static/message-search.js?v=3"></script>
     <script src="/static/terminal.js?v=13"></script>
 </body>
 </html>

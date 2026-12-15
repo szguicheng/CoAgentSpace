@@ -47,7 +47,7 @@ for (const input of [actual, annotated]) {
 const sent = [];
 const draft = { value: '', focus() {} };
 Object.assign(context, {
-    quotedSelections: [...notes], pendingAttachments: [], activeMentions: new Set(['codex']),
+    quotedSelections: [...notes], pendingAttachments: [], uploadsInFlight: 0, activeMentions: new Set(['codex']),
     username: 'user', activeChannel: 'general', replyingTo: { id: 3 },
     document: { getElementById: () => draft },
     ws: { readyState: 0, send: raw => sent.push(JSON.parse(raw)) }, WebSocket: { OPEN: 1 },
@@ -59,12 +59,23 @@ context.sendMessage();
 assert.equal(sent.length, 0);
 assert.deepEqual(context.quotedSelections, notes, 'offline comments stay editable');
 context.ws.readyState = 1;
+context.uploadsInFlight = 1;
+context.sendMessage();
+assert.equal(sent.length, 0, 'pressing Enter while attaching an image keeps the whole draft');
+context.uploadsInFlight = 0;
 context.sendMessage();
 assert.equal(sent[0].text, annotated + '\n\n---\n\n@codex');
 assert.equal(sent[0].reply_to, 3);
 assert.equal(context.quotedSelections.length, 0);
 context.sendMessage();
 assert.equal(sent.length, 1, 'cleared drafts cannot be submitted twice');
+let asked = false;
+context.window = { confirmClearChat: () => { asked = true; } };
+draft.value = '/clear';
+context.sendMessage();
+assert.equal(asked, true);
+assert.equal(sent.length, 1, 'desktop /clear waits for explicit confirmation');
+assert.equal(draft.value, '/clear');
 
 const field = {};
 const editor = {
