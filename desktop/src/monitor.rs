@@ -402,7 +402,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("coagent-monitor-{unique}"));
+        let root = std::env::temp_dir().join(format!(
+            "coagent-monitor-{unique}-{:?}",
+            std::thread::current().id()
+        ));
         let data = root.join("p1/data");
         fs::create_dir_all(&data).unwrap();
         fs::write(
