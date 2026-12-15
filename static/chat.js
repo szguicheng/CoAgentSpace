@@ -26,6 +26,7 @@ let pendingAttachments = [];
 let uploadsInFlight = 0;
 let autoScroll = true;
 let followScrollTarget = null;
+let pinnedScrollTop = null;
 let manualScrollIntent = false;
 const timelineReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let reconnectTimer = null;
@@ -136,6 +137,7 @@ function playCrossChannelSound() {
 window.playCrossChannelSound = playCrossChannelSound;
 
 function requestNeedsInputNotificationPermission() {
+    if (window.desktopChannelUnread) return;
     if (!window.Notification || window.Notification.permission !== 'default' ||
         needsInputPermissionRequested) return;
     needsInputPermissionRequested = true;
@@ -144,6 +146,7 @@ function requestNeedsInputNotificationPermission() {
 }
 
 function notifyNeedsInput(name) {
+    if (window.desktopChannelUnread) return;
     if (soundEnabled) playNotificationSound(name);
     if (!document.hidden || !window.Notification || window.Notification.permission !== 'granted') return;
     const label = agentConfig[name]?.label || name;
@@ -506,7 +509,7 @@ function connectWebSocket() {
             }
             rememberMessageId(event.data);
             // Play notification sound for new messages from others (not joins, not when focused)
-            if (soundEnabled && !document.hasFocus() && event.data.type !== 'join' && event.data.type !== 'leave' && event.data.type !== 'summary' && event.data.sender && event.data.sender.toLowerCase() !== username.toLowerCase()) {
+            if (!window.desktopChannelUnread && soundEnabled && !document.hasFocus() && event.data.type !== 'join' && event.data.type !== 'leave' && event.data.type !== 'summary' && event.data.sender && event.data.sender.toLowerCase() !== username.toLowerCase()) {
                 playNotificationSound(event.data.sender);
             }
             if (!document.hasFocus() && isChannelTimelineVisible(timelineChannel(event.data)) &&
@@ -1153,7 +1156,8 @@ function dayFloatOnScroll() {
         if (!float) return;
         const label = dayFloatLabel();
         if (!label) { dayFloatHide(); return; }
-        float.querySelector('span').textContent = label;
+        const text = float.querySelector('span');
+        if (text.textContent !== label) text.textContent = label;
         float.classList.add('visible');
         if (dayFloatFadeTimer) clearTimeout(dayFloatFadeTimer);
         dayFloatFadeTimer = setTimeout(() => {
@@ -1199,7 +1203,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
     if (live && !visibleChannel && msg.type !== 'join' && msg.type !== 'leave') {
         channelUnread[msgChannel] = (channelUnread[msgChannel] || 0) + 1;
         renderChannelSidebar();
-        if (document.hasFocus() && msg.type === 'chat' && msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
+        if (!globalThis.desktopChannelUnread && document.hasFocus() && msg.type === 'chat' && msg.sender && msg.sender.toLowerCase() !== username.toLowerCase()) {
             playCrossChannelSound();
         }
     }
@@ -1315,7 +1319,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
         if (msg.attachments && msg.attachments.length > 0) {
             attachmentsHtml = '<div class="msg-attachments">';
             for (const att of msg.attachments) {
-                attachmentsHtml += `<img src="${escapeHtml(att.url)}" alt="${escapeHtml(att.name)}" onclick="openImageModal(${escapeJsArg(att.url)})">`;
+                attachmentsHtml += `<img decoding="async" src="${escapeHtml(att.url)}" alt="${escapeHtml(att.name)}" onclick="openImageModal(${escapeJsArg(att.url)})">`;
             }
             attachmentsHtml += '</div>';
         }
@@ -1479,16 +1483,23 @@ function isDesktopRoom() {
 let timelineWheelFrame = 0;
 let timelineWheelTarget = 0;
 let timelineWheelTime = 0;
+let timelineWheelLastInput = 0;
+let timelineWheelEase = 72;
 
 function stopTimelineWheelScroll() {
     if (timelineWheelFrame) cancelAnimationFrame(timelineWheelFrame);
     timelineWheelFrame = 0;
     timelineWheelTime = 0;
+    timelineWheelLastInput = 0;
 }
 
-function animateTimelineWheel(timeline, delta) {
+function animateTimelineWheel(timeline, delta, time = 0) {
+    // Shorten the trailing animation for a continuous trackpad stream.
+    timelineWheelEase = timelineWheelLastInput && time - timelineWheelLastInput < 28 ? 26 : 72;
+    timelineWheelLastInput = time;
     if (!timelineWheelFrame) timelineWheelTarget = timeline.scrollTop;
     const max = Math.max(0, timeline.scrollHeight - timeline.clientHeight);
+    if ((timelineWheelTarget - timeline.scrollTop) * delta < 0) timelineWheelTarget = timeline.scrollTop;
     const nextTarget = Math.max(0, Math.min(max, timelineWheelTarget + delta));
     if (Math.abs(nextTarget - timelineWheelTarget) < 1) return !!timelineWheelFrame;
     timelineWheelTarget = nextTarget;
@@ -1497,13 +1508,15 @@ function animateTimelineWheel(timeline, delta) {
         timelineWheelTime = now;
         const top = timeline.scrollTop;
         const distance = timelineWheelTarget - top;
-        const next = top + distance * (1 - Math.exp(-elapsed / 72));
+        const next = top + distance * (1 - Math.exp(-elapsed / timelineWheelEase));
         if (Math.abs(distance) < 1 || Math.abs(next - top) < 0.8) {
             timeline.scrollTo({top: timelineWheelTarget, behavior: 'instant'});
             stopTimelineWheelScroll();
             return;
         }
-        timeline.scrollTo({top: next, behavior: 'instant'});
+        // WebKit truncates fractional offsets. A sub-pixel step at the end
+        // must still advance to the last row so the read receipt can fire.
+        timeline.scrollTo({top: Math.round(next), behavior: 'instant'});
         if (timeline.scrollTop === top) return stopTimelineWheelScroll();
         timelineWheelFrame = requestAnimationFrame(step);
     };
@@ -1535,15 +1548,19 @@ function scrollToBottom(instant = false) {
         const latestStart = Math.max(0, ids.length - timelineDomLimit);
         renderTimelineWindow(activeChannel, latestStart);
     }
-    const oldScrollBehavior = timeline.style.scrollBehavior;
-    if (jumpInstant) timeline.style.scrollBehavior = 'auto';
-    timeline.scrollTop = timeline.scrollHeight;
-    if (jumpInstant) timeline.style.scrollBehavior = oldScrollBehavior;
     if (desktop) {
         autoScroll = true;
         manualScrollIntent = false;
-        const bottom = timeline.scrollHeight - timeline.clientHeight;
-        followScrollTarget = !jumpInstant && bottom - timeline.scrollTop > 2 ? bottom : null;
+        const bottom = Math.max(0, timeline.scrollHeight - timeline.clientHeight);
+        const distance = bottom - timeline.scrollTop;
+        followScrollTarget = !jumpInstant && distance > 2 ? bottom : null;
+        // WKWebView can drop a second smooth scroll to the same coordinate
+        // when two appends trim equal-height rows in one frame.
+        if (followScrollTarget !== null) animateTimelineWheel(timeline, distance);
+        else timeline.scrollTo({top: bottom, behavior: 'instant'});
+        pinnedScrollTop = followScrollTarget === null ? bottom : null;
+    } else {
+        timeline.scrollTo({top: timeline.scrollHeight, behavior: jumpInstant ? 'instant' : 'smooth'});
     }
     unreadCount = 0;
     updateDocumentTitle();
@@ -1593,6 +1610,7 @@ function updateDocumentTitle() {
     const needsInput = Object.values(needsInputByAgent).some(Boolean);
     const title = `${needsInput ? '⚠ ' : ''}${unread ? `(${unread}) ` : ''}${documentTitle}${titleActivityMark}`;
     if (document.title !== title) document.title = title;
+    globalThis.reportDesktopRead?.();
 }
 window.updateDocumentTitle = updateDocumentTitle;
 
@@ -3378,14 +3396,15 @@ function clearAttachments() {
 function setupScroll() {
     const timeline = document.getElementById('timeline');
     const messages = document.getElementById('messages');
-    let continuousWheelUntil = 0;
+
     timeline.addEventListener('pointerdown', () => {
         stopTimelineWheelScroll();
         followScrollTarget = null;
     });
 
     timeline.addEventListener('wheel', event => {
-        if (!isDesktopRoom() || !event.deltaY || event.ctrlKey || event.shiftKey || !event.cancelable) return;
+        if (!isDesktopRoom() || !event.deltaY || event.ctrlKey || event.shiftKey ||
+            Math.abs(event.deltaX) > Math.abs(event.deltaY) || !event.cancelable) return;
         if (timeline.scrollHeight <= timeline.clientHeight || hasNestedTimelineScrollArea(event.target, timeline)) {
             stopTimelineWheelScroll();
             return;
@@ -3395,6 +3414,7 @@ function setupScroll() {
             manualScrollIntent = true;
             if (autoScroll || followScrollTarget !== null) {
                 autoScroll = false;
+                stopTimelineWheelScroll();
                 followScrollTarget = null;
                 timeline.scrollTo({ top: timeline.scrollTop, behavior: 'instant' });
             }
@@ -3402,20 +3422,10 @@ function setupScroll() {
             manualScrollIntent = false;
         }
 
-        const magnitude = Math.abs(event.deltaY);
-        const steppedWheel = event.deltaMode !== 0 || (
-            magnitude >= 40 && Number.isInteger(event.deltaY) &&
-            magnitude % 20 === 0 && Math.abs(event.deltaX) < 1 &&
-            event.timeStamp >= continuousWheelUntil
-        );
-        if (!steppedWheel) {
-            if (magnitude < 40 || !Number.isInteger(event.deltaY)) continuousWheelUntil = event.timeStamp + 180;
-            stopTimelineWheelScroll();
-            return;
-        }
-
+        // Mouse wheels also report small, non-round pixel deltas in WKWebView.
+        // Accumulate them all, including successive steps with different magnitudes.
         const selection = window.getSelection();
-        if (selection && !selection.isCollapsed) {
+        if (selection && !selection.isCollapsed && event.buttons) {
             stopTimelineWheelScroll();
             return;
         }
@@ -3427,14 +3437,20 @@ function setupScroll() {
             stopTimelineWheelScroll();
             timeline.scrollBy({top: delta, behavior: 'instant'});
             event.preventDefault();
-        } else if (animateTimelineWheel(timeline, delta)) {
+        } else if (animateTimelineWheel(timeline, delta, event.timeStamp)) {
             event.preventDefault();
         }
     }, { passive: false });
 
     timeline.addEventListener('scroll', () => {
         if (!isChannelTimelineVisible(activeChannel)) return;
-        const distFromBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight;
+        const top = timeline.scrollTop;
+        const distFromBottom = timeline.scrollHeight - top - timeline.clientHeight;
+        // Images may grow the document between a jump and its first scroll event.
+        // If the reader hasn't moved, let ResizeObserver keep the tail pinned.
+        if (autoScroll && !manualScrollIntent && top === pinnedScrollTop && distFromBottom > 2) return;
+        const wasFollowing = autoScroll;
+        const wasUnread = unreadCount;
         if (distFromBottom <= 1) manualScrollIntent = false;
         if (manualScrollIntent) {
             autoScroll = false;
@@ -3445,7 +3461,8 @@ function setupScroll() {
             if (distFromBottom <= 2) followScrollTarget = null;
         }
 
-        if (autoScroll) {
+        pinnedScrollTop = isDesktopRoom() && distFromBottom <= 2 ? top : null;
+        if (autoScroll && followScrollTarget === null) {
             unreadCount = 0;
             const visible = [...document.querySelectorAll('.message[data-id][data-channel]')]
                 .filter(message => message.dataset.channel === activeChannel);
@@ -3455,23 +3472,32 @@ function setupScroll() {
                 void loadTimelinePage('newer');
             }
         }
-        updateDocumentTitle();
-        updateScrollAnchor();
+        // Avoid rewriting the floating button and measuring the footer on every frame.
+        if (wasFollowing !== autoScroll || wasUnread !== unreadCount ||
+            document.getElementById('scroll-anchor').classList.contains('hidden') !== autoScroll) {
+            updateDocumentTitle();
+            updateScrollAnchor();
+        } else if (distFromBottom <= 2) {
+            globalThis.reportDesktopRead?.();
+        }
         dayFloatOnScroll();
-        if (timeline.scrollTop < 80 && (!isDesktopRoom() || !autoScroll)) void loadTimelinePage('older');
+        if (top < 80 && (!isDesktopRoom() || !autoScroll)) void loadTimelinePage('older');
     });
 
     // Keep pinned to bottom when content changes (e.g. images load)
     const resizeObserver = new ResizeObserver(() => {
         if (!isChannelTimelineVisible(activeChannel)) return;
         if (autoScroll && historyReplayComplete) {
-            if (followScrollTarget === null) scrollToBottom(true);
-            else if (timeline.scrollHeight - timeline.clientHeight !== followScrollTarget) scrollToBottom();
+            const bottom = timeline.scrollHeight - timeline.clientHeight;
+            if (followScrollTarget === null) {
+                if (bottom !== timeline.scrollTop) scrollToBottom(true);
+            } else if (bottom !== followScrollTarget) scrollToBottom();
         } else {
             repositionScrollAnchor();
         }
     });
     resizeObserver.observe(messages);
+    resizeObserver.observe(timeline);
 
     window.addEventListener('resize', repositionScrollAnchor);
 }

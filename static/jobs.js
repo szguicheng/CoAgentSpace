@@ -967,7 +967,8 @@ function handleJobEvent(action, data) {
 
         // Play notification sound for new job messages from others (matching channel behavior)
         if (window.soundEnabled && !document.hasFocus() && msgType === 'chat' && !isSelfMessage && sender) {
-            window.playNotificationSound(sender);
+            if (window.reportJobSound) window.reportJobSound(sender);
+            else window.playNotificationSound(sender);
         }
 
         // If we're viewing this job, append the message. Otherwise count unread.
@@ -985,7 +986,8 @@ function handleJobEvent(action, data) {
             jobUnread[data.job_id] = (jobUnread[data.job_id] || 0) + 1;
             // Play soft pluck for chat messages in other job threads
             if (window.soundEnabled && document.hasFocus() && msgType === 'chat' && window.playCrossChannelSound) {
-                window.playCrossChannelSound();
+                if (window.reportJobSound) window.reportJobSound(null);
+                else window.playCrossChannelSound();
             }
         }
     } else if (action === 'message_delete') {

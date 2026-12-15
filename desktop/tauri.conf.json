@@ -14,7 +14,7 @@
         "identifier": "workspace-manager",
         "windows": ["main"],
         "permissions": ["core:event:allow-listen", "core:event:allow-unlisten",
-          "allow-inventory", "allow-workspace", "allow-agent-action", "allow-select-room", "allow-set-alerts"]
+          "allow-inventory", "allow-workspace", "allow-agent-action", "allow-select-room", "allow-read-channel", "allow-set-alerts"]
       }]
     }
   },

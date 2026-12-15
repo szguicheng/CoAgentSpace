@@ -75,3 +75,33 @@ assert.equal(frame, null);
 scroll.animateTimelineWheel(pane, 100);
 scroll.stopTimelineWheelScroll();
 assert.equal(frame, null, 'manual interruption cancels momentum');
+
+// WKWebView also reports a mouse detent as e.g. 53 pixels, not just 100/120.
+const handlers = {};
+Object.assign(pane, { addEventListener(name, fn) { handlers[name] = fn; } });
+Object.assign(scroll, {
+    document: { getElementById: () => pane }, window: { addEventListener() {}, getSelection: () => null },
+    isDesktopRoom: () => true, hasNestedTimelineScrollArea: () => false, autoScroll: false,
+    timelineReducedMotion: {matches: false}, followScrollTarget: null,
+    ResizeObserver: class { observe() {} }, repositionScrollAnchor() {},
+});
+vm.runInContext(source.match(/function setupScroll\(\) \{[\s\S]*?\n\}/)[0], scroll);
+scroll.setupScroll();
+for (const pixels of [7, 32, 48, 53, 95]) {
+    const start = pane.scrollTop;
+    let prevented = false;
+    handlers.wheel({deltaY: -pixels, deltaX: 0, deltaMode: 0, cancelable: true, preventDefault() { prevented = true; }});
+    assert.ok(prevented);
+    frame(16);
+    assert.ok(start > pane.scrollTop && pane.scrollTop > start - pixels);
+    for (let now = 32; frame && now < 1000; now += 16) frame(now);
+    assert.equal(pane.scrollTop, start - pixels);
+}
+
+Object.assign(scroll, {
+    activeChannel: 'general', isChannelTimelineVisible: () => true,
+    autoScroll: true, manualScrollIntent: false, pinnedScrollTop: pane.scrollTop,
+});
+pane.scrollHeight = pane.scrollTop + pane.clientHeight + 2107;
+handlers.scroll();
+assert.ok(scroll.autoScroll, 'late image layout leaves the reader pinned before the resize callback');

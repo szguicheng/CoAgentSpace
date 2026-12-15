@@ -1,4 +1,6 @@
 mod monitor;
+#[cfg(target_os = "macos")]
+mod notifications;
 
 use serde_json::Value;
 use std::{
@@ -15,12 +17,14 @@ use tauri::{
     menu::MenuBuilder, tray::TrayIconBuilder, AppHandle, Emitter, Manager, RunEvent, State,
     WindowEvent,
 };
+#[cfg(not(target_os = "macos"))]
 use tauri_plugin_notification::NotificationExt;
 
 struct Desktop {
     root: PathBuf,
     alerts: AtomicBool,
     active: Mutex<String>,
+    monitor: Mutex<monitor::Monitor>,
     inventory: Mutex<Value>,
     actions: Mutex<()>,
 }
@@ -122,9 +126,19 @@ fn scan(state: &Desktop) -> Result<Value, String> {
 
 #[tauri::command]
 async fn inventory(app: AppHandle) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || scan(&app.state::<Desktop>()))
-        .await
-        .map_err(|e| e.to_string())?
+    #[cfg(target_os = "macos")]
+    if app.state::<Desktop>().alerts.load(Ordering::Relaxed) {
+        static INITIAL_AUTH: std::sync::Once = std::sync::Once::new();
+        INITIAL_AUTH.call_once(notifications::authorize);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Desktop>();
+        let mut data = scan(&state)?;
+        data["unread"] = serde_json::json!(state.monitor.lock().unwrap().unread());
+        Ok(data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -177,6 +191,37 @@ fn select_room(state: State<Desktop>, id: String) {
     *state.active.lock().unwrap() = id;
 }
 
+fn foreground(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|w| {
+        w.is_focused().unwrap_or(false)
+            && w.is_visible().unwrap_or(false)
+            && !w.is_minimized().unwrap_or(false)
+    })
+}
+
+fn publish_unread(app: &AppHandle, monitor: &monitor::Monitor) {
+    let counts = monitor.unread();
+    let total: usize = counts.values().flat_map(|channels| channels.values()).sum();
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_badge_count((total > 0).then_some(total as i64));
+    }
+    let _ = app.emit_to("main", "room-unread", &counts);
+}
+
+// Only the foreground room can acknowledge messages, up to the last rendered ID.
+// A delayed acknowledgement must not consume a newer message in the same poll.
+#[tauri::command]
+async fn read_channel(app: AppHandle, id: String, channel: String, through: u64) {
+    let state = app.state::<Desktop>();
+    if !foreground(&app) || *state.active.lock().unwrap() != id {
+        return;
+    }
+    let mut monitor = state.monitor.lock().unwrap();
+    if monitor.read_channel(&id, &channel, through) {
+        publish_unread(&app, &monitor);
+    }
+}
+
 #[tauri::command]
 fn set_alerts(app: AppHandle, enabled: bool) -> Result<(), String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -190,6 +235,9 @@ fn set_alerts(app: AppHandle, enabled: bool) -> Result<(), String> {
         .alerts
         .store(enabled, Ordering::Relaxed);
     if enabled {
+        #[cfg(target_os = "macos")]
+        notifications::authorize();
+        #[cfg(not(target_os = "macos"))]
         app.notification()
             .builder()
             .title("CoAgentSpace")
@@ -210,7 +258,6 @@ fn reveal(app: &AppHandle) {
 
 fn watch(app: AppHandle) {
     let state = app.state::<Desktop>();
-    let mut monitor = monitor::Monitor::default();
     let mut previous = Value::Null;
     loop {
         if let Ok(data) = scan(&state) {
@@ -242,23 +289,44 @@ fn watch(app: AppHandle) {
                 }
                 previous = data.clone();
             }
-            for notice in monitor.update(&projects_root(&state.root), &data) {
-                let focused = app.get_webview_window("main").is_some_and(|w| {
-                    w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)
-                });
-                if focused && *state.active.lock().unwrap() == notice.project {
+            let notices = {
+                let mut monitor = state.monitor.lock().unwrap();
+                let before = monitor.unread();
+                let notices = monitor.update(&projects_root(&state.root), &data);
+                if before != monitor.unread() {
+                    publish_unread(&app, &monitor);
+                }
+                notices
+            };
+            for notice in notices {
+                if !state.alerts.load(Ordering::Relaxed) {
                     continue;
                 }
-                let _ = app.emit_to("main", "room-activity", &notice.project);
-                if state.alerts.load(Ordering::Relaxed) {
-                    let _ = app
-                        .notification()
-                        .builder()
-                        .title(notice.title)
-                        .body(notice.body)
-                        .extra("project", notice.project)
-                        .show();
+                let viewing = foreground(&app) && *state.active.lock().unwrap() == notice.project;
+                if viewing && notice.messages == 0 {
+                    continue;
                 }
+                // A native banner is silent. The shell coalesces room and job
+                // sounds and ignores events that queued while the webview slept.
+                if notice.messages > 0 {
+                    let time = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as u64;
+                    let _ = app.emit_to("main", "room-sound", serde_json::json!({
+                        "project": notice.project, "sender": notice.sender, "channel": notice.channel, "time":time,
+                    }));
+                }
+                #[cfg(target_os = "macos")]
+                notifications::show(&notice.project, &notice.title, &notice.body);
+                #[cfg(not(target_os = "macos"))]
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title(notice.title)
+                    .body(notice.body)
+                    .extra("project", notice.project)
+                    .show();
             }
         }
         std::thread::sleep(Duration::from_secs(4));
@@ -266,13 +334,16 @@ fn watch(app: AppHandle) {
 }
 
 fn main() {
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
+    let builder = tauri::Builder::default();
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             inventory,
             workspace,
             agent_action,
             select_room,
+            read_channel,
             set_alerts
         ])
         .setup(|app| {
@@ -283,6 +354,7 @@ fn main() {
                 root,
                 alerts: AtomicBool::new(enabled),
                 active: Mutex::default(),
+                monitor: Mutex::default(),
                 inventory: Mutex::new(Value::Null),
                 actions: Mutex::new(()),
             });
@@ -305,7 +377,11 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
+            #[cfg(target_os = "macos")]
+            notifications::install(app.handle());
+            #[cfg(not(target_os = "macos"))]
             let handle = app.handle().clone();
+            #[cfg(not(target_os = "macos"))]
             app.notification().on_action(move |action| {
                 if action.action_id() == "dismiss" {
                     return;
@@ -320,6 +396,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, event| {
+            if let WindowEvent::Focused(true) = event {
+                if let Some(state) = w.try_state::<Desktop>() {
+                    if let Ok(monitor) = state.monitor.try_lock() {
+                        let _ = w.emit("room-unread", monitor.unread());
+                    }
+                }
+                let _ = w.emit("room-focus", ());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = w.hide();

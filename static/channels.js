@@ -84,7 +84,7 @@ function renderChannelSidebar() {
         label.textContent = '# ' + name;
         select.appendChild(label);
 
-        const unread = window.channelUnread[name] || 0;
+        const unread = (window.desktopChannelUnread || window.channelUnread)[name] || 0;
         if (unread > 0) {
             const dot = document.createElement('span');
             dot.className = 'channel-sidebar-row-unread';

@@ -24,3 +24,22 @@ assert.deepEqual(order(), ['c', 'b', 'a'], 'the saved order survives inventory r
 context.closedTabs.clear();
 context.snapshot.projects.unshift({ id: 'new', running: true });
 assert.deepEqual(order(), ['closed', 'c', 'b', 'a', 'new']);
+
+const sounds = [];
+let now = 12000;
+Object.assign(context, {
+    Date: {now: () => now},
+    post: (frame, message) => sounds.push([frame, message.sender]),
+});
+context.snapshot.alerts = true;
+vm.runInContext(source.slice(source.indexOf('let lastChime'), source.indexOf("window.addEventListener('message',event")), context);
+const chime = (id, time = now) => context.playRoomSound(id, {sender:'codex', channel:'general', time});
+chime('a');
+chime('b');
+now += 10001;
+chime('a', 12000);
+context.snapshot.alerts = false;
+chime('a');
+context.snapshot.alerts = true;
+chime('b');
+assert.deepEqual(sounds, [['a', 'codex'], ['b', 'codex']], 'muted, queued and duplicate alerts stay silent');

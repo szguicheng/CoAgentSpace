@@ -494,6 +494,7 @@ dependencies = [
 name = "coagentspace-desktop"
 version = "0.5.0"
 dependencies = [
+ "cc",
  "rfd",
  "serde",
  "serde_json",

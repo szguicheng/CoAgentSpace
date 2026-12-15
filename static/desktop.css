@@ -477,6 +477,8 @@ textarea {
    ========================================================================== */
 
 #timeline {
+    contain: layout paint;
+    will-change: scroll-position;
     background: var(--bg);
     padding-left: 20px;
     padding-right: 20px;

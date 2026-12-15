@@ -3,7 +3,22 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = id => document.getElementById(id);
 const frames = new Map();
-const unread = new Set();
+let unread = {};
+const totalUnread = counts => Object.values(counts || {}).reduce((sum, count) => sum + count, 0);
+const countLabel = count => count > 99 ? '99+' : String(count);
+
+function sendUnread(id) {
+    post(frames.get(id), {type:'unread', counts:unread[id] || {}});
+}
+
+function updateUnread(counts) {
+    const previous = unread;
+    unread = counts;
+    for (const id of frames.keys()) {
+        if (previous[id] || unread[id]) sendUnread(id);
+    }
+    render(snapshot);
+}
 const closedTabs = new Set(JSON.parse(localStorage.getItem('closed-workspace-tabs') || '[]'));
 let tabOrder = JSON.parse(localStorage.getItem('workspace-tab-order') || '[]');
 let tabDrag = null;
@@ -109,7 +124,7 @@ function buildTab(id) {
     tab.setAttribute('role', 'presentation');
     const button = make('button','tab-title');
     button.setAttribute('role','tab');
-    button.append(make('span','dot'), make('span','tab-label'));
+    button.append(make('span','dot'), make('span','tab-label'), make('span','tab-badge'));
     button.onclick = () => activate(room(id));
     button.onkeydown = event => {
         const count = visibleProjects().length;
@@ -150,17 +165,20 @@ function renderTabs() {
         const active = project.id === current;
         const status = state(project);
         const button = tab.firstElementChild;
-        const label = button.lastElementChild;
+        const label = button.querySelector('.tab-label');
         if (label.textContent !== project.title) label.textContent = project.title;
         button.firstElementChild.dataset.state = status;
         button.disabled = tab.lastElementChild.disabled = busy;
         button.tabIndex = active || (!current && index === 0) ? 0 : -1;
         button.setAttribute('aria-selected', String(active));
         button.title = [project.path, status, index < 9 ? '⌘' + (index+1) : '', 'Drag to reorder'].filter(Boolean).join(' · ');
-        const fresh = unread.has(project.id);
-        button.setAttribute('aria-label', project.title + ' · ' + status + (fresh ? ' · unread' : ''));
+        const count = totalUnread(unread[project.id]);
+        const badge = button.lastElementChild;
+        badge.hidden = !count;
+        badge.textContent = count ? countLabel(count) : '';
+        button.setAttribute('aria-label', project.title + ' · ' + status + (count ? ' · ' + count + ' unread' : ''));
         tab.classList.toggle('active', active);
-        tab.classList.toggle('unread', fresh);
+        tab.classList.toggle('unread', count > 0);
         tab.lastElementChild.setAttribute('aria-label', 'Close ' + project.title + ' tab');
     });
     for (const stale of existing.values()) stale.remove();
@@ -377,7 +395,8 @@ function drawLists() {
     const workspaces = $('workspaces').querySelector('.list');
     workspaces.replaceChildren();
     for (const p of orderedProjects()) {
-        const item = row((unread.has(p.id) ? '• ' : '') + p.title, p.path, state(p),
+        const count = totalUnread(unread[p.id]);
+        const item = row(p.title + (count ? ' (' + countLabel(count) + ')' : ''), p.path, state(p),
             () => p.running ? activate(p) : openWorkspace(p.id));
         item.title = p.path;
         item.classList.toggle('active', p.id === current);
@@ -449,7 +468,11 @@ function render(data) {
     $('muted').style.display = data.alerts ? 'none' : '';
     $('alerts').setAttribute('aria-pressed', String(!!data.alerts));
     $('alerts').title = data.alerts ? 'Mute desktop notifications' : 'Enable desktop notifications';
-    document.title = (unread.size ? '(' + unread.size + ') ' : '') + (selected ? selected.title + ' — ' : '') + 'CoAgentSpace';
+    const total = Object.values(unread).reduce((sum, counts) => sum + totalUnread(counts), 0);
+    $('alerts-count').hidden = !total;
+    $('alerts-count').textContent = total ? countLabel(total) : '';
+    $('alerts').setAttribute('aria-label', $('alerts').title + (total ? ' · ' + total + ' unread' : ''));
+    document.title = (total ? '(' + total + ') ' : '') + (selected ? selected.title + ' — ' : '') + 'CoAgentSpace';
     if (!selected) {
         hideFrame(frames.get(current));
         $('empty').hidden = false;
@@ -475,9 +498,13 @@ function activate(project) {
     closePanels();
     current = project.id;
     if (closedTabs.delete(current)) saveTabs();
-    unread.delete(current);
     localStorage.setItem('lastProject', current);
-    invoke('select_room', { id:current }).catch(() => toast('Couldn\'t select that workspace. Try opening it again.', false, 'error'));
+    invoke('select_room', { id:current }).then(() => {
+        if (current === project.id) {
+            sendUnread(current);
+            post(frames.get(current), {type:'visible'});
+        }
+    }).catch(() => toast('Couldn\'t select that workspace. Try opening it again.', false, 'error'));
     for (const [id, frame] of frames) {
         if (id !== current) hideFrame(frame);
     }
@@ -549,17 +576,38 @@ $('alerts').onclick = async () => {
     finally { alertsBusy = false; render(snapshot); }
 };
 
+// Only play a fresh sound for a loaded workspace. The room chooses the
+// configured agent sound. Never replay a background queue when returning.
+let lastChime = -Infinity;
+function playRoomSound(frame, {sender, channel, time}) {
+    const now = Date.now();
+    if (!frame || !snapshot.alerts || !Number.isFinite(time) ||
+        now - time > 3000 || now - lastChime < 10000) return;
+    lastChime = now;
+    post(frame, {type:'sound', sender, channel, time});
+}
+
 window.addEventListener('message',event => {
-    const frame = frames.get(current);
-    if (!frame || frame.contentWindow !== event.source || event.origin !== new URL(frame.src).origin) return;
     const msg = event.data;
+    const frame = msg?.type === 'job-sound' || msg?.type === 'ready'
+        ? [...frames.values()].find(item => item.contentWindow === event.source)
+        : frames.get(current);
+    if (!frame || frame.contentWindow !== event.source || event.origin !== new URL(frame.src).origin) return;
+    if (msg?.type === 'job-sound') return playRoomSound(frame, msg);
     if (msg?.type === 'dismiss') {
         closePanels();
         window.closeDesktopMenu();
     }
     if (msg?.type === 'workspaces') toggle('workspaces');
     if (msg?.type === 'workspace-tab' && Number.isInteger(msg.index)) switchTab(msg.index);
+    if (msg?.type === 'read-channel' && typeof msg.channel === 'string' &&
+        Number.isSafeInteger(msg.through) && msg.through >= 0 && !frame.hidden) {
+        invoke('read_channel', {id:current, channel:msg.channel, through:msg.through})
+            .catch(() => toast('Couldn’t update unread messages. Reopen this workspace.', false, 'error'));
+    }
     if (msg?.type === 'ready') {
+        const id = [...frames.keys()].find(id => frames.get(id) === frame);
+        sendUnread(id);
         post(frame,{type:'theme',value:preference});
         post(frame,{type:'chat-width',value:chatWidth});
     }
@@ -570,22 +618,22 @@ window.addEventListener('message',event => {
     if (msg?.type === 'appearance' && ['light','dark','system'].includes(msg.value)) theme(msg.value);
 });
 
-window.addEventListener('focus',()=>{
-    // A click from the room into the toolbar focuses the parent before mouseup.
-    // Replacing the clicked label here would swallow that click in WebKit.
-    if (unread.delete(current)) {
-        renderTabs();
-        document.title = (unread.size ? '(' + unread.size + ') ' : '') + room()?.title + ' — CoAgentSpace';
-    }
+function resumeRoom() {
     post(frames.get(current),{type:'visible'});
-});
+}
+window.addEventListener('focus', resumeRoom);
 
 async function init() {
     await listen('inventory-changed',({payload})=>render(payload));
-    await listen('room-activity',({payload})=>{unread.add(payload);render(snapshot)});
+    await listen('room-focus', resumeRoom);
+    await listen('room-unread',({payload})=>updateUnread(payload));
+    await listen('room-sound',({payload})=>playRoomSound(frames.get(payload.project), payload));
+    await listen('alerts-error',({payload})=>toast(payload, true, 'error', {label:'Dismiss',run(){}}));
     await listen('show-project',({payload})=>{if(room(payload)?.running)activate(room(payload))});
     await listen('open-folder',()=>openWorkspace(null));
-    render(await invoke('inventory'));
+    const initialData = await invoke('inventory');
+    unread = initialData.unread || {};
+    render(initialData);
     const last=room(localStorage.getItem('lastProject'));
     const initial=last?.running && !closedTabs.has(last.id) ? last : visibleProjects()[0];
     if (initial) activate(initial);

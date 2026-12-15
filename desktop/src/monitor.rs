@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path};
@@ -15,6 +15,9 @@ pub struct Notice {
     pub project: String,
     pub title: String,
     pub body: String,
+    pub messages: usize,
+    pub sender: Option<String>,
+    pub channel: Option<String>,
 }
 
 #[derive(Default)]
@@ -33,8 +36,25 @@ struct RoomCursor {
     initialized: bool,
     file_id: Option<(u64, u64)>,
     offset: u64,
-    pending: Vec<u8>,
     last_id: Option<u64>,
+    read_through: BTreeMap<String, u64>,
+    unread: BTreeMap<String, BTreeSet<u64>>,
+}
+
+#[derive(Default)]
+struct MessageBatch {
+    count: usize,
+    senders: BTreeSet<String>,
+    channels: BTreeSet<String>,
+    display_senders: BTreeSet<String>,
+    scheduled: bool,
+}
+
+struct LogMessage {
+    id: u64,
+    sender: Option<String>,
+    channel: String,
+    kind: String,
 }
 
 struct AgentTrack {
@@ -89,15 +109,17 @@ impl Monitor {
                 .unwrap_or(false);
             let track = self.projects.entry(id.to_owned()).or_default();
 
-            {
-                let path = data_dir.join("messages.jsonl");
-                let (count, senders, scheduled) = track.room.poll(&path, &aliases);
-                if scheduled {
-                    events.push("Scheduled prompt dispatched.".into());
-                }
-                if count > 0 {
-                    events.push(format_message_event(count, &senders));
-                }
+            let path = data_dir.join("messages.jsonl");
+            let username = project_username(&data_dir);
+            let message_batch = track.room.poll(&path, &aliases, &username);
+            if message_batch.scheduled {
+                events.push("Scheduled prompt dispatched.".into());
+            }
+            if message_batch.count > 0 {
+                events.push(format_message_event(
+                    message_batch.count,
+                    &message_batch.display_senders,
+                ));
             }
 
             if let Some(agents) = project.get("agents").and_then(Value::as_array) {
@@ -135,10 +157,57 @@ impl Monitor {
                     project: id.to_owned(),
                     title,
                     body: events.join(" "),
+                    messages: message_batch.count,
+                    sender: (message_batch.senders.len() == 1)
+                        .then(|| message_batch.senders.iter().next().cloned())
+                        .flatten(),
+                    channel: (message_batch.channels.len() == 1)
+                        .then(|| message_batch.channels.iter().next().cloned())
+                        .flatten(),
                 });
             }
         }
         notices
+    }
+
+    /// Mark messages through an ID as read for a channel, including messages
+    /// which have not yet been observed by the next log poll.
+    pub fn read_channel(&mut self, project: &str, channel: &str, through: u64) -> bool {
+        let track = self.projects.entry(project.to_owned()).or_default();
+        let previous = track.room.unread_count(channel);
+        let read_through = track
+            .room
+            .read_through
+            .entry(channel.to_owned())
+            .and_modify(|read| *read = (*read).max(through))
+            .or_insert(through);
+        let cutoff = *read_through;
+        if let Some(ids) = track.room.unread.get_mut(channel) {
+            ids.retain(|id| *id > cutoff);
+            if ids.is_empty() {
+                track.room.unread.remove(channel);
+            }
+        }
+        previous != track.room.unread_count(channel)
+    }
+
+    /// Return nonzero unread message counts by project and channel.
+    pub fn unread(&self) -> BTreeMap<String, BTreeMap<String, usize>> {
+        let mut unread = BTreeMap::new();
+        for (project, track) in &self.projects {
+            let channels = track
+                .room
+                .unread
+                .iter()
+                .filter_map(|(channel, ids)| {
+                    (!ids.is_empty()).then_some((channel.clone(), ids.len()))
+                })
+                .collect::<BTreeMap<_, _>>();
+            if !channels.is_empty() {
+                unread.insert(project.clone(), channels);
+            }
+        }
+        unread
     }
 }
 
@@ -182,7 +251,12 @@ fn observe_agent(
                 .active_since
                 .and_then(|since| now.checked_duration_since(since))
                 .unwrap_or_default();
-            if old_state == "background" || active_for >= SUSTAINED_WORK {
+            let background_stable = old_state == "background"
+                && now
+                    .checked_duration_since(track.observed_at)
+                    .unwrap_or_default()
+                    >= STATUS_STABLE;
+            if background_stable || active_for >= SUSTAINED_WORK {
                 track.idle_notice_due = Some(now + IDLE_STABLE);
             } else {
                 track.idle_notice_due = None;
@@ -274,93 +348,174 @@ impl RoomCursor {
         &mut self,
         path: &Path,
         aliases: &HashMap<String, String>,
-    ) -> (usize, BTreeSet<String>, bool) {
-        let Ok(file) = File::open(path) else {
-            if !self.initialized && !path.exists() {
+        username: &str,
+    ) -> MessageBatch {
+        let mut batch = MessageBatch::default();
+        let Ok(mut file) = File::open(path) else {
+            if !path.exists() {
                 self.initialized = true;
+                self.file_id = None;
+                self.offset = 0;
+                self.unread.clear();
             }
-            return Default::default();
+            return batch;
         };
         let Ok(metadata) = file.metadata() else {
-            return Default::default();
+            return batch;
         };
         let identity = file_identity(&metadata);
         let len = metadata.len();
-
         if !self.initialized {
+            // Logs are ordered by ID. Baseline only the last complete row on startup.
+            let mut window = 4096;
+            loop {
+                let start = len.saturating_sub(window);
+                let Some(bytes) = read_range(&mut file, start, len) else {
+                    return batch;
+                };
+                // A write may be in progress when the app starts. Re-read
+                // that partial record rather than losing its first bytes.
+                self.offset = match bytes.rsplit(|b| *b == b'\n').next() {
+                    Some(tail) if !tail.is_empty() && log_message(tail).is_none() => {
+                        len - tail.len() as u64
+                    }
+                    _ => len,
+                };
+                if let Some(last) = bytes.rsplit(|b| *b == b'\n').find_map(log_message) {
+                    self.last_id = Some(last.id);
+                    break;
+                }
+                if start == 0 {
+                    break;
+                }
+                window *= 2;
+            }
             self.initialized = true;
             self.file_id = identity;
-            self.offset = len;
-            return Default::default();
-        }
-        if self.file_id.is_none() {
-            self.file_id = identity;
-        }
-        if identity != self.file_id || len < self.offset {
-            self.file_id = identity;
-            self.offset = len;
-            self.pending.clear();
-            self.last_id = None;
-            return Default::default();
-        }
-        if len == self.offset {
-            return Default::default();
+            return batch;
         }
 
-        let mut file = file;
-        if file.seek(SeekFrom::Start(self.offset)).is_err() {
-            return Default::default();
+        // The server appends messages and atomically replaces the file on edits
+        // or deletes. Only a replacement needs to reconcile previously unread IDs.
+        let replaced = self.file_id != identity || len < self.offset;
+        let start = if replaced { 0 } else { self.offset };
+        if !replaced && len == start {
+            return batch;
         }
-        let mut appended = Vec::new();
-        if file.read_to_end(&mut appended).is_err() {
-            return Default::default();
-        }
-        self.offset += appended.len() as u64;
-
-        let mut bytes = std::mem::take(&mut self.pending);
-        bytes.extend_from_slice(&appended);
-        let mut start = 0;
-        let mut count = 0;
-        let mut scheduled = false;
-        let mut senders = BTreeSet::new();
-        for end in 0..bytes.len() {
-            if bytes[end] != b'\n' {
+        let Some(bytes) = read_range(&mut file, start, len) else {
+            return batch;
+        };
+        let old_ids: BTreeSet<_> = if replaced {
+            std::mem::take(&mut self.unread)
+                .into_values()
+                .flatten()
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        self.file_id = identity;
+        self.offset = start;
+        for line in bytes.split_inclusive(|b| *b == b'\n') {
+            let Some(message) = log_message(line) else {
+                // Retry a partial append at the same offset next poll.
+                if line.ends_with(b"\n") {
+                    self.offset += line.len() as u64;
+                }
+                continue;
+            };
+            self.offset += line.len() as u64;
+            let fresh = self.last_id.is_none_or(|last| message.id > last);
+            if fresh {
+                self.last_id = Some(message.id);
+                batch.scheduled |= message.kind == "scheduled";
+            }
+            if (!fresh && !old_ids.contains(&message.id))
+                || !is_agent_message(&message, username)
+                || self
+                    .read_through
+                    .get(&message.channel)
+                    .is_some_and(|through| message.id <= *through)
+            {
                 continue;
             }
-            let line = bytes[start..end]
-                .strip_suffix(b"\r")
-                .unwrap_or(&bytes[start..end]);
-            if let Some((id, sender, kind)) = message_header(line) {
-                let fresh = self.last_id.map(|last| id > last).unwrap_or(true);
-                self.last_id = Some(self.last_id.map(|last| last.max(id)).unwrap_or(id));
-                if fresh && kind == "scheduled" {
-                    scheduled = true;
-                }
-                if fresh && matches!(kind.as_str(), "chat" | "decision") {
-                    if let Some(display) = aliases.get(&sender.to_lowercase()) {
-                        count += 1;
-                        senders.insert(display.clone());
-                    }
-                }
+            self.unread
+                .entry(message.channel.clone())
+                .or_default()
+                .insert(message.id);
+            if fresh {
+                let sender = message.sender.unwrap_or_default();
+                batch.display_senders.insert(
+                    aliases
+                        .get(&sender.to_lowercase())
+                        .cloned()
+                        .unwrap_or_else(|| sender.clone()),
+                );
+                batch.senders.insert(sender);
+                batch.channels.insert(message.channel);
+                batch.count += 1;
             }
-            start = end + 1;
         }
-        self.pending.extend_from_slice(&bytes[start..]);
-        (count, senders, scheduled)
+        batch
+    }
+
+    fn unread_count(&self, channel: &str) -> usize {
+        self.unread.get(channel).map_or(0, BTreeSet::len)
     }
 }
 
-fn message_header(line: &[u8]) -> Option<(u64, String, String)> {
+fn read_range(file: &mut File, offset: u64, end: u64) -> Option<Vec<u8>> {
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut bytes = vec![0; (end - offset) as usize];
+    file.read_exact(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+fn project_username(data_dir: &Path) -> String {
+    fs::read(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|settings| settings.get("username")?.as_str().map(str::to_owned))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "user".to_owned())
+        .to_lowercase()
+}
+
+fn log_message(line: &[u8]) -> Option<LogMessage> {
     let value: Value = serde_json::from_slice(line).ok()?;
-    Some((
-        value.get("id")?.as_u64()?,
-        value.get("sender")?.as_str()?.to_owned(),
-        if value["metadata"]["schedule_id"].is_null() {
-            value.get("type")?.as_str().unwrap_or("chat").to_owned()
+    let id = value.get("id")?.as_u64()?;
+    Some(LogMessage {
+        id,
+        sender: value
+            .get("sender")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        channel: value
+            .get("channel")
+            .and_then(Value::as_str)
+            .filter(|channel| !channel.is_empty())
+            .unwrap_or("general")
+            .to_owned(),
+        kind: if value["metadata"]["schedule_id"].is_null() {
+            value
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("chat")
+                .to_owned()
         } else {
             "scheduled".to_owned()
         },
-    ))
+    })
+}
+
+fn is_agent_message(message: &LogMessage, username: &str) -> bool {
+    if !matches!(message.kind.as_str(), "chat" | "decision") {
+        return false;
+    }
+    let Some(sender) = message.sender.as_deref() else {
+        return false;
+    };
+    let sender = sender.to_lowercase();
+    !matches!(sender.as_str(), "user" | "self" | "system") && sender != username
 }
 
 fn format_message_event(count: usize, senders: &BTreeSet<String>) -> String {
@@ -460,10 +615,175 @@ mod tests {
             notices[0].body,
             "2 new agent messages from Builder, Reviewer."
         );
+        assert_eq!(notices[0].messages, 2);
+        assert_eq!(notices[0].sender, None);
+        assert_eq!(notices[0].channel, None);
         assert!(!notices[0].body.contains("secret"));
+        assert_eq!(monitor.unread()["p1"]["private"], 1);
+        assert_eq!(monitor.unread()["p1"]["general"], 1);
         assert!(monitor
             .update_at(&root, &snapshot, t0 + Duration::from_secs(8))
             .is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn filters_user_self_system_and_non_chat_but_accepts_unknown_agent() {
+        let (root, snapshot, log) = fixture();
+        fs::write(&log, "").unwrap();
+        fs::write(
+            log.parent().unwrap().join("settings.json"),
+            r#"{"username":"Me"}"#,
+        )
+        .unwrap();
+        let mut monitor = Monitor::default();
+        let t0 = Instant::now();
+        monitor.update_at(&root, &snapshot, t0);
+
+        let mut file = OpenOptions::new().append(true).open(&log).unwrap();
+        for line in [
+            r#"{"id":1,"sender":"worker","type":"chat","channel":"general","text":"private one"}"#,
+            r#"{"id":2,"sender":"ghost","type":"decision","channel":"review","text":"private two"}"#,
+            r#"{"id":3,"sender":"user","type":"chat","channel":"general"}"#,
+            r#"{"id":4,"sender":"Me","type":"chat","channel":"general"}"#,
+            r#"{"id":5,"sender":"system","type":"decision","channel":"review"}"#,
+            r#"{"id":6,"sender":"ghost","type":"join","channel":"review"}"#,
+            r#"{"id":7,"sender":"ghost","type":"chat","channel":"review","text":"private three"}"#,
+        ] {
+            writeln!(file, "{line}").unwrap();
+        }
+
+        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(1));
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].messages, 3);
+        assert_eq!(notices[0].sender, None);
+        assert_eq!(notices[0].channel, None);
+        assert_eq!(
+            notices[0].body,
+            "3 new agent messages from Reviewer, ghost."
+        );
+        assert!(!notices[0].body.contains("private"));
+        assert_eq!(monitor.unread()["p1"]["general"], 1);
+        assert_eq!(monitor.unread()["p1"]["review"], 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn read_through_before_poll_suppresses_unread_and_clears_counts() {
+        let (root, snapshot, log) = fixture();
+        fs::write(&log, "").unwrap();
+        let mut monitor = Monitor::default();
+        let t0 = Instant::now();
+        monitor.update_at(&root, &snapshot, t0);
+
+        assert!(!monitor.read_channel("p1", "review", 2));
+        fs::write(
+            &log,
+            r#"{"id":2,"sender":"ghost","type":"chat","channel":"review"}
+"#,
+        )
+        .unwrap();
+        assert!(monitor
+            .update_at(&root, &snapshot, t0 + Duration::from_secs(1))
+            .is_empty());
+        assert!(monitor.unread().is_empty());
+
+        let mut file = OpenOptions::new().append(true).open(&log).unwrap();
+        writeln!(
+            file,
+            r#"{{"id":3,"sender":"ghost","type":"chat","channel":"review"}}"#
+        )
+        .unwrap();
+        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(2));
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].messages, 1);
+        assert_eq!(notices[0].sender.as_deref(), Some("ghost"));
+        assert_eq!(notices[0].channel.as_deref(), Some("review"));
+        assert_eq!(monitor.unread()["p1"]["review"], 1);
+        assert!(monitor.read_channel("p1", "review", 3));
+        assert!(monitor.unread().is_empty());
+        assert!(!monitor.read_channel("p1", "review", 3));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn atomic_rewrite_reconciles_deleted_unread_and_notifies_appended_ids() {
+        let (root, snapshot, log) = fixture();
+        fs::write(
+            &log,
+            r#"{"id":1,"sender":"worker","type":"chat","channel":"general"}
+"#,
+        )
+        .unwrap();
+        let mut monitor = Monitor::default();
+        let t0 = Instant::now();
+        assert!(monitor.update_at(&root, &snapshot, t0).is_empty());
+
+        let mut file = OpenOptions::new().append(true).open(&log).unwrap();
+        writeln!(
+            file,
+            r#"{{"id":2,"sender":"worker","type":"chat","channel":"general"}}"#
+        )
+        .unwrap();
+        assert_eq!(
+            monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(1))[0].messages,
+            1
+        );
+
+        let replacement = log.with_extension("jsonl.new");
+        fs::write(
+            &replacement,
+            concat!(
+                r#"{"id":1,"sender":"worker","type":"chat","channel":"general"}"#,
+                "\n",
+                r#"{"id":2,"sender":"worker","type":"chat","channel":"general"}"#,
+                "\n",
+                r#"{"id":3,"sender":"ghost","type":"decision","channel":"review"}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        fs::rename(&replacement, &log).unwrap();
+        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(2));
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].messages, 1);
+        assert_eq!(notices[0].sender.as_deref(), Some("ghost"));
+        assert_eq!(notices[0].channel.as_deref(), Some("review"));
+        assert_eq!(monitor.unread()["p1"]["general"], 1);
+        assert_eq!(monitor.unread()["p1"]["review"], 1);
+
+        assert!(monitor
+            .update_at(&root, &snapshot, t0 + Duration::from_secs(3))
+            .is_empty());
+        fs::write(
+            &replacement,
+            concat!(
+                r#"{"id":1,"sender":"worker","type":"chat","channel":"general"}"#,
+                "\n",
+                r#"{"id":3,"sender":"ghost","type":"decision","channel":"review"}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        fs::rename(&replacement, &log).unwrap();
+        assert!(monitor
+            .update_at(&root, &snapshot, t0 + Duration::from_secs(4))
+            .is_empty());
+        assert_eq!(monitor.unread().len(), 1);
+        assert_eq!(monitor.unread()["p1"]["review"], 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn resumes_a_partial_record_at_startup_without_replaying_history() {
+        let (root, snapshot, log) = fixture();
+        fs::write(&log, "{\"id\":1,\"sender\":\"worker\"}\n{\"id\":2,").unwrap();
+        let mut monitor = Monitor::default();
+        assert!(monitor.update(&root, &snapshot).is_empty());
+        let mut file = OpenOptions::new().append(true).open(&log).unwrap();
+        file.write_all(b"\"sender\":\"worker\"}\n").unwrap();
+        assert_eq!(monitor.update(&root, &snapshot)[0].messages, 1);
+        assert!(monitor.update(&root, &snapshot).is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -517,6 +837,29 @@ mod tests {
         assert!(notices[0].body.contains("waiting for input"));
         assert!(monitor
             .update_at(&root, &current, t0 + Duration::from_secs(57))
+            .is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn brief_background_flap_does_not_schedule_idle_notice() {
+        let (root, mut snapshot, _log) = fixture();
+        let mut monitor = Monitor::default();
+        let t0 = Instant::now();
+        monitor.update_at(&root, &snapshot, t0);
+        snapshot["projects"][0]["agents"][0]["state"] = Value::String("background".into());
+        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(1));
+        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(9));
+        snapshot["projects"][0]["agents"][0]["state"] = Value::String("working".into());
+        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(10));
+        snapshot["projects"][0]["agents"][0]["state"] = Value::String("background".into());
+        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(11));
+        snapshot["projects"][0]["agents"][0]["state"] = Value::String("ready".into());
+        assert!(monitor
+            .update_at(&root, &snapshot, t0 + Duration::from_secs(12))
+            .is_empty());
+        assert!(monitor
+            .update_at(&root, &snapshot, t0 + Duration::from_secs(24))
             .is_empty());
         fs::remove_dir_all(root).unwrap();
     }

@@ -230,7 +230,26 @@ header#toolbar {
 }
 #toolbar .active .tab-title, #toolbar .unread .tab-title { font-weight: 600; }
 .workspace-tab.unread .tab-label { color: var(--accent); }
-.workspace-tab.unread .tab-label::before { content: '• '; }
+.tab-badge, #alerts-count {
+    min-width: 16px;
+    padding: 0 4px;
+    line-height: 16px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--text-on-accent);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    font-weight: 650;
+}
+#alerts { position: relative; }
+#alerts-count {
+    position: absolute;
+    top: -4px;
+    right: -5px;
+    box-shadow: 0 0 0 2px var(--bar-bg);
+    pointer-events: none;
+}
 #toolbar .tab-close {
     width: 22px;
     height: 22px;

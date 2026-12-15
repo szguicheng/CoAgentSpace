@@ -38,11 +38,8 @@ assert.deepEqual(segments, [
 
 const scrollBehaviors = [];
 const timeline = {
-    style: { scrollBehavior: '' },
-    scrollHeight: 900,
-    set scrollTop(value) {
-        scrollBehaviors.push([this.style.scrollBehavior, value]);
-    },
+    scrollHeight: 900, clientHeight: 200, scrollTop: 50,
+    scrollTo({behavior, top}) { scrollBehaviors.push([behavior, top]); },
 };
 const scrollToBottom = fs.readFileSync('static/chat.js', 'utf8').match(
     /function scrollToBottom\(instant = false\) \{[\s\S]+?\n\}/,
@@ -52,6 +49,7 @@ const scrollContext = {
     isDesktopRoom: () => true,
     timelineReducedMotion: { matches: false },
     stopTimelineWheelScroll() {},
+    animateTimelineWheel(el, delta) { scrollBehaviors.push(['smooth', el.scrollTop + delta]); },
     activeChannel: 'general',
     timelineMessageIds: () => [],
     unreadCount: 2,
@@ -61,10 +59,10 @@ const scrollContext = {
 vm.runInNewContext(scrollToBottom, scrollContext);
 scrollContext.scrollToBottom(true);
 scrollContext.scrollToBottom();
-assert.deepEqual(scrollBehaviors, [['auto', 900], ['', 900]]);
+assert.deepEqual(scrollBehaviors, [['instant', 700], ['smooth', 700]]);
 scrollContext.timelineReducedMotion.matches = true;
 scrollContext.scrollToBottom();
-assert.deepEqual(scrollBehaviors.at(-1), ['auto', 900], 'reduce motion skips smooth follow');
+assert.deepEqual(scrollBehaviors.at(-1), ['instant', 700], 'reduce motion skips smooth follow');
 
 const sockets = [];
 context.location = { protocol: 'http:', host: '127.0.0.1:8300' };

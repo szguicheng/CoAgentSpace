@@ -1,6 +1,29 @@
 // Room-side bridge. This origin can request UI changes, never native process operations.
 (() => {
     const send = data => window.parent.postMessage(data, '*');
+    // The native monitor also sees messages for unopened tabs. Use its counts
+    // for the sidebar and acknowledge only a visible timeline at its latest row.
+    let lastRead = null;
+    let pendingRead = false;
+    function reportRead(force = false) {
+        if (force) lastRead = null;
+        if (pendingRead) return;
+        pendingRead = true;
+        requestAnimationFrame(() => {
+            pendingRead = false;
+            const channel = window.activeChannel;
+            if (!channel || !historyReplayComplete || !window.autoScroll ||
+                !isChannelTimelineVisible(channel)) return;
+            const through = timelineMessageIds(channel).at(-1);
+            if (through == null || (lastRead?.channel === channel && lastRead.through === through)) return;
+            const pane = document.getElementById('timeline');
+            if (!pane.clientHeight || pane.scrollHeight - pane.scrollTop - pane.clientHeight > 2 ||
+                !timelineWindowAtLatest(channel, through)) return;
+            lastRead = {channel, through};
+            send({type:'read-channel', channel, through});
+        });
+    }
+    window.reportDesktopRead = reportRead;
     function setTheme(value) {
         if (!['system', 'light', 'dark'].includes(value)) return;
         const field = document.getElementById('setting-theme');
@@ -72,6 +95,17 @@
         window.addEventListener('message', e => {
             if (e.source !== window.parent || e.origin !== 'tauri://localhost') return;
             if (e.data?.type === 'theme') setTheme(e.data.value);
+            if (e.data?.type === 'unread') {
+                window.desktopChannelUnread = e.data.counts;
+                window.reportJobSound = sender => send({type:'job-sound', sender,
+                    channel:sender ? window.activeChannel : null, time:Date.now()});
+                renderChannelSidebar();
+                if (e.data.counts[window.activeChannel]) reportRead(true);
+            }
+            if (e.data?.type === 'sound' && Date.now() - e.data.time < 3000) {
+                if (e.data.channel === window.activeChannel && e.data.sender) playNotificationSound(e.data.sender);
+                else playCrossChannelSound();
+            }
             if (e.data?.type === 'chat-width') setChatWidth(e.data.value);
             if (e.data?.type === 'terminal' && window.agentConfig?.[e.data.name]) {
                 window.openTerminalPanel(e.data.name, {focus:true});
@@ -79,6 +113,7 @@
             if (e.data?.type === 'dismiss-menu' || e.data?.type === 'hidden') window.closeDesktopMenu?.();
             if (e.data?.type === 'hidden') window.setTerminalSuspended?.(true);
             if (e.data?.type === 'visible') {
+                reportRead(true);
                 window.setTerminalSuspended?.(false);
                 if (window.ws?.readyState === WebSocket.CLOSED && reconnectTimer !== null) {
                     clearTimeout(reconnectTimer);
@@ -88,6 +123,7 @@
                 window.refreshTerminalAgents?.();
             }
         });
+        reportRead(true);
         send({type:'ready'});
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => queueMicrotask(init));
