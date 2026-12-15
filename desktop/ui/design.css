@@ -163,39 +163,66 @@ header#toolbar {
     color: var(--text-bright);
 }
 
-/* Workspace selector pill */
-button#workspace-toggle {
+/* Workspace tabs share the existing toolbar, even when the strip overflows. */
+#toolbar > button { flex-shrink: 0; white-space: nowrap; }
+#toolbar #workspace-toggle { padding: 0; width: 30px; color: var(--text-dim); }
+#workspace-tabs {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 3px;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 3px 0;
+}
+#workspace-tabs::-webkit-scrollbar { display: none; }
+.workspace-tab {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    height: 30px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding-right: 3px;
+    color: var(--text-dim);
+    transition: background 130ms var(--ease), border-color 130ms var(--ease);
+}
+.workspace-tab:hover { background: var(--surface-hover); color: var(--text); }
+.workspace-tab.active {
     background: var(--surface);
     border-color: var(--border);
-    padding: 0 10px 0 11px;
-    max-width: 280px;
+    color: var(--text-bright);
     box-shadow: var(--shadow-sm);
 }
-
-button#workspace-toggle:hover {
-    border-color: var(--border-strong);
-    background: var(--surface);
+#toolbar .tab-title {
+    padding: 0 5px 0 9px;
+    height: 28px;
+    color: inherit;
+    background: transparent;
+    border: none;
 }
-
-#workspace-title {
+.tab-label {
+    max-width: clamp(100px, 12vw, 195px);
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--text-bright);
 }
-
-button#workspace-toggle svg {
-    width: 14px;
-    height: 14px;
+#toolbar .active .tab-title, #toolbar .unread .tab-title { font-weight: 600; }
+.workspace-tab.unread .tab-label { color: var(--accent); }
+.workspace-tab.unread .tab-label::before { content: '• '; }
+#toolbar .tab-close {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1;
     color: var(--text-dim);
-    transition: transform 160ms var(--ease);
+    border-radius: 4px;
+    opacity: 0;
 }
-
-button#workspace-toggle[aria-expanded="true"] svg {
-    transform: rotate(180deg);
-}
+.workspace-tab:is(.active,:hover,:focus-within) .tab-close { opacity: 1 !important; }
+#toolbar .tab-close:hover { background: var(--surface-active); color: var(--text-bright); }
 
 /* Icon-only toolbar controls */
 button#add-project,

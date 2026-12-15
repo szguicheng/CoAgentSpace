@@ -4,6 +4,7 @@ const { listen } = window.__TAURI__.event;
 const $ = id => document.getElementById(id);
 const frames = new Map();
 const unread = new Set();
+const closedTabs = new Set(JSON.parse(localStorage.getItem('closed-workspace-tabs') || '[]'));
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let preference = localStorage.getItem('theme') || 'system';
 let chatWidth = localStorage.getItem('chat-width') || '1440';
@@ -48,6 +49,116 @@ function state(project) {
     return ['error', 'waiting', 'working', 'background'].find(s => project.agents.some(a => a.state === s)) || 'ready';
 }
 
+function visibleProjects() {
+    return snapshot.projects.filter(p => p.id === current || (p.running && !closedTabs.has(p.id)));
+}
+
+function saveTabs() {
+    localStorage.setItem('closed-workspace-tabs', JSON.stringify([...closedTabs]));
+}
+
+function closeTab(id) {
+    if (busy) return;
+    const tabs = visibleProjects();
+    const index = tabs.findIndex(p => p.id === id);
+    if (index < 0) return;
+    closedTabs.add(id);
+    saveTabs();
+    // Keep the in-memory draft and UI available from All workspaces.
+    if (id !== current) return renderTabs();
+    const next = tabs[index + 1] || tabs[index - 1];
+    if (next) return activate(next);
+    hideFrame(frames.get(id));
+    current = '';
+    localStorage.removeItem('lastProject');
+    invoke('select_room', {id: ''});
+    render(snapshot);
+    $('workspace-toggle').focus();
+}
+
+function switchTab(index) {
+    const project = visibleProjects()[index];
+    if (!project || busy || $('confirm-agent').open) return;
+    activate(project);
+    $('workspace-tabs').querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
+}
+
+function buildTab(id) {
+    const tab = make('div', 'workspace-tab');
+    tab.dataset.project = id;
+    tab.setAttribute('role', 'presentation');
+    const button = make('button','tab-title');
+    button.setAttribute('role','tab');
+    button.append(make('span','dot'), make('span','tab-label'));
+    button.onclick = () => activate(room(id));
+    button.onkeydown = event => {
+        const count = visibleProjects().length;
+        const index = [...tab.parentElement.children].indexOf(tab);
+        const targets = { ArrowLeft:(index+count-1)%count, ArrowRight:(index+1)%count, Home:0, End:count-1 };
+        if (event.key in targets) {
+            event.preventDefault();
+            switchTab(targets[event.key]);
+        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+            event.preventDefault();
+            closeTab(id);
+            $('workspace-tabs').querySelector('[aria-selected="true"]')?.focus();
+        }
+    };
+    const close = make('button','tab-close','×');
+    close.tabIndex = -1;
+    close.title = 'Close tab · Agents keep running';
+    close.onclick = () => closeTab(id);
+    tab.append(button,close);
+    return tab;
+}
+
+function renderTabs() {
+    const bar = $('workspace-tabs');
+    const projects = visibleProjects();
+    // Keep existing nodes during status updates so focus and hover survive polling.
+    const existing = new Map([...bar.children].map(el => [el.dataset.project, el]));
+    projects.forEach((project, index) => {
+        const tab = existing.get(project.id) || buildTab(project.id);
+        existing.delete(project.id);
+        if (bar.children[index] !== tab) bar.insertBefore(tab, bar.children[index] || null);
+        const active = project.id === current;
+        const status = state(project);
+        const button = tab.firstElementChild;
+        const label = button.lastElementChild;
+        if (label.textContent !== project.title) label.textContent = project.title;
+        button.firstElementChild.dataset.state = status;
+        button.disabled = tab.lastElementChild.disabled = busy;
+        button.tabIndex = active || (!current && index === 0) ? 0 : -1;
+        button.setAttribute('aria-selected', String(active));
+        button.title = [project.path, status, index < 9 ? '⌘' + (index+1) : ''].filter(Boolean).join(' · ');
+        const fresh = unread.has(project.id);
+        button.setAttribute('aria-label', project.title + ' · ' + status + (fresh ? ' · unread' : ''));
+        tab.classList.toggle('active', active);
+        tab.classList.toggle('unread', fresh);
+        tab.lastElementChild.setAttribute('aria-label', 'Close ' + project.title + ' tab');
+    });
+    for (const stale of existing.values()) stale.remove();
+}
+
+function revealTab() {
+    $('workspace-tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+function hideFrame(frame) {
+    if (!frame || frame.hidden) return;
+    post(frame, {type:'hidden'});
+    frame.hidden = true;
+}
+
+window.addEventListener('resize', revealTab);
+$('workspace-tabs').addEventListener('wheel', e => {
+    const bar = e.currentTarget;
+    if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        bar.scrollLeft += e.deltaY;
+    }
+}, {passive:false});
+
 function post(frame, data) {
     frame?.contentWindow?.postMessage(data, new URL(frame.src).origin);
 }
@@ -67,7 +178,7 @@ theme(preference);
 
 function closePanels() {
     for (const panel of document.querySelectorAll('.panel')) panel.hidden = true;
-    for (const trigger of document.querySelectorAll('[aria-controls]')) trigger.setAttribute('aria-expanded', 'false');
+    for (const trigger of document.querySelectorAll('#toolbar > [aria-controls]')) trigger.setAttribute('aria-expanded', 'false');
 }
 
 function toggle(id) {
@@ -90,6 +201,7 @@ document.addEventListener('keydown', e => {
         return;
     }
     if ($('confirm-agent').open) return;
+    if (e.metaKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); switchTab(Number(e.key)-1); }
     if (e.metaKey && e.key === 'k') { e.preventDefault(); toggle('workspaces'); }
     if (e.metaKey && e.key === 'o') { e.preventDefault(); openWorkspace(null); }
     if (e.metaKey && e.key.toLowerCase() === 'f') {
@@ -183,9 +295,7 @@ function drawLists() {
 function render(data) {
     snapshot = data;
     const selected = room();
-    $('workspace-title').textContent = selected?.title || 'Workspaces';
-    $('workspace-toggle').querySelector('.dot').dataset.state = state(selected);
-    $('workspace-toggle').title = selected ? selected.path + ' · Switch workspace (⌘K)' : 'Switch workspace (⌘K)';
+    renderTabs();
     $('agents-toggle').textContent = 'Agents' + (selected?.agents.length ? ' · ' + selected.agents.length : '');
     $('workspace-toggle').disabled = busy;
     $('add-project').disabled = busy;
@@ -198,14 +308,23 @@ function render(data) {
     $('alerts').setAttribute('aria-pressed', String(!!data.alerts));
     $('alerts').title = data.alerts ? 'Mute desktop notifications' : 'Enable desktop notifications';
     document.title = (unread.size ? '(' + unread.size + ') ' : '') + (selected ? selected.title + ' — ' : '') + 'CoAgentSpace';
-    if (selected && !selected.running) {
+    if (!selected) {
+        hideFrame(frames.get(current));
+        $('empty').hidden = false;
+        $('empty').querySelector('p').textContent = data.projects.length ? 'Choose a workspace or open a folder.' : 'Open a project folder to start a workspace.';
+        $('choose').textContent = data.projects.length ? 'Choose workspace…' : 'Open folder…';
+    } else if (!selected.running) {
         $('empty').hidden = false;
         $('empty').querySelector('p').textContent = 'The workspace service has stopped.';
         $('choose').textContent = 'Reopen workspace';
-        if (frames.has(current)) frames.get(current).hidden = true;
+        hideFrame(frames.get(current));
     } else if (selected && frames.has(current)) {
         $('empty').hidden = true;
-        frames.get(current).hidden = false;
+        const frame = frames.get(current);
+        if (frame.hidden) {
+            frame.hidden = false;
+            post(frame,{type:'visible'});
+        }
     }
     if (document.querySelector('.panel:not([hidden])')) drawLists();
 }
@@ -213,10 +332,13 @@ function render(data) {
 function activate(project) {
     closePanels();
     current = project.id;
+    if (closedTabs.delete(current)) saveTabs();
     unread.delete(current);
     localStorage.setItem('lastProject', current);
     invoke('select_room', { id:current }).catch(() => toast('Couldn\'t select that workspace. Try opening it again.', false, 'error'));
-    for (const [id, frame] of frames) frame.hidden = id !== current;
+    for (const [id, frame] of frames) {
+        if (id !== current) hideFrame(frame);
+    }
     let frame = frames.get(current);
     const origin = 'http://127.0.0.1:' + Number(project.port);
     if (!frame || new URL(frame.src).origin !== origin) {
@@ -232,7 +354,7 @@ function activate(project) {
     }
     $('empty').hidden = true;
     render(snapshot);
-    post(frame,{type:'visible'});
+    revealTab();
     post(frame,{type:'chat-width',value:chatWidth});
 }
 
@@ -271,7 +393,7 @@ function runAgent(action,agent) {
 }
 
 $('add-project').onclick = () => openWorkspace(null);
-$('choose').onclick = () => openWorkspace(room()?.id || null);
+$('choose').onclick = () => !room() && snapshot.projects.length ? toggle('workspaces') : openWorkspace(room()?.id || null);
 $('alerts').onclick = async () => {
     if (busy || alertsBusy) return;
     alertsBusy = true;
@@ -291,6 +413,7 @@ window.addEventListener('message',event => {
     const msg = event.data;
     if (msg?.type === 'dismiss') closePanels();
     if (msg?.type === 'workspaces') toggle('workspaces');
+    if (msg?.type === 'workspace-tab' && Number.isInteger(msg.index)) switchTab(msg.index);
     if (msg?.type === 'ready') {
         post(frame,{type:'theme',value:preference});
         post(frame,{type:'chat-width',value:chatWidth});
@@ -305,7 +428,10 @@ window.addEventListener('message',event => {
 window.addEventListener('focus',()=>{
     // A click from the room into the toolbar focuses the parent before mouseup.
     // Replacing the clicked label here would swallow that click in WebKit.
-    if (unread.delete(current)) document.title = room()?.title + ' — CoAgentSpace';
+    if (unread.delete(current)) {
+        renderTabs();
+        document.title = (unread.size ? '(' + unread.size + ') ' : '') + room()?.title + ' — CoAgentSpace';
+    }
     post(frames.get(current),{type:'visible'});
 });
 
@@ -316,7 +442,7 @@ async function init() {
     await listen('open-folder',()=>openWorkspace(null));
     render(await invoke('inventory'));
     const last=room(localStorage.getItem('lastProject'));
-    const initial=last?.running ? last : snapshot.projects.find(p=>p.running);
+    const initial=last?.running && !closedTabs.has(last.id) ? last : visibleProjects()[0];
     if (initial) activate(initial);
     else if (snapshot.projects.length) toggle('workspaces');
 }

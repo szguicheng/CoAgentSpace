@@ -16,6 +16,7 @@ let terminalWasOnline = false;
 let terminalGeneration = 0;
 let terminalReconnectTimer = null;
 let terminalHasScreen = false;
+let terminalSuspended = false;
 let terminalInterruptPending = false;
 let terminalInterruptTimer = null;
 let terminalInputStatusTimer = null;
@@ -535,7 +536,18 @@ function selectTerminalAgent(name) {
     syncSelectedTerminalAgent();
 }
 
+// A background workspace keeps its panel and agent, but does not need tmux frames.
+window.setTerminalSuspended = function (suspended) {
+    if (terminalSuspended === suspended) return;
+    terminalSuspended = suspended;
+    if (suspended) closeScreenSocket();
+    else if (terminalAgent && !document.getElementById('terminal-panel').classList.contains('hidden')) {
+        selectTerminalAgent(terminalAgent);
+    }
+};
+
 function refreshTerminalAgents() {
+    if (terminalSuspended) return;
     if (terminalAgent && !window.agentConfig[terminalAgent]) {
         closeScreenSocket();
         terminalAgent = '';

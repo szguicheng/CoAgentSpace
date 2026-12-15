@@ -668,6 +668,7 @@ textarea {
 }
 
 #composer-box {
+    container-type: inline-size;
     background: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
@@ -693,19 +694,67 @@ textarea {
                 color var(--duration-fast) var(--ease);
 }
 
+#input-row {
+    flex-direction: row;
+    align-items: flex-end;
+    padding: 8px 10px 10px 0;
+}
+
 #input {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 34px;
     font-size: 14.5px;
     line-height: 1.55;
     color: var(--text-bright);
-    padding: 12px 15px 6px;
+    padding: 6px 12px 6px 15px;
 }
 
+#input:placeholder-shown { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+
+/* Leave space for a writable composer when dragging the terminal divider. */
+@media (min-width: 900px) {
+    #app:has(#terminal-panel:not(.hidden)) {
+        --terminal-width: min(var(--terminal-pane-width, 400px), 75vw, calc(100vw - var(--navigation-width) - 350px));
+    }
+}
 #input::placeholder {
     color: var(--text-dim);
 }
 
 #composer-toolbar {
-    padding: 6px 10px 10px 12px;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    padding: 0;
+    gap: 3px;
+    border-top: 0;
+}
+
+#composer-toolbar .send-group { margin-left: 6px; }
+
+@container (max-width: 980px) {
+    #composer-toolbar .composer-tool-button {
+        width: 34px;
+        padding: 0;
+        gap: 0;
+    }
+    #composer-toolbar .composer-tool-button > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    #attachment-button[aria-busy="true"] svg { animation: desktop-dot-breathe 1s ease-in-out infinite; }
+}
+
+@container (max-width: 455px) {
+    #mention-input-hint { display: none; }
+    #composer-toolbar { gap: 1px; }
+    #composer-toolbar .composer-tool-button { width: 30px; }
+    #composer-toolbar #send { padding-inline: 10px; }
+    #composer-toolbar .send-group { margin-left: 2px; }
+    #input { padding-inline: 10px 4px; }
 }
 
 .composer-tool-button {

@@ -59,6 +59,11 @@
         });
         document.addEventListener('pointerdown', () => send({type: 'dismiss'}), true);
         document.addEventListener('keydown', e => {
+            if (e.isComposing || document.querySelector('dialog[open]')) return;
+            if (e.metaKey && /^[1-9]$/.test(e.key)) {
+                e.preventDefault();
+                send({type: 'workspace-tab', index: Number(e.key) - 1});
+            }
             if (e.metaKey && e.key === 'k') {
                 e.preventDefault();
                 send({type:'workspaces'});
@@ -71,7 +76,9 @@
             if (e.data?.type === 'terminal' && window.agentConfig?.[e.data.name]) {
                 window.openTerminalPanel(e.data.name, {focus:true});
             }
+            if (e.data?.type === 'hidden') window.setTerminalSuspended?.(true);
             if (e.data?.type === 'visible') {
+                window.setTerminalSuspended?.(false);
                 if (window.ws?.readyState === WebSocket.CLOSED && reconnectTimer !== null) {
                     clearTimeout(reconnectTimer);
                     reconnectTimer = null;

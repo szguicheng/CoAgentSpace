@@ -276,3 +276,13 @@ context.toggleAgentTerminal('codex-2');
 settleLayout();
 assert.equal(savedWidthSocket.sent.length, 2);
 assert.deepEqual(sockets.at(-1).sent, [], 'a pending resize cannot leak to the next agent');
+
+const openStreams = sockets.length;
+context.window.setTerminalSuspended(true);
+assert.equal(sockets.at(-1).closed, true, 'background tabs release their terminal feed');
+context.refreshTerminalAgents();
+assert.equal(sockets.length, openStreams);
+context.window.setTerminalSuspended(false);
+context.window.setTerminalSuspended(false);
+assert.equal(sockets.length, openStreams + 1, 'returning to a tab reconnects exactly once');
+assert.match(sockets.at(-1).url, /\/ws\/agent\/codex-2\/screen/);
