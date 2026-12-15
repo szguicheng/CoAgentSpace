@@ -1,0 +1,42 @@
+# CoAgentSpace for macOS
+
+The Tauri 2 desktop client uses a Rust workspace manager, a local Python room service per project and the existing agent launchers. Antigravity designed the dedicated desktop layout and day/night styles. Desktop changes load only in the app. A regular browser can still use the same room.
+
+## Using the app
+
+- Open **CoAgentSpace.app**. Choose an existing workspace in the top left or use the folder button to open a project. The first visit starts its local service without launching any agents.
+- **New agent** lists providers from the shared configuration. Install and authenticate each desired CLI separately. In Finder launches the app searches the standard Homebrew paths, `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `~/.volta/bin`, `~/bin`, and the inherited PATH. An API agent needs its configured credentials in the app process environment.
+- **Agents** offers terminal access, restart and stop for an individual instance. Restart and stop require confirmation. CLI instances use the existing interactive tmux viewer. API-backed instances have no terminal.
+- Switch projects to keep separate chat drafts and open terminals in the current app session. Use the appearance button for day/night mode or choose System in the room settings.
+- Click the bell to enable local notifications and allow notifications in macOS. The app starts with alerts muted. It monitors agent messages, waiting/error states, sustained work returning to idle and scheduled dispatches. A return to idle does not imply task success. Notifications omit the message text. Existing room servers must pick up the new server code at their next restart to identify scheduled dispatches separately.
+- Closing the window keeps the app in the menu bar. Quit ends desktop monitoring. Detached room servers and agents have independent lifetimes. The app cannot run local tasks during computer sleep or guarantee delivery while quit.
+
+## Runtime and data
+
+When `~/.local/bin/coagent` resolves to a compatible source checkout with a desktop bridge and virtual environment, the app shares that checkout and its `data/projects` with the CLI. Otherwise the release uses its packaged engine and `~/.local/share/coagentspace/projects`. The app never copies an existing room's private data into the bundle. The CLI provider programs and accounts are external.
+
+## Local builds
+
+Use a Mac with Xcode developer tools and Rust. A development build needs the repository Python environment and tmux. The release build also needs Homebrew tmux, uv and a uv-managed CPython 3.13 for the target architecture. Run from the repository root.
+
+```sh
+desktop/package.sh
+desktop/package.sh --release
+```
+
+Output is `desktop/dist/CoAgentSpace.app`. The development package points to the current source tree. The release includes the Python runtime, locked Python dependencies, service code, desktop assets and tmux with its non-system libraries. The build uses a local ad hoc signature. Public distribution requires separate signing and notarization.
+
+## Verification
+
+```sh
+cargo test --locked --manifest-path desktop/Cargo.toml
+cargo clippy --locked --manifest-path desktop/Cargo.toml --all-targets -- -D warnings
+.venv/bin/python -m unittest discover -s tests -t .
+PYTHONPATH=src node --test tests/*.js
+app=desktop/dist/CoAgentSpace.app
+engine="$app/Contents/Resources/engine"
+"$engine/.venv/bin/python" -I -B desktop/smoke.py "$engine"
+codesign --verify --deep --strict "$app"
+```
+
+The release smoke test creates a temporary workspace and private tmux socket. It exercises room reuse, terminal input and sizing, two instances of a test CLI, single-instance restart and stop, and an API wrapper with no model requests.

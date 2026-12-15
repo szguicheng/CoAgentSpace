@@ -21,6 +21,7 @@ How it works:
 import argparse
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -63,7 +64,7 @@ def _send_job_message(server_port: int, token: str, job_id: int, text: str) -> d
 
 def main():
     from config_loader import apply_cli_overrides, load_config
-    from wrapper import _latest_queue_entries, _register_instance
+    from wrapper import _latest_queue_entries, _register_instance, _write_launcher_state
 
     # Apply COAGENTSPACE_* overrides before loading
     # config so the API wrapper connects to the same data_dir/ports as a
@@ -92,6 +93,12 @@ def main():
     parser.add_argument("--mcp-http-port", default=None, help="Override mcp.http_port (int)")
     parser.add_argument("--mcp-sse-port",  default=None, help="Override mcp.sse_port (int)")
     parser.add_argument("--upload-dir",    default=None, help="Override images.upload_dir (path)")
+    parser.add_argument("--launcher-state", type=Path)
+    parser.add_argument("--restart-slot", type=int)
+    parser.add_argument("--restart-name")
+    parser.add_argument("--session-prefix")
+    parser.add_argument("--cwd")
+    parser.add_argument("--no-restart", action="store_true")
     args = parser.parse_args()
 
     agent = args.agent
@@ -124,12 +131,19 @@ def main():
 
     # Register with server
     try:
-        registration = _register_instance(server_port, agent, args.label)
+        registration = _register_instance(server_port, agent, args.label, slot=args.restart_slot, name=args.restart_name)
     except Exception as exc:
         print(f"  Registration failed ({exc}).")
         print("  Is the server running? Start it with: python run.py")
         sys.exit(1)
 
+    if args.launcher_state:
+        _write_launcher_state(args.launcher_state, registration, None)
+
+        def stop(_signum, _frame):
+            raise KeyboardInterrupt
+
+        signal.signal(signal.SIGTERM, stop)
     name = registration["name"]
     token = registration["token"]
     print(f"  Registered as: {name} (slot {registration.get('slot', '?')})")
@@ -183,6 +197,8 @@ def main():
                 if exc.code == 409:
                     try:
                         replacement = _register_instance(server_port, agent, args.label)
+                        if args.launcher_state:
+                            _write_launcher_state(args.launcher_state, replacement, None)
                         set_identity(replacement["name"], replacement["token"])
                         print(f"  Re-registered as: {replacement['name']}")
                     except Exception:

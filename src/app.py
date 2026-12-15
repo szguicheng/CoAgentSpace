@@ -508,6 +508,7 @@ def configure(cfg: dict, session_token: str = ""):
                         sender,
                         full_text,
                         channel=channel,
+                        metadata={"schedule_id": s["id"]},
                     )
                     if s.get("one_shot"):
                         schedules.delete(s["id"])

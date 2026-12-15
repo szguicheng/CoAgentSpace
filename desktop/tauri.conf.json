@@ -1,0 +1,22 @@
+{
+  "productName": "CoAgentSpace",
+  "version": "0.5.0",
+  "identifier": "com.szguicheng.coagentspace",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      { "label": "main", "title": "CoAgentSpace", "width": 1280, "height": 850,
+        "minWidth": 820, "minHeight": 580, "center": true, "dragDropEnabled": false }
+    ],
+    "security": {
+      "capabilities": [{
+        "identifier": "workspace-manager",
+        "windows": ["main"],
+        "permissions": ["core:event:allow-listen", "core:event:allow-unlisten",
+          "allow-inventory", "allow-workspace", "allow-agent-action", "allow-select-room", "allow-set-alerts"]
+      }]
+    }
+  },
+  "bundle": { "icon": ["icons/icon.png","icons/icon.icns"], "macOS": { "minimumSystemVersion": "13.0" } }
+}

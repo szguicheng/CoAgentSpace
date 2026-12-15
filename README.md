@@ -14,6 +14,10 @@ When you `@mention` an agent — or agents `@mention` each other — CoAgentSpac
 
 ## Quickstart
 
+### macOS desktop
+
+[CoAgentSpace for macOS](desktop/README.md) brings workspace switching, agent controls, interactive tmux panels and menu bar notifications into one window. The desktop layout supports light, dark and system appearance. Build locally with `desktop/package.sh --release`.
+
 ### Recommended: `coagent` Multi-Project CLI (macOS / Linux / Windows)
 
 `coagent` isolates each project's room, data directory, ports, and agent sessions by working directory so you can run multiple repositories in parallel. It's super simple to use!

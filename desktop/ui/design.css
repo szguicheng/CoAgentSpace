@@ -1,0 +1,545 @@
+/* ==========================================================================
+   CoAgentSpace macOS Desktop Shell (desktop/ui/design.css)
+   Warm Claude-inspired Light & Dark palette, clean macOS toolbar, floating
+   command panels, refined empty state, and smooth micro-interactions.
+   ========================================================================== */
+
+:root,
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #faf9f5;
+    --bar-bg: #f3f1ea;
+    --surface: #ffffff;
+    --surface-hover: #f2efe7;
+    --surface-active: #eae6dc;
+    --border: #e5e0d5;
+    --border-strong: #cfc8ba;
+    --border-subtle: rgba(45, 38, 28, 0.08);
+    --text: #262421;
+    --text-bright: #161513;
+    --text-dim: #706b62;
+    --accent: #c96442;
+    --accent-hover: #b65535;
+    --accent-soft: rgba(201, 100, 66, 0.12);
+    --text-on-accent: #ffffff;
+    --dot-ready: #22845b;
+    --dot-working: #22845b;
+    --dot-background: #2865a3;
+    --dot-waiting: #c67c08;
+    --dot-error: #c0392f;
+    --dot-offline: #a09a8e;
+    --shadow-sm: 0 1px 2px rgba(40, 34, 24, 0.06);
+    --shadow-panel: 0 14px 36px rgba(34, 28, 20, 0.12), 0 2px 6px rgba(34, 28, 20, 0.06);
+    --toast-bg: #24221f;
+    --toast-text: #f7f5f0;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1e1d1b;
+    --bar-bg: #171614;
+    --surface: #252421;
+    --surface-hover: #2e2c28;
+    --surface-active: #35332e;
+    --border: rgba(245, 240, 232, 0.1);
+    --border-strong: rgba(245, 240, 232, 0.18);
+    --border-subtle: rgba(245, 240, 232, 0.06);
+    --text: #e6e3dc;
+    --text-bright: #f6f4ef;
+    --text-dim: #9b968c;
+    --accent: #d97757;
+    --accent-hover: #e38768;
+    --accent-soft: rgba(217, 119, 87, 0.16);
+    --text-on-accent: #ffffff;
+    --dot-ready: #46b884;
+    --dot-working: #46b884;
+    --dot-background: #6ea8e8;
+    --dot-waiting: #e5a93c;
+    --dot-error: #ec756c;
+    --dot-offline: #68645d;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-panel: 0 18px 44px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    --toast-bg: #f4f1ea;
+    --toast-text: #1c1b19;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Inter", system-ui, sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+}
+
+button {
+    font-family: inherit;
+    font-size: 13px;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.42;
+    cursor: default;
+    pointer-events: none;
+}
+
+button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: 1px;
+}
+
+/* ==========================================================================
+   Top Window Toolbar (macOS Unified Style)
+   ========================================================================== */
+
+header#toolbar {
+    height: 46px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 14px;
+    background: var(--bar-bg);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+}
+
+.spacer {
+    flex: 1;
+    min-width: 12px;
+}
+
+#toolbar button {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-weight: 500;
+    color: var(--text);
+    border: 1px solid transparent;
+    transition: background 130ms var(--ease),
+                border-color 130ms var(--ease),
+                color 130ms var(--ease),
+                transform 120ms var(--ease),
+                box-shadow 130ms var(--ease);
+}
+
+#toolbar button:hover {
+    background: var(--surface-hover);
+    color: var(--text-bright);
+}
+
+#toolbar button:active {
+    transform: scale(0.975);
+}
+
+#toolbar button[aria-expanded="true"] {
+    background: var(--surface-active);
+    border-color: var(--border);
+    color: var(--text-bright);
+}
+
+/* Workspace selector pill */
+button#workspace-toggle {
+    background: var(--surface);
+    border-color: var(--border);
+    padding: 0 10px 0 11px;
+    max-width: 280px;
+    box-shadow: var(--shadow-sm);
+}
+
+button#workspace-toggle:hover {
+    border-color: var(--border-strong);
+    background: var(--surface);
+}
+
+#workspace-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-bright);
+}
+
+button#workspace-toggle svg {
+    width: 14px;
+    height: 14px;
+    color: var(--text-dim);
+    transition: transform 160ms var(--ease);
+}
+
+button#workspace-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+/* Icon-only toolbar controls */
+button#add-project,
+button#alerts,
+button#theme-toggle {
+    width: 30px;
+    padding: 0;
+    color: var(--text-dim);
+}
+
+button#add-project:hover,
+button#alerts:hover,
+button#theme-toggle:hover {
+    color: var(--text-bright);
+}
+
+button#agents-toggle {
+    background: var(--surface);
+    border-color: var(--border);
+    padding: 0 11px;
+    box-shadow: var(--shadow-sm);
+}
+
+button#agents-toggle:hover {
+    border-color: var(--border-strong);
+}
+
+/* Primary CTA ("New agent" & empty-state button) */
+button.primary,
+button#new-agent {
+    background: var(--accent);
+    color: var(--text-on-accent);
+    border-color: transparent;
+    font-weight: 600;
+    padding: 0 12px;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+button.primary:hover,
+button#new-agent:hover {
+    background: var(--accent-hover);
+    color: var(--text-on-accent);
+}
+
+/* ==========================================================================
+   Main Stage & Editorial Empty State
+   ========================================================================== */
+
+main#stage {
+    flex: 1;
+    display: flex;
+    background: var(--bg);
+    overflow: hidden;
+}
+
+section#empty {
+    margin: auto;
+    max-width: 420px;
+    padding: 36px 32px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-sm);
+    animation: panel-in 220ms var(--ease);
+}
+
+section#empty h1 {
+    font-family: Georgia, "Iowan Old Style", "Songti SC", serif;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text-bright);
+}
+
+section#empty p {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text-dim);
+}
+
+section#empty button.primary {
+    margin-top: 6px;
+    height: 38px;
+    padding: 0 20px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+/* ==========================================================================
+   Floating Popover Panels (#workspaces, #agents, #providers)
+   ========================================================================== */
+
+div.panel {
+    position: fixed;
+    top: 54px;
+    width: 316px;
+    max-height: min(460px, calc(100vh - 76px));
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-panel);
+    overflow: hidden;
+    z-index: 40;
+    animation: panel-in 170ms var(--ease);
+}
+
+div.panel#workspaces {
+    left: 14px;
+    width: 340px;
+    max-width: calc(100vw - 28px);
+}
+
+div.panel#agents {
+    right: 112px;
+    width: 410px;
+    max-width: calc(100vw - 28px);
+}
+
+div.panel#providers {
+    right: 14px;
+    width: 300px;
+    max-width: calc(100vw - 28px);
+}
+
+div.panel h2 {
+    padding: 12px 14px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+div.panel .list {
+    padding: 6px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+div.panel .row {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    transition: background 120ms var(--ease);
+}
+
+div.panel .row:hover {
+    background: var(--surface-hover);
+}
+
+div.panel .row.active,
+div.panel .row[aria-current="true"] {
+    background: var(--accent-soft);
+}
+
+div.panel .details {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+div.panel .details strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-bright);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+div.panel .details small {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+div.panel button.action {
+    flex-shrink: 0;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-dim);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    transition: background 120ms var(--ease),
+                color 120ms var(--ease),
+                border-color 120ms var(--ease);
+}
+
+div.panel button.action:hover {
+    background: var(--surface-active);
+    border-color: var(--border-strong);
+    color: var(--text-bright);
+}
+
+/* ==========================================================================
+   Semantic Status Dots
+   ========================================================================== */
+
+.dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--dot-offline);
+    transition: background 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.dot[data-state="ready"] {
+    background: var(--dot-ready);
+}
+
+.dot[data-state="working"] {
+    background: var(--dot-working);
+    animation: dot-pulse 1.3s ease-in-out infinite;
+}
+
+.dot[data-state="background"] {
+    background: var(--dot-background);
+    animation: dot-breathe 2.2s ease-in-out infinite;
+}
+
+.dot[data-state="waiting"] {
+    background: var(--dot-waiting);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot-waiting) 24%, transparent);
+    animation: dot-breathe 1.6s ease-in-out infinite;
+}
+
+.dot[data-state="error"] {
+    background: var(--dot-error);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot-error) 22%, transparent);
+}
+
+.dot[data-state="offline"] {
+    background: var(--dot-offline);
+    opacity: 0.65;
+}
+
+/* ==========================================================================
+   Floating Toast
+   ========================================================================== */
+
+#toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    max-width: min(460px, calc(100vw - 32px));
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: var(--toast-bg);
+    color: var(--toast-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: var(--shadow-panel);
+    z-index: 60;
+    animation: toast-in 180ms var(--ease);
+}
+
+/* ==========================================================================
+   Animations & Scrollbars
+   ========================================================================== */
+
+@keyframes panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 8px);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+}
+
+@keyframes dot-pulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.45;
+        transform: scale(0.88);
+    }
+}
+
+@keyframes dot-breathe {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.list::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

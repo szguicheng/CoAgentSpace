@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost; frame-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'">
+<title>CoAgentSpace</title>
+<link rel="stylesheet" href="design.css">
+<style>
+[hidden]{display:none!important}
+#stage{position:relative;min-height:0;min-width:0}
+.room{display:block;width:100%;height:100%;border:0}
+#confirm-agent{margin:auto;padding:22px;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-panel);background:var(--surface);color:var(--text)}
+#confirm-agent::backdrop{background:rgba(25,22,18,.25)}
+#confirm-agent p{font-weight:600;font-size:15px;margin-bottom:16px}
+#confirm-agent form{text-align:right}
+#confirm-agent button{padding:8px 14px;border-radius:8px}
+#toolbar svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<script defer src="main.js"></script>
+</head>
+<body>
+<header id="toolbar">
+  <button id="workspace-toggle" title="Switch workspace (⌘K)" aria-controls="workspaces"><span class="dot" data-state="offline"></span><span id="workspace-title">Workspaces</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+  <button id="add-project" title="Open project folder (⌘O)" aria-label="Open folder"><svg viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h6l3 3h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z M9 13h6m-3-3v6"/></svg></button>
+  <div class="spacer"></div>
+  <button id="alerts" title="Desktop notifications" aria-label="Desktop notifications"><svg viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4Zm6 3q2 2 4 0"/><path id="muted" d="M3 3l18 18"/></svg></button>
+  <button id="theme-toggle" aria-label="Switch appearance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg></button>
+  <button id="agents-toggle" aria-controls="agents" disabled>Agents</button>
+  <button id="new-agent" class="primary" aria-controls="providers" disabled>＋ New agent</button>
+</header>
+<main id="stage">
+  <section id="empty"><h1>CoAgentSpace</h1><p>Open a project folder to start a workspace.</p><button id="choose" class="primary">Open folder…</button></section>
+</main>
+<div class="panel" id="workspaces" hidden><h2>Workspaces</h2><div class="list"></div></div>
+<div class="panel" id="agents" hidden><h2>Agents</h2><div class="list"></div></div>
+<div class="panel" id="providers" hidden><h2>New agent</h2><div class="list"></div></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="confirm-agent" aria-labelledby="confirm-description">
+  <p id="confirm-description"></p>
+  <form method="dialog"><button value="cancel" autofocus>Cancel</button><button class="primary" value="confirm">Confirm</button></form>
+</dialog>
+</body></html>

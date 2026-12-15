@@ -1,0 +1,873 @@
+/* ==========================================================================
+   CoAgentSpace macOS Desktop App — Ground-Up Layout & Claude-Inspired Theme
+   (static/desktop.css)
+
+   Paired with static/desktop-layout.js. Loaded after base stylesheets only
+   in the desktop App view; does not affect the standalone browser UI.
+   ========================================================================== */
+
+:root,
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* --- Warm Charcoal Surfaces (Dark) --- */
+    --bg: #1e1d1b;
+    --bg-header: #171614;
+    --bg-input: #262522;
+    --bg-msg: #252420;
+    --bg-msg-hover: #2d2b27;
+    --bg-elevated: #2b2926;
+    --bg-user-card: #2c2a26;
+    --bg-subtle: rgba(245, 240, 232, 0.045);
+    --bg-overlay: rgba(12, 11, 10, 0.62);
+
+    /* --- Warm Hairline Borders --- */
+    --border: rgba(245, 240, 232, 0.1);
+    --border-strong: rgba(245, 240, 232, 0.18);
+    --border-subtle: rgba(245, 240, 232, 0.06);
+
+    /* --- Warm Ink Text --- */
+    --text: #e6e3dc;
+    --text-bright: #f6f4ef;
+    --text-dim: #9b968c;
+    --text-system: #858077;
+    --text-muted: #c6c1b7;
+    --text-on-accent: #ffffff;
+
+    /* --- Terracotta Brand Accent --- */
+    --accent: #d97757;
+    --accent-soft: rgba(217, 119, 87, 0.15);
+    --accent-hover: rgba(217, 119, 87, 0.24);
+    --user-color: #e38c6e;
+    --system-color: #8b867c;
+
+    /* --- Semantic Palette --- */
+    --success: #46b884;
+    --success-soft: rgba(70, 184, 132, 0.16);
+    --online: #46b884;
+    --warning: #e5a93c;
+    --pending: #d97757;
+    --danger: #e05d54;
+    --danger-soft: rgba(224, 93, 84, 0.14);
+    --error-color: #ec756c;
+    --error-soft: rgba(236, 117, 108, 0.15);
+    --error-text-soft: #f5a69f;
+    --info: #6ea8e8;
+    --job-accent: #d97757;
+    --session-link: #e59c82;
+    --session-link-strong: #d97757;
+    --toast-success: #3fa678;
+    --status-offline: #726e66;
+    --agent-ink: #1b1a18;
+    --agent-ink-weight: 0%;
+
+    /* --- Terminal (always crisp warm-dark) --- */
+    --terminal-bg: #151412;
+    --terminal-surface: #1e1d1a;
+    --terminal-text: #ece9e2;
+
+    /* --- Neutral Alphas --- */
+    --neutral-02: rgba(245, 240, 232, 0.02);
+    --neutral-03: rgba(245, 240, 232, 0.03);
+    --neutral-04: rgba(245, 240, 232, 0.04);
+    --neutral-05: rgba(245, 240, 232, 0.05);
+    --neutral-06: rgba(245, 240, 232, 0.06);
+    --neutral-07: rgba(245, 240, 232, 0.07);
+    --neutral-08: rgba(245, 240, 232, 0.08);
+    --neutral-10: rgba(245, 240, 232, 0.1);
+    --neutral-12: rgba(245, 240, 232, 0.12);
+    --neutral-15: rgba(245, 240, 232, 0.15);
+    --neutral-20: rgba(245, 240, 232, 0.2);
+    --neutral-25: rgba(245, 240, 232, 0.25);
+    --neutral-30: rgba(245, 240, 232, 0.3);
+
+    --session-away-start: #23211e;
+    --session-away-end: #292723;
+    --sb-card-border-color: rgba(245, 240, 232, 0.07);
+
+    /* --- Layout, Elevation & Motion --- */
+    --reading-max: 780px;
+    --sidebar-w: 224px;
+    --radius-sm: 6px;
+    --radius-md: 9px;
+    --radius-lg: 13px;
+    --radius-xl: 18px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.36);
+    --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --duration-fast: 130ms;
+    --duration-normal: 200ms;
+    --duration-slow: 280ms;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+
+    /* --- Warm Paper / Alabaster Surfaces (Light) --- */
+    --bg: #faf9f5;
+    --bg-header: #f3f1ea;
+    --bg-input: #ffffff;
+    --bg-msg: #ffffff;
+    --bg-msg-hover: #f3f0e8;
+    --bg-elevated: #ffffff;
+    --bg-user-card: #efece3;
+    --bg-subtle: rgba(48, 41, 32, 0.04);
+    --bg-overlay: rgba(28, 25, 21, 0.34);
+
+    /* --- Warm Stone Borders --- */
+    --border: #e6e1d6;
+    --border-strong: #cfc8ba;
+    --border-subtle: rgba(48, 41, 32, 0.075);
+
+    /* --- Warm Charcoal Ink --- */
+    --text: #272522;
+    --text-bright: #161513;
+    --text-dim: #706b62;
+    --text-system: #7e786e;
+    --text-muted: #555048;
+    --text-on-accent: #ffffff;
+
+    /* --- Terracotta Brand Accent --- */
+    --accent: #c96442;
+    --accent-soft: rgba(201, 100, 66, 0.11);
+    --accent-hover: rgba(201, 100, 66, 0.18);
+    --user-color: #b85838;
+    --system-color: #746e65;
+
+    /* --- Semantic Palette --- */
+    --success: #1d7a53;
+    --success-soft: rgba(29, 122, 83, 0.12);
+    --online: #22845b;
+    --warning: #b06f07;
+    --pending: #b85838;
+    --danger: #c0392f;
+    --danger-soft: rgba(192, 57, 47, 0.1);
+    --error-color: #b7352c;
+    --error-soft: rgba(183, 53, 44, 0.11);
+    --error-text-soft: #9e2d25;
+    --info: #2865a3;
+    --job-accent: #c96442;
+    --session-link: #b05334;
+    --session-link-strong: #9c4629;
+    --toast-success: #1d7a53;
+    --status-offline: #8a847a;
+    --agent-ink: #1e1c19;
+    --agent-ink-weight: 56%;
+
+    /* --- Terminal stays dark for crisp ANSI readability --- */
+    --terminal-bg: #1a1917;
+    --terminal-surface: #24221f;
+    --terminal-text: #efece6;
+
+    /* --- Warm Neutral Alphas --- */
+    --neutral-02: rgba(48, 41, 32, 0.02);
+    --neutral-03: rgba(48, 41, 32, 0.03);
+    --neutral-04: rgba(48, 41, 32, 0.04);
+    --neutral-05: rgba(48, 41, 32, 0.05);
+    --neutral-06: rgba(48, 41, 32, 0.06);
+    --neutral-07: rgba(48, 41, 32, 0.07);
+    --neutral-08: rgba(48, 41, 32, 0.08);
+    --neutral-10: rgba(48, 41, 32, 0.1);
+    --neutral-12: rgba(48, 41, 32, 0.12);
+    --neutral-15: rgba(48, 41, 32, 0.15);
+    --neutral-20: rgba(48, 41, 32, 0.2);
+    --neutral-25: rgba(48, 41, 32, 0.25);
+    --neutral-30: rgba(48, 41, 32, 0.3);
+
+    --session-away-start: #f4f1ea;
+    --session-away-end: #ece8de;
+    --sb-card-border-color: rgba(48, 41, 32, 0.08);
+
+    --shadow-sm: 0 1px 2px rgba(45, 38, 28, 0.05);
+    --shadow-md: 0 6px 20px rgba(45, 38, 28, 0.08);
+    --shadow-lg: 0 16px 40px rgba(45, 38, 28, 0.13);
+}
+
+:root[data-theme="light"] body.high-contrast {
+    --text: #161513;
+    --text-dim: #46423b;
+    --text-system: #4f4b43;
+    --text-muted: #38352f;
+    --border: #b8b1a3;
+    --border-strong: #8d8679;
+}
+
+/* ==========================================================================
+   Base Typography & Quiet Scrollbars
+   ========================================================================== */
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--bg);
+    color: var(--text);
+}
+
+body.font-sans {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Inter", system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+}
+
+:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 68%, transparent);
+    outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--neutral-15);
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--neutral-25);
+}
+
+/* ==========================================================================
+   1. Streamlined macOS Source-List Sidebar
+   ========================================================================== */
+
+#app {
+    --navigation-width: var(--sidebar-w);
+}
+
+#app.navigation-closed {
+    --navigation-width: 0px;
+}
+
+#channel-sidebar {
+    width: 100%;
+    background: var(--bg-header);
+    border-right: 1px solid var(--border);
+    transition: transform var(--duration-normal) var(--ease);
+}
+
+/* Outer Tauri toolbar already owns the brand/workspace name — hide duplicate title, keep collapse button */
+.desktop-app .workspace-brand {
+    padding: 8px 10px 2px;
+    min-height: 36px;
+    border-bottom: none;
+    justify-content: flex-end;
+}
+
+.desktop-app .workspace-brand img,
+.desktop-app .workspace-brand h1 {
+    display: none;
+}
+
+.workspace-nav-body {
+    padding: 4px 10px 12px;
+    gap: 18px;
+}
+
+.workspace-nav-heading {
+    padding: 4px 6px;
+}
+
+.workspace-nav-heading h2 {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+#channel-sidebar-list .channel-tab,
+#jobs-list .job-card {
+    border-radius: var(--radius-md);
+    padding-left: 10px;
+    padding-right: 10px;
+    transition: background var(--duration-fast) var(--ease),
+                color var(--duration-fast) var(--ease),
+                border-color var(--duration-fast) var(--ease);
+}
+
+#channel-sidebar-list .channel-tab:hover,
+#jobs-list .job-card:hover {
+    background: var(--neutral-06);
+}
+
+#channel-sidebar-list .channel-tab.active {
+    background: var(--accent-soft);
+    color: var(--text-bright);
+    font-weight: 600;
+}
+
+.workspace-nav-actions {
+    border-top: 1px solid var(--border-subtle);
+    padding: 10px;
+    gap: 6px;
+}
+
+#settings-toggle,
+#help-btn {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg);
+    color: var(--text-muted);
+    border-radius: var(--radius-md);
+    transition: background var(--duration-fast) var(--ease),
+                border-color var(--duration-fast) var(--ease),
+                color var(--duration-fast) var(--ease);
+}
+
+#settings-toggle:hover,
+#help-btn:hover {
+    background: var(--bg-msg-hover);
+    border-color: var(--border);
+    color: var(--text-bright);
+}
+
+/* ==========================================================================
+   2. Unified Single-Row Top Header (Channel/Job + Live Agent Dock + Actions)
+   ========================================================================== */
+
+#workspace {
+    background: var(--bg);
+}
+
+#workspace-heading {
+    background: var(--bg);
+    border-bottom: 1px solid var(--border-subtle);
+    min-height: 52px;
+    padding: 8px 18px;
+    gap: 12px;
+    align-items: center;
+}
+
+#channel-heading {
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 10px;
+}
+
+#active-channel-name,
+#jobs-conv-title {
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    color: var(--text-bright);
+    white-space: nowrap;
+}
+
+.desktop-header-agents {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 0;
+}
+
+.desktop-header-agents::-webkit-scrollbar {
+    display: none;
+}
+
+.desktop-header-agents #agent-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.desktop-app #agent-bar[hidden] {
+    display: none !important;
+}
+
+#channel-heading-actions {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.status-pill {
+    border-radius: 999px;
+    background: var(--bg-msg);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    height: 30px;
+    padding: 0 11px;
+    transition: background var(--duration-fast) var(--ease),
+                border-color var(--duration-fast) var(--ease),
+                box-shadow var(--duration-fast) var(--ease),
+                transform var(--duration-fast) var(--ease);
+}
+
+.status-pill:not(.offline):hover {
+    background: var(--bg-msg-hover);
+    border-color: var(--border-strong);
+    transform: translateY(-0.5px);
+}
+
+.status-pill:not(.offline):active {
+    transform: translateY(0);
+}
+
+.status-pill.terminal-active {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* Working state: remove WebKit-breaking conic border overlay; use calm dot breathing */
+.status-pill.working::before {
+    content: none !important;
+    display: none !important;
+    animation: none !important;
+}
+
+.status-pill.working {
+    border-color: color-mix(in srgb, var(--online) 42%, var(--border));
+}
+
+.status-pill.working .status-dot {
+    background: var(--online);
+    animation: desktop-dot-breathe 1.5s ease-in-out infinite;
+}
+
+@keyframes desktop-dot-breathe {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--online) 42%, transparent);
+    }
+    50% {
+        opacity: 0.45;
+        transform: scale(0.86);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--online) 0%, transparent);
+    }
+}
+
+.settings-btn,
+.channel-sidebar-header-add,
+.jobs-create-btn {
+    border-radius: var(--radius-md);
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-dim);
+    transition: background var(--duration-fast) var(--ease),
+                color var(--duration-fast) var(--ease);
+}
+
+.settings-btn:hover,
+.channel-sidebar-header-add:hover,
+.jobs-create-btn:hover {
+    background: var(--neutral-06);
+    color: var(--text-bright);
+}
+
+/* ==========================================================================
+   3. Claude-Style Centered Editorial Conversation Canvas
+   ========================================================================== */
+
+#timeline {
+    background: var(--bg);
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+#messages {
+    width: 100%;
+    max-width: var(--reading-max);
+    margin: 0 auto;
+    padding: 18px 0 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+body.desktop-terminal-open #messages,
+body.desktop-terminal-open #composer-box,
+body.desktop-terminal-open #schedules-bar {
+    max-width: 100%;
+}
+
+/* Agent messages: open, borderless editorial prose directly on warm canvas */
+.message.other {
+    background: transparent;
+    padding: 4px 2px;
+}
+
+.message.other .chat-bubble {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px 6px;
+    max-width: 100%;
+}
+
+.message.other .bubble-header {
+    margin-bottom: 6px;
+    gap: 8px;
+}
+
+.message.other .msg-sender {
+    font-size: 13.5px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+/* Human messages: warm compact rounded prompt card aligned right (flex-direction is row-reverse) */
+.message.self {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    padding: 2px 0;
+}
+
+.message.self .chat-bubble {
+    background: var(--bg-user-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    padding: 11px 16px;
+    max-width: min(82%, 620px);
+    box-shadow: var(--shadow-sm);
+}
+
+.message.self .bubble-header {
+    margin-bottom: 4px;
+    opacity: 0.78;
+}
+
+/* Shared editorial prose & code styling */
+.message .msg-text {
+    font-size: 14.5px;
+    line-height: 1.66;
+    color: var(--text);
+}
+
+.message .msg-text p + p {
+    margin-top: 0.65em;
+}
+
+.message .msg-text h1,
+.message .msg-text h2,
+.message .msg-text h3 {
+    color: var(--text-bright);
+    letter-spacing: -0.015em;
+    margin-top: 0.9em;
+    margin-bottom: 0.35em;
+}
+
+.message pre {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-header) 86%, var(--bg));
+    padding: 12px 14px;
+    margin: 10px 0;
+}
+
+:root[data-theme="light"] .message pre {
+    background: #f5f2ea;
+    border-color: #e4dfd3;
+}
+
+.message code:not(pre code) {
+    border-radius: 5px;
+    padding: 0.14em 0.4em;
+    font-size: 0.9em;
+    background: var(--neutral-06);
+    border: 1px solid var(--border-subtle);
+}
+
+/* Subtle hover actions */
+.msg-actions {
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    transition: opacity var(--duration-fast) var(--ease),
+                transform var(--duration-fast) var(--ease);
+}
+
+.date-divider span,
+#day-float span {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    box-shadow: var(--shadow-sm);
+}
+
+/* Empty channel state */
+#channel-empty.workspace-empty {
+    max-width: 420px;
+    margin: auto;
+    padding: 32px 24px;
+    text-align: center;
+}
+
+#channel-empty.workspace-empty p {
+    font-family: Georgia, "Iowan Old Style", "Songti SC", serif;
+    font-size: 18px;
+    color: var(--text-muted);
+    margin-bottom: 14px;
+}
+
+/* Inline decision cards & proposals */
+.choice-btn,
+.proposal-card,
+.summary-card {
+    border-radius: var(--radius-lg);
+    border-color: var(--border);
+}
+
+.choice-btn {
+    transition: background var(--duration-fast) var(--ease),
+                border-color var(--duration-fast) var(--ease),
+                transform var(--duration-fast) var(--ease);
+}
+
+.choice-btn:not(:disabled):hover {
+    transform: translateY(-0.5px);
+}
+
+/* Scroll-to-bottom anchor */
+#scroll-anchor {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-bright);
+    box-shadow: var(--shadow-md);
+    transition: transform var(--duration-fast) var(--ease),
+                background var(--duration-fast) var(--ease);
+}
+
+#scroll-anchor:hover {
+    background: var(--bg-msg-hover);
+    transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   4. Floating Claude-Style Composer Card
+   ========================================================================== */
+
+#channel-composer {
+    background: linear-gradient(to top, var(--bg) 82%, transparent);
+    border-top: none;
+    padding: 6px 20px 18px;
+}
+
+#schedules-bar,
+#composer-box {
+    width: 100%;
+    max-width: var(--reading-max);
+    margin-left: auto;
+    margin-right: auto;
+}
+
+#composer-box {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--duration-normal) var(--ease),
+                box-shadow var(--duration-normal) var(--ease);
+}
+
+#composer-box:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md);
+}
+
+#mention-toggles-row {
+    padding: 8px 14px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.mention-toggle {
+    border-radius: 999px;
+    transition: background var(--duration-fast) var(--ease),
+                border-color var(--duration-fast) var(--ease),
+                color var(--duration-fast) var(--ease);
+}
+
+#input {
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--text-bright);
+    padding: 12px 15px 6px;
+}
+
+#input::placeholder {
+    color: var(--text-dim);
+}
+
+#composer-toolbar {
+    padding: 6px 10px 10px 12px;
+}
+
+.composer-tool-button {
+    border-radius: var(--radius-md);
+    color: var(--text-dim);
+    transition: background var(--duration-fast) var(--ease),
+                color var(--duration-fast) var(--ease);
+}
+
+.composer-tool-button:hover {
+    background: var(--neutral-06);
+    color: var(--text-bright);
+}
+
+#send {
+    background: var(--accent);
+    color: var(--text-on-accent);
+    border: none;
+    border-radius: 10px;
+    font-weight: 600;
+    padding: 7px 16px;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 36%, transparent);
+    transition: background var(--duration-fast) var(--ease),
+                transform 110ms var(--ease);
+}
+
+#send:hover {
+    background: color-mix(in srgb, var(--accent) 88%, #ffffff);
+}
+
+:root[data-theme="light"] #send:hover {
+    background: color-mix(in srgb, var(--accent) 88%, #000000);
+}
+
+#send:active {
+    transform: scale(0.965);
+}
+
+/* Quote & multi-comment composer cards */
+.quote-preview {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    transition: border-color var(--duration-fast) var(--ease),
+                background var(--duration-fast) var(--ease);
+}
+
+.quote-selection-button {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    box-shadow: var(--shadow-md);
+    color: var(--text-bright);
+    transition: transform var(--duration-fast) var(--ease),
+                background var(--duration-fast) var(--ease);
+}
+
+.quote-selection-button:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--text-on-accent);
+    transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   5. Popovers, Menus, Search & Settings Dialogs
+   ========================================================================== */
+
+.workspace-channel-menu,
+.schedule-popover,
+#slash-menu,
+#mention-menu,
+#settings-dialog,
+.modal-content,
+.quote-editor-popover {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+}
+
+@keyframes desktop-popover-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.workspace-channel-menu,
+.schedule-popover:not(.hidden),
+#slash-menu:not(.hidden),
+#mention-menu:not(.hidden) {
+    animation: desktop-popover-in 160ms var(--ease);
+}
+
+/* ==========================================================================
+   6. Right-Hand Live Terminal Workbench
+   ========================================================================== */
+
+#terminal-column {
+    border-left: 1px solid var(--border);
+    background: var(--terminal-bg);
+}
+
+#terminal-column #terminal-panel {
+    --accent: inherit;
+    --border-strong: inherit;
+    background: var(--terminal-bg);
+    color: var(--terminal-text);
+    border-left: 0;
+}
+
+#terminal-panel.input-focused #terminal-output {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+}
+
+/* ==========================================================================
+   7. Responsive Narrow Window & Reduced Motion
+   ========================================================================== */
+
+@media (max-width: 820px) {
+    #workspace-heading {
+        flex-wrap: wrap;
+        padding: 8px 12px;
+        gap: 8px;
+    }
+
+    .desktop-header-agents {
+        order: 3;
+        flex-basis: 100%;
+        justify-content: flex-start;
+    }
+
+    #timeline {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    #channel-composer {
+        padding: 6px 12px 14px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}

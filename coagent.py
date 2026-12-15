@@ -32,7 +32,7 @@ from config_loader import tmux_room_prefix
 from agy_workspace import cleanup_legacy_mcp_config, cleanup_workspace_plugin
 
 IS_WINDOWS = sys.platform == "win32"
-PROJECTS_ROOT = COAGENTSPACE_ROOT / "data" / "projects"
+PROJECTS_ROOT = Path(os.environ.get("COAGENT_PROJECTS_ROOT", COAGENTSPACE_ROOT / "data" / "projects"))
 
 WEB_PORT_BASE = 18300
 MCP_HTTP_BASE = 18800
@@ -46,6 +46,8 @@ AGENT_ALIASES = {
 
 
 def _venv_python() -> Path:
+    if os.environ.get("COAGENT_DESKTOP_PYTHON"):
+        return Path(os.environ["COAGENT_DESKTOP_PYTHON"])
     venv = COAGENTSPACE_ROOT / ".venv"
     return venv / "Scripts" / "python.exe" if IS_WINDOWS else venv / "bin" / "python"
 
@@ -184,8 +186,13 @@ def _wrapper_command(
     meta: dict, agent: str, state_path: Path, passthrough: list[str],
     label: str | None = None, no_restart: bool = False, restart_state: dict | None = None,
 ) -> list[str]:
+    wrapper = "wrapper.py"
+    if not IS_WINDOWS:
+        from config_loader import load_config
+        if load_config(COAGENTSPACE_ROOT).get("agents", {}).get(agent, {}).get("type") == "api":
+            wrapper = "wrapper_api.py"
     cmd = [
-        str(_venv_python()), str(SRC_DIR / "wrapper.py"), agent,
+        str(_venv_python()), str(SRC_DIR / wrapper), agent,
         "--cwd", meta["project_dir"],
         "--data-dir", meta["data_dir"],
         "--upload-dir", meta["upload_dir"],
@@ -397,7 +404,7 @@ def _process_argv(pid: int) -> list[str]:
 
 def _command_matches_wrapper(args: list[str], agent: str, meta: dict) -> bool:
     wrapper_index = next(
-        (i for i, part in enumerate(args) if Path(part).name == "wrapper.py"),
+        (i for i, part in enumerate(args) if Path(part).name in ("wrapper.py", "wrapper_api.py")),
         None,
     )
     if wrapper_index is None or args[wrapper_index + 1:wrapper_index + 2] != [agent]:
@@ -478,7 +485,7 @@ def _stop_windows_process(pid: int) -> None:
 def _legacy_launch_options(pid: int, agent: str, meta: dict) -> dict:
     args = _process_argv(pid)
     wrapper_index = next(
-        (i for i, part in enumerate(args) if Path(part).name == "wrapper.py"),
+        (i for i, part in enumerate(args) if Path(part).name in ("wrapper.py", "wrapper_api.py")),
         None,
     )
     if wrapper_index is None or args[wrapper_index + 1:wrapper_index + 2] != [agent]:

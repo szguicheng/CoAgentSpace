@@ -14,6 +14,10 @@
 
 ## 快速开始
 
+### macOS 客户端
+
+[CoAgentSpace 桌面版](desktop/README.md) 支持多工作区切换、Agent 启停、内嵌 tmux 终端和菜单栏提醒。界面可切换日间、夜间或跟随系统。运行 `desktop/package.sh --release` 可在本机构建应用。
+
 ### 推荐方式：使用 `coagent` 多项目 CLI（macOS / Linux / Windows）
 
 `coagent` 会按当前工作目录自动隔离每个项目的房间、数据目录、端口与会话，适合同时在多个代码库中协作。使用非常简单！
