@@ -14,11 +14,11 @@
         if (window.parent !== window && new URLSearchParams(location.search).get('desktop') === '1') {
             const css = document.createElement('link');
             css.rel = 'stylesheet';
-            css.href = '/static/desktop.css?v=2';
+            css.href = '/static/desktop.css?v=3';
             document.head.append(css);
             for (const name of ['desktop-host', 'desktop-layout']) {
                 const script = document.createElement('script');
-                script.src = '/static/' + name + '.js?v=2';
+                script.src = '/static/' + name + '.js?v=3';
                 script.async = false;
                 document.head.append(script);
             }

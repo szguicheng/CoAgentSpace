@@ -6,6 +6,7 @@ const frames = new Map();
 const unread = new Set();
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let preference = localStorage.getItem('theme') || 'system';
+let chatWidth = localStorage.getItem('chat-width') || '1440';
 let current = '';
 let snapshot = { projects: [], providers: [] };
 let busy = false;
@@ -224,7 +225,7 @@ function activate(project) {
         frame.title = project.title;
         frame.setAttribute('allow', 'clipboard-write; microphone');
         frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups');
-        frame.src = origin + '/?desktop=1&appearance=' + preference;
+        frame.src = origin + '/?desktop=1&appearance=' + preference + '&chatWidth=' + encodeURIComponent(chatWidth);
         frame.onload = () => post(frame,{type:'theme',value:preference});
         frames.set(current,frame);
         $('stage').append(frame);
@@ -232,6 +233,7 @@ function activate(project) {
     $('empty').hidden = true;
     render(snapshot);
     post(frame,{type:'visible'});
+    post(frame,{type:'chat-width',value:chatWidth});
 }
 
 async function perform(message, fn, failure, recovery) {
@@ -289,7 +291,14 @@ window.addEventListener('message',event => {
     const msg = event.data;
     if (msg?.type === 'dismiss') closePanels();
     if (msg?.type === 'workspaces') toggle('workspaces');
-    if (msg?.type === 'ready') post(frame,{type:'theme',value:preference});
+    if (msg?.type === 'ready') {
+        post(frame,{type:'theme',value:preference});
+        post(frame,{type:'chat-width',value:chatWidth});
+    }
+    if (msg?.type === 'chat-width' && (msg.value === 'full' || /^\d{3,4}$/.test(msg.value))) {
+        chatWidth = msg.value;
+        localStorage.setItem('chat-width', chatWidth);
+    }
     if (msg?.type === 'appearance' && ['light','dark','system'].includes(msg.value)) theme(msg.value);
 });
 

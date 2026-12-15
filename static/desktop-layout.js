@@ -73,18 +73,6 @@
         dialog.showModal();
     }
 
-    function observeTerminalState() {
-        const panel = document.getElementById('terminal-panel');
-        if (!panel) return;
-        const sync = () => {
-            const isOpen = !panel.classList.contains('hidden') && !panel.hidden;
-            document.body.classList.toggle('desktop-terminal-open', isOpen);
-        };
-        sync();
-        const observer = new MutationObserver(sync);
-        observer.observe(panel, { attributes: true, attributeFilter: ['class', 'hidden'] });
-    }
-
     function bindDesktopShortcuts() {
         document.getElementById('sidebar-close').title = 'Collapse sidebar (⌘\\)';
         document.getElementById('sidebar-open').title = 'Show sidebar (⌘\\)';
@@ -148,7 +136,6 @@
         document.getElementById('help-btn')?.remove();
         window.confirmClearChat = confirmClearChat;
         mountUnifiedHeader();
-        observeTerminalState();
         bindDesktopShortcuts();
     }
 

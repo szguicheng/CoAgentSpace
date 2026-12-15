@@ -86,7 +86,7 @@
     --sb-card-border-color: rgba(245, 240, 232, 0.07);
 
     /* --- Layout, Elevation & Motion --- */
-    --reading-max: 780px;
+    --reading-max: 1440px;
     --sidebar-w: 224px;
     --radius-sm: 6px;
     --radius-md: 9px;
@@ -492,12 +492,6 @@ textarea {
     gap: 14px;
 }
 
-body.desktop-terminal-open #messages,
-body.desktop-terminal-open #composer-box,
-body.desktop-terminal-open #schedules-bar {
-    max-width: 100%;
-}
-
 /* Agent messages: open, borderless editorial prose directly on warm canvas */
 .message.other {
     background: transparent;
@@ -535,7 +529,7 @@ body.desktop-terminal-open #schedules-bar {
     border: 1px solid var(--border-subtle);
     border-radius: 18px;
     padding: 11px 16px;
-    max-width: min(82%, 620px);
+    max-width: 82%;
     box-shadow: var(--shadow-sm);
 }
 
@@ -883,6 +877,60 @@ body.desktop-terminal-open #schedules-bar {
     --action-height: 30px;
     --action-radius: 8px;
     --compact-height: 26px;
+}
+
+#settings-general .chat-width-field {
+    grid-column: 1 / -1;
+}
+
+.chat-width-controls {
+    display: flex;
+    gap: 14px;
+    width: 100%;
+    align-items: center;
+}
+
+.chat-width-controls output {
+    min-width: 76px;
+    color: var(--text);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+#setting-chat-width {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    background: transparent;
+    padding: 0;
+    border: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+#setting-chat-width::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--accent) var(--progress), var(--border-strong) var(--progress));
+}
+
+#setting-chat-width::-webkit-slider-thumb {
+    appearance: none;
+    width: 17px;
+    height: 17px;
+    margin-top: -6px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: var(--text-on-accent);
+    box-shadow: var(--shadow-sm);
+}
+.chat-width-controls .settings-btn:disabled { opacity: 0.5; cursor: default; }
+
+.chat-width-field small {
+    font-size: 12px;
+    color: var(--text-dim);
 }
 
 #workspace-heading { container-type: inline-size; }
