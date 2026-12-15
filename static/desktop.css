@@ -494,11 +494,16 @@ textarea {
 
 /* Agent messages: open, borderless editorial prose directly on warm canvas */
 .message.other {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 0;
     background: transparent;
     padding: 4px 2px;
 }
 
 .message.other .chat-bubble {
+    min-width: 0;
+    justify-self: start;
     background: transparent;
     border: none;
     box-shadow: none;
@@ -517,10 +522,11 @@ textarea {
     letter-spacing: -0.01em;
 }
 
-/* Human messages: warm compact rounded prompt card aligned right (flex-direction is row-reverse) */
+/* Keep user messages and their action rows aligned on the right. */
 .message.self {
-    flex-direction: row-reverse;
-    justify-content: flex-start;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
     padding: 2px 0;
 }
 
@@ -579,15 +585,51 @@ textarea {
     border: 1px solid var(--border-subtle);
 }
 
-/* Subtle hover actions */
+/* Keep a stable action row below the text, without shrinking the reading column. */
+.message.other .msg-actions { grid-column: 2; justify-self: start; }
+.message.proposal-msg { flex-direction: column; gap: 3px; }
+.message.self .msg-actions { align-self: flex-end; }
+.message:has(> .msg-actions) { margin-bottom: -10px; }
 .msg-actions {
-    border-radius: var(--radius-md);
-    background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
-    transition: opacity var(--duration-fast) var(--ease),
-                transform var(--duration-fast) var(--ease);
+    height: 26px;
+    gap: 2px;
+    flex-direction: row;
+    align-items: center;
+    pointer-events: none;
+    transition: opacity var(--duration-fast) var(--ease);
 }
+.message:is(:hover, :focus-within) > .msg-actions { pointer-events: auto; }
+@media (hover: none) {
+    .message > .msg-actions { opacity: 1; pointer-events: auto; }
+}
+#messages .msg-actions button {
+    position: static;
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-dim);
+    opacity: 1;
+    line-height: 1;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+}
+#messages .msg-actions svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+#messages .msg-actions button:is(:hover,:focus-visible) { background: var(--neutral-08); color: var(--text-bright); }
+#messages .msg-actions .delete-btn:is(:hover,:focus-visible) { color: var(--error-color); background: var(--danger-soft); }
+#messages .msg-actions .bubble-copy.copied { color: var(--online); }
+#messages.delete-mode .msg-actions { visibility: hidden; }
 
 .date-divider span,
 #day-float span {

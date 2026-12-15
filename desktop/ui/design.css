@@ -167,6 +167,7 @@ header#toolbar {
 #toolbar > button { flex-shrink: 0; white-space: nowrap; }
 #toolbar #workspace-toggle { padding: 0; width: 30px; color: var(--text-dim); }
 #workspace-tabs {
+    position: relative;
     display: flex;
     flex: 0 1 auto;
     gap: 3px;
@@ -188,6 +189,20 @@ header#toolbar {
     color: var(--text-dim);
     transition: background 130ms var(--ease), border-color 130ms var(--ease);
 }
+.workspace-tab:has(.tab-title:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.workspace-tab .tab-title:focus-visible { outline: none; }
+#workspace-tabs .workspace-tab.dragging {
+    z-index: 1;
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-sm);
+}
+#workspace-tabs.reordering .workspace-tab:not(.dragging) {
+    transition: transform 140ms var(--ease);
+}
 .workspace-tab:hover { background: var(--surface-hover); color: var(--text); }
 .workspace-tab.active {
     background: var(--surface);
@@ -195,13 +210,17 @@ header#toolbar {
     color: var(--text-bright);
     box-shadow: var(--shadow-sm);
 }
-#toolbar .tab-title {
+#toolbar .tab-title,
+#toolbar .tab-title:is(:hover, :active) {
     padding: 0 5px 0 9px;
     height: 28px;
     color: inherit;
     background: transparent;
+    transform: none;
+    touch-action: pan-y;
     border: none;
 }
+#toolbar .reordering .tab-title { cursor: grabbing; }
 .tab-label {
     max-width: clamp(100px, 12vw, 195px);
     white-space: nowrap;

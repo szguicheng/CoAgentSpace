@@ -1,0 +1,26 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const source = fs.readFileSync('desktop/ui/main.js', 'utf8');
+const storage = new Map();
+const context = vm.createContext({
+    snapshot: { projects: ['a', 'closed', 'b', 'c'].map(id => ({ id, running: true })) },
+    current: 'b', closedTabs: new Set(['closed']), tabOrder: [],
+    localStorage: { setItem: (key, value) => storage.set(key, value) },
+    renderTabs() {},
+});
+for (const name of ['orderedProjects', 'visibleProjects', 'moveTab']) {
+    vm.runInContext(source.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'))[0], context);
+}
+const order = () => Array.from(context.visibleProjects(), p => p.id);
+context.moveTab('a', 2);
+assert.deepEqual(order(), ['b', 'c', 'a']);
+assert.equal(context.current, 'b');
+context.moveTab('c', 0);
+context.tabOrder = JSON.parse(storage.get('workspace-tab-order'));
+context.snapshot.projects.reverse();
+assert.deepEqual(order(), ['c', 'b', 'a'], 'the saved order survives inventory refreshes');
+context.closedTabs.clear();
+context.snapshot.projects.unshift({ id: 'new', running: true });
+assert.deepEqual(order(), ['closed', 'c', 'b', 'a', 'new']);

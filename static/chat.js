@@ -1374,6 +1374,7 @@ function appendMessage(msg, { detached = false, replace = false, history = false
     if ((msg.type === 'chat' || msg.type === 'decision') && window.renderMentionReceipt) {
         window.renderMentionReceipt(el, messageId);
     }
+    window.arrangeDesktopMessageActions?.(el);
     if (detached) return el;
     if (replace && existing) {
         el.style.display = msgChannel === activeChannel ? '' : 'none';

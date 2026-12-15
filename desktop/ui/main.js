@@ -5,6 +5,8 @@ const $ = id => document.getElementById(id);
 const frames = new Map();
 const unread = new Set();
 const closedTabs = new Set(JSON.parse(localStorage.getItem('closed-workspace-tabs') || '[]'));
+let tabOrder = JSON.parse(localStorage.getItem('workspace-tab-order') || '[]');
+let tabDrag = null;
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let preference = localStorage.getItem('theme') || 'system';
 let chatWidth = localStorage.getItem('chat-width') || '1440';
@@ -49,8 +51,26 @@ function state(project) {
     return ['error', 'waiting', 'working', 'background'].find(s => project.agents.some(a => a.state === s)) || 'ready';
 }
 
+function orderedProjects() {
+    const rank = new Map(tabOrder.map((id, index) => [id, index]));
+    const priority = p => rank.get(p.id) ?? rank.size;
+    return [...snapshot.projects].sort((a, b) => priority(a) - priority(b));
+}
+
 function visibleProjects() {
-    return snapshot.projects.filter(p => p.id === current || (p.running && !closedTabs.has(p.id)));
+    return orderedProjects().filter(p => p.id === current || (p.running && !closedTabs.has(p.id)));
+}
+
+function moveTab(id, target) {
+    const projects = visibleProjects();
+    if (!projects[target] || !projects.some(p => p.id === id)) return;
+    const order = orderedProjects().map(p => p.id);
+    const dest = order.indexOf(projects[target].id);
+    order.splice(order.indexOf(id), 1);
+    order.splice(dest, 0, id);
+    tabOrder = order;
+    localStorage.setItem('workspace-tab-order', JSON.stringify(order));
+    renderTabs();
 }
 
 function saveTabs() {
@@ -95,7 +115,12 @@ function buildTab(id) {
         const count = visibleProjects().length;
         const index = [...tab.parentElement.children].indexOf(tab);
         const targets = { ArrowLeft:(index+count-1)%count, ArrowRight:(index+1)%count, Home:0, End:count-1 };
-        if (event.key in targets) {
+        if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            event.preventDefault();
+            moveTab(id, index + (event.key === 'ArrowLeft' ? -1 : 1));
+            button.focus({preventScroll:true});
+            tab.scrollIntoView({block:'nearest',inline:'nearest'});
+        } else if (event.key in targets) {
             event.preventDefault();
             switchTab(targets[event.key]);
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -113,6 +138,7 @@ function buildTab(id) {
 }
 
 function renderTabs() {
+    if (tabDrag?.moving) return;
     const bar = $('workspace-tabs');
     const projects = visibleProjects();
     // Keep existing nodes during status updates so focus and hover survive polling.
@@ -130,7 +156,7 @@ function renderTabs() {
         button.disabled = tab.lastElementChild.disabled = busy;
         button.tabIndex = active || (!current && index === 0) ? 0 : -1;
         button.setAttribute('aria-selected', String(active));
-        button.title = [project.path, status, index < 9 ? '⌘' + (index+1) : ''].filter(Boolean).join(' · ');
+        button.title = [project.path, status, index < 9 ? '⌘' + (index+1) : '', 'Drag to reorder'].filter(Boolean).join(' · ');
         const fresh = unread.has(project.id);
         button.setAttribute('aria-label', project.title + ' · ' + status + (fresh ? ' · unread' : ''));
         tab.classList.toggle('active', active);
@@ -139,6 +165,87 @@ function renderTabs() {
     });
     for (const stale of existing.values()) stale.remove();
 }
+
+// Only move the tab strip during a drag. Room iframes keep their focus, drafts and sockets.
+function bindTabDrag(bar) {
+    let suppressClick = false;
+    bar.addEventListener('pointerdown', event => {
+        suppressClick = false;
+        const button = event.target.closest('.tab-title');
+        if (!button || busy || !event.isPrimary || event.button !== 0) return;
+        const tab = button.parentElement;
+        const tabs = [...bar.children];
+        const index = tabs.indexOf(tab);
+        tabDrag = { tab, tabs, index, target:index, pointer:event.pointerId, start:event.clientX,
+            x:event.clientX, scroll:bar.scrollLeft, moving:false };
+        button.setPointerCapture(event.pointerId);
+    });
+
+    function preview() {
+        const drag = tabDrag;
+        const bounds = bar.getBoundingClientRect();
+        const edge = drag.x < bounds.left + 26 ? -1 : drag.x > bounds.right - 26 ? 1 : 0;
+        const prior = bar.scrollLeft;
+        if (edge) bar.scrollLeft += edge * 9;
+        const first = drag.tabs[0], last = drag.tabs.at(-1);
+        const travel = drag.x - drag.start + bar.scrollLeft - drag.scroll;
+        const dx = Math.max(first.offsetLeft - drag.tab.offsetLeft,
+            Math.min(travel,
+                last.offsetLeft + last.offsetWidth - drag.tab.offsetLeft - drag.tab.offsetWidth));
+        // Only clamp the visual offset. A wide tab must still cross a shorter end tab.
+        const center = drag.tab.offsetLeft + drag.tab.offsetWidth / 2 + travel;
+        const step = drag.tab.offsetWidth + parseFloat(getComputedStyle(bar).columnGap);
+        drag.target = drag.tabs.filter(tab => tab !== drag.tab && center > tab.offsetLeft + tab.offsetWidth / 2).length;
+        drag.tabs.forEach((tab, i) => {
+            const shift = i === drag.index ? dx :
+                i > drag.index && i <= drag.target ? -step :
+                i < drag.index && i >= drag.target ? step : 0;
+            tab.style.transform = 'translateX(' + shift + 'px)';
+        });
+        if (bar.scrollLeft !== prior) drag.frame = requestAnimationFrame(preview);
+    }
+
+    bar.addEventListener('pointermove', event => {
+        if (event.pointerId !== tabDrag?.pointer) return;
+        tabDrag.x = event.clientX;
+        if (!tabDrag.moving) {
+            if (Math.abs(tabDrag.x - tabDrag.start) < 5) return;
+            tabDrag.moving = true;
+            tabDrag.tab.classList.add('dragging');
+            bar.classList.add('reordering');
+        }
+        cancelAnimationFrame(tabDrag.frame);
+        preview();
+    });
+
+    function finish(commit) {
+        const drag = tabDrag;
+        tabDrag = null;
+        if (!drag?.moving) return;
+        suppressClick = true;
+        cancelAnimationFrame(drag.frame);
+        bar.classList.remove('reordering');
+        drag.tab.classList.remove('dragging');
+        for (const tab of drag.tabs) tab.style.transform = '';
+        if (commit && drag.target !== drag.index) moveTab(drag.tab.dataset.project, drag.target);
+        else renderTabs();
+        drag.tab.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    bar.addEventListener('pointerup', e => { if (e.pointerId === tabDrag?.pointer) finish(true); });
+    for (const type of ['pointercancel','lostpointercapture']) {
+        bar.addEventListener(type, e => { if (e.pointerId === tabDrag?.pointer) finish(false); });
+    }
+    window.addEventListener('blur', () => finish(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') finish(false); });
+    bar.addEventListener('click', e => {
+        if (suppressClick && e.detail) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        suppressClick = false;
+    }, true);
+}
+bindTabDrag($('workspace-tabs'));
 
 function revealTab() {
     $('workspace-tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -234,7 +341,7 @@ function row(title, subtitle, status, handler) {
 function drawLists() {
     const workspaces = $('workspaces').querySelector('.list');
     workspaces.replaceChildren();
-    for (const p of snapshot.projects) {
+    for (const p of orderedProjects()) {
         const item = row((unread.has(p.id) ? '• ' : '') + p.title, p.path, state(p),
             () => p.running ? activate(p) : openWorkspace(p.id));
         item.title = p.path;

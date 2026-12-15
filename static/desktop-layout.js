@@ -11,6 +11,33 @@
     const root = document.documentElement;
     root.classList.add('desktop-app');
 
+    // Reuse the room's buttons, including their reply, quote and delete handlers.
+    const actions = [
+        ['.reply-btn:not(.quote-btn)', 'Reply', 'M10 5 3 12l7 7v-4c6 0 9 1 11 5 0-7-3-11-11-11Z'],
+        ['.quote-btn', 'Quote', 'M3 5h7v8c0 3-2 5-6 6v-3q3-1 3-4H3ZM14 5h7v8c0 3-2 5-6 6v-3q3-1 3-4h-4Z'],
+        ['.bubble-copy', 'Copy message'],
+        ['.convert-job-pill', 'Convert to job', 'M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5'],
+        ['.delete-btn', 'Delete', 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'],
+    ];
+    function arrangeMessageActions(message) {
+        const row = message.querySelector(':scope > .msg-actions');
+        if (!row || row.hasAttribute('role')) return;
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', 'Message actions');
+        for (const [selector, label, path] of actions) {
+            const button = row.querySelector(selector) || message.querySelector(':scope > .chat-bubble > ' + selector);
+            if (!button) continue;
+            button.type = 'button';
+            button.title = label;
+            button.setAttribute('aria-label', label);
+            if (path) {
+                button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
+            }
+            row.append(button);
+        }
+    }
+    window.arrangeDesktopMessageActions = arrangeMessageActions;
+
     function mountUnifiedHeader() {
         const heading = document.getElementById('workspace-heading');
         const agentBar = document.getElementById('agent-bar');
@@ -133,6 +160,7 @@
     }
 
     function boot() {
+        document.querySelectorAll('#messages .message').forEach(arrangeMessageActions);
         document.getElementById('help-btn')?.remove();
         window.confirmClearChat = confirmClearChat;
         mountUnifiedHeader();
