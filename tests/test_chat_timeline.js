@@ -52,3 +52,26 @@ for (const atBottom of [true, false]) {
     assert.deepEqual(steps, atBottom ? ['render', 'instant'] : [],
         'history opens at the tail synchronously and reconnect preserves a reader’s position');
 }
+
+const wheel = source.slice(source.indexOf('let timelineWheelFrame'), source.indexOf('function hasNestedTimelineScrollArea'));
+let frame;
+const scroll = vm.createContext({
+    requestAnimationFrame(step) { frame = step; return 1; },
+    cancelAnimationFrame() { frame = null; },
+});
+vm.runInContext(wheel, scroll);
+const pane = {
+    scrollTop: 500, scrollHeight: 800, clientHeight: 300,
+    scrollTo({top}) { this.scrollTop = Math.round(top); },
+};
+assert.equal(scroll.animateTimelineWheel(pane, 120), false, 'no animation beyond the bottom');
+scroll.animateTimelineWheel(pane, -120);
+frame(16);
+assert.ok(pane.scrollTop < 500 && pane.scrollTop > 380, 'wheel movement is eased');
+scroll.animateTimelineWheel(pane, -120);
+for (let now = 32; frame && now < 1000; now += 16) frame(now);
+assert.equal(pane.scrollTop, 260, 'rapid wheel steps accumulate');
+assert.equal(frame, null);
+scroll.animateTimelineWheel(pane, 100);
+scroll.stopTimelineWheelScroll();
+assert.equal(frame, null, 'manual interruption cancels momentum');

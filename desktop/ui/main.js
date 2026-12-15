@@ -300,8 +300,43 @@ function toggle(id) {
     }
 }
 
+window.bindDesktopMenu(event => {
+    if ($('confirm-agent').open) return [{label:'Cancel', key:'Esc', run:()=>$('confirm-agent').close('cancel')}];
+    const tab = event.target.closest('.workspace-tab');
+    if (tab) {
+        const id = tab.dataset.project;
+        const tabs = visibleProjects();
+        const index = tabs.findIndex(p => p.id === id);
+        const move = step => {
+            moveTab(id, index + step);
+            tab.scrollIntoView({block:'nearest',inline:'nearest'});
+        };
+        return [
+            {label:'Move tab left', key:'⌥←', disabled:busy || index <= 0, run:()=>move(-1)},
+            {label:'Move tab right', key:'⌥→', disabled:busy || index === tabs.length-1, run:()=>move(1)},
+            {label:'Copy workspace path', async run() {
+                try { await navigator.clipboard.writeText(room(id).path); }
+                catch { toast('Could not copy this workspace path.', false, 'error'); }
+            }},
+            null,
+            {label:'Close tab', disabled:busy, run:()=>closeTab(id)},
+        ];
+    }
+    return [
+        {label:'All workspaces', key:'⌘K', disabled:busy, run:()=>toggle('workspaces')},
+        {label:'Open folder…', key:'⌘O', disabled:busy, run:()=>openWorkspace(null)},
+        {label:'New agent…', disabled:$('new-agent').disabled, run:()=>toggle('providers')},
+        null,
+        {label:'Switch to ' + (document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') + ' mode',
+            run:()=>$('theme-toggle').click()},
+    ];
+});
+
 for (const button of document.querySelectorAll('[aria-controls]')) button.onclick = () => toggle(button.getAttribute('aria-controls'));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.panel, [aria-controls]')) closePanels(); });
+document.addEventListener('pointerdown', e => {
+    post(frames.get(current), {type:'dismiss-menu'});
+    if (!e.target.closest('.panel, [aria-controls]')) closePanels();
+});
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
         if (!$('confirm-agent').open) closePanels();
@@ -518,7 +553,10 @@ window.addEventListener('message',event => {
     const frame = frames.get(current);
     if (!frame || frame.contentWindow !== event.source || event.origin !== new URL(frame.src).origin) return;
     const msg = event.data;
-    if (msg?.type === 'dismiss') closePanels();
+    if (msg?.type === 'dismiss') {
+        closePanels();
+        window.closeDesktopMenu();
+    }
     if (msg?.type === 'workspaces') toggle('workspaces');
     if (msg?.type === 'workspace-tab' && Number.isInteger(msg.index)) switchTab(msg.index);
     if (msg?.type === 'ready') {

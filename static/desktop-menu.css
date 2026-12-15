@@ -1,0 +1,46 @@
+.desktop-menu {
+    position: fixed;
+    z-index: 20000;
+    box-sizing: border-box;
+    padding: 5px;
+    min-width: min(206px, 95vw);
+    max-width: calc(100vw - 12px);
+    max-height: calc(100dvh - 12px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface, var(--bg-elevated));
+    color: var(--text);
+    box-shadow: var(--shadow-panel, var(--shadow-lg));
+    user-select: none;
+    -webkit-user-select: none;
+    font: 13px/1.35 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+.desktop-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 29px;
+    padding: 5px 10px;
+    gap: 22px;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 90ms ease;
+}
+.desktop-menu kbd { font: inherit; font-size: 12px; color: var(--text-dim); }
+.desktop-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--border); }
+.desktop-menu button:disabled { cursor: default; opacity: .45; }
+.desktop-menu button.danger { color: var(--error-color, var(--dot-error)); }
+.desktop-menu button:enabled:is(:hover, :focus-visible) { background: var(--accent-soft); outline: none; }
+.desktop-menu button.danger:enabled:is(:hover, :focus-visible) { background: var(--danger-soft, var(--accent-soft)); }
+@media (prefers-reduced-motion: no-preference) {
+    .desktop-menu { animation: menu-appear 110ms ease-out; }
+    @keyframes menu-appear { from { opacity: 0; translate: 0 -2px; } }
+}

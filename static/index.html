@@ -7,18 +7,20 @@
     <script src="/static/theme.js?v=3"></script>
     <link rel="stylesheet" href="/static/style.css?v=269">
     <link rel="stylesheet" href="/static/sessions.css?v=225">
-    <link rel="stylesheet" href="/static/jobs.css?v=233">
+    <link rel="stylesheet" href="/static/jobs.css?v=234">
     <link rel="stylesheet" href="/static/message-search.css?v=3">
     <link rel="stylesheet" href="/static/settings.css?v=3">
     <script>
         if (window.parent !== window && new URLSearchParams(location.search).get('desktop') === '1') {
-            const css = document.createElement('link');
-            css.rel = 'stylesheet';
-            css.href = '/static/desktop.css?v=5';
-            document.head.append(css);
-            for (const name of ['desktop-host', 'desktop-layout']) {
+            for (const name of ['desktop', 'desktop-menu']) {
+                const css = document.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = '/static/' + name + '.css?v=6';
+                document.head.append(css);
+            }
+            for (const name of ['desktop-host', 'desktop-layout', 'desktop-menu', 'desktop-room-menu']) {
                 const script = document.createElement('script');
-                script.src = '/static/' + name + '.js?v=5';
+                script.src = '/static/' + name + '.js?v=6';
                 script.async = false;
                 document.head.append(script);
             }
@@ -393,11 +395,11 @@
     <script src="/static/mention-receipts.js?v=1"></script>
     <script src="/static/markdown.js?v=2"></script>
     <script src="/static/sessions.js?v=227"></script>
-    <script src="/static/jobs.js?v=233"></script>
+    <script src="/static/jobs.js?v=234"></script>
     <script src="/static/channels.js?v=232"></script>
     <script src="/static/rules-panel.js?v=231"></script>
     <script src="/static/workspace.js?v=5"></script>
-    <script src="/static/chat.js?v=300"></script>
+    <script src="/static/chat.js?v=301"></script>
     <script src="/static/message-search.js?v=3"></script>
     <script src="/static/terminal.js?v=14"></script>
 </body>

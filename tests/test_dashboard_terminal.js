@@ -49,6 +49,9 @@ const scrollToBottom = fs.readFileSync('static/chat.js', 'utf8').match(
 )[0];
 const scrollContext = {
     document: { getElementById: () => timeline, querySelectorAll: () => [] },
+    isDesktopRoom: () => true,
+    timelineReducedMotion: { matches: false },
+    stopTimelineWheelScroll() {},
     activeChannel: 'general',
     timelineMessageIds: () => [],
     unreadCount: 2,
@@ -59,6 +62,9 @@ vm.runInNewContext(scrollToBottom, scrollContext);
 scrollContext.scrollToBottom(true);
 scrollContext.scrollToBottom();
 assert.deepEqual(scrollBehaviors, [['auto', 900], ['', 900]]);
+scrollContext.timelineReducedMotion.matches = true;
+scrollContext.scrollToBottom();
+assert.deepEqual(scrollBehaviors.at(-1), ['auto', 900], 'reduce motion skips smooth follow');
 
 const sockets = [];
 context.location = { protocol: 'http:', host: '127.0.0.1:8300' };

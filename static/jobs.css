@@ -334,52 +334,42 @@
 
 .job-delete-action:hover { border-color: var(--error-color); background: var(--danger-soft); }
 
-/* --- Ghost cards (Empty state onboarding) --- */
-
+/* One-line action when the workspace has no jobs. */
 .sb-ghost-card {
-    border: var(--sb-card-border-width) dashed var(--border);
-    border-radius: var(--sb-card-radius);
-    padding: var(--sb-padding);
-    margin: 4px 16px; /* Match sidebar padding */
-    cursor: pointer;
-    transition: border-color var(--sb-motion-fast), transform var(--sb-motion-fast);
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    user-select: none;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    margin: 2px 6px;
+    padding: 0 8px;
+    background: transparent;
+    color: var(--text);
+    border: 1px dashed var(--border-strong);
+    border-radius: 8px;
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 130ms ease, border-color 130ms ease;
 }
 
-.sb-ghost-card:hover {
+.sb-ghost-card:is(:hover, :focus-visible) {
+    background: var(--accent-soft);
     border-color: var(--accent);
-    transform: translateY(-1px);
-}
-
-.sb-ghost-card:active {
-    transform: translateY(0);
 }
 
 .sb-ghost-title {
-    font-size: var(--sb-title-fs);
-    font-weight: var(--sb-title-fw);
-    color: var(--text);
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
 }
 
 .sb-ghost-title::before {
     content: '+';
     font-size: 16px;
-    font-weight: 400;
     color: var(--accent);
 }
-
-.sb-ghost-meta {
-    font-size: var(--sb-meta-fs);
-    color: var(--text-dim);
-    line-height: var(--sb-meta-lh);
-}
-
 
 /* --- Job conversation view --- */
 

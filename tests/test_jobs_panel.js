@@ -262,6 +262,8 @@ function testJobListKeepsClosedJobsBehindAnExpandableCount() {
     vm.runInContext('jobsData = [];', context);
     context.renderJobsList();
     assert.match(list.innerHTML, /^<button class="sb-ghost-card"[^>]*onclick="showCreateJob\(\)">/);
+    assert.match(list.innerHTML, />New job<\/span>/);
+    assert.doesNotMatch(list.innerHTML, /sb-ghost-meta|Create your first job/);
     assert.doesNotMatch(list.innerHTML, /jobs-section|To Do|Active/);
     const ghostStyle = fs.readFileSync('static/jobs.css', 'utf8').match(/\.sb-ghost-card\s*\{[^}]*\}/)?.[0];
     assert.ok(ghostStyle);

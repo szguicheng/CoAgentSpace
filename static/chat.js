@@ -25,6 +25,9 @@ let reconnectWasAtBottom = true;
 let pendingAttachments = [];
 let uploadsInFlight = 0;
 let autoScroll = true;
+let followScrollTarget = null;
+let manualScrollIntent = false;
+const timelineReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let reconnectTimer = null;
 let username = 'user';
 let agentConfig = {};  // { name: { color, label } } — registered instances (used for pills)
@@ -1003,6 +1006,8 @@ async function renderTimelineWindow(channel, startIndex, anchor = null) {
     const id = anchor.dataset.id;
     const top = anchor.getBoundingClientRect().top;
     autoScroll = false;
+    followScrollTarget = null;
+    stopTimelineWheelScroll();
     render();
     const restored = document.querySelector(`.message[data-id="${id}"]`);
     if (restored) timeline.scrollBy({ top: restored.getBoundingClientRect().top - top, behavior: 'instant' });
@@ -1387,6 +1392,11 @@ function appendMessage(msg, { detached = false, replace = false, history = false
         el.style.display = 'none';
     }
 
+    // Trimming a full window removes height above the viewport. Keep the last
+    // message anchored so equally sized incoming messages still scroll into view.
+    const anchor = live && visibleChannel && isDesktopRoom() && priorIds.length > timelineDomLimit
+        ? document.querySelector(`.message[data-id="${previousLatestId}"]`) : null;
+    const anchorTop = anchor?.getBoundingClientRect().top;
     container.appendChild(el);
 
     // Collapse consecutive job_created messages into a group
@@ -1396,9 +1406,16 @@ function appendMessage(msg, { detached = false, replace = false, history = false
     trimTimelineWindow(msgChannel);
 
     if (!visibleChannel || !live) return;
+    if (anchor?.isConnected) {
+        const drift = anchor.getBoundingClientRect().top - anchorTop;
+        if (drift) {
+            document.getElementById('timeline').scrollBy({ top: drift, behavior: 'instant' });
+            if (timelineWheelFrame) timelineWheelTarget += drift;
+        }
+    }
 
     if (autoScroll) {
-        scrollToBottom(!soundEnabled);
+        scrollToBottom();
     } else {
         unreadCount++;
         updateScrollAnchor();
@@ -1455,8 +1472,61 @@ function getColor(sender) {
     return 'var(--user-color)';
 }
 
+function isDesktopRoom() {
+    return document.documentElement.classList.contains('desktop-app');
+}
+
+let timelineWheelFrame = 0;
+let timelineWheelTarget = 0;
+let timelineWheelTime = 0;
+
+function stopTimelineWheelScroll() {
+    if (timelineWheelFrame) cancelAnimationFrame(timelineWheelFrame);
+    timelineWheelFrame = 0;
+    timelineWheelTime = 0;
+}
+
+function animateTimelineWheel(timeline, delta) {
+    if (!timelineWheelFrame) timelineWheelTarget = timeline.scrollTop;
+    const max = Math.max(0, timeline.scrollHeight - timeline.clientHeight);
+    const nextTarget = Math.max(0, Math.min(max, timelineWheelTarget + delta));
+    if (Math.abs(nextTarget - timelineWheelTarget) < 1) return !!timelineWheelFrame;
+    timelineWheelTarget = nextTarget;
+    const step = now => {
+        const elapsed = timelineWheelTime ? Math.min(32, now - timelineWheelTime) : 16;
+        timelineWheelTime = now;
+        const top = timeline.scrollTop;
+        const distance = timelineWheelTarget - top;
+        const next = top + distance * (1 - Math.exp(-elapsed / 72));
+        if (Math.abs(distance) < 1 || Math.abs(next - top) < 0.8) {
+            timeline.scrollTo({top: timelineWheelTarget, behavior: 'instant'});
+            stopTimelineWheelScroll();
+            return;
+        }
+        timeline.scrollTo({top: next, behavior: 'instant'});
+        if (timeline.scrollTop === top) return stopTimelineWheelScroll();
+        timelineWheelFrame = requestAnimationFrame(step);
+    };
+    if (!timelineWheelFrame) timelineWheelFrame = requestAnimationFrame(step);
+    return true;
+}
+
+function hasNestedTimelineScrollArea(target, timeline) {
+    let element = target instanceof Element ? target : target?.parentElement;
+    while (element && element !== timeline) {
+        const overflowY = getComputedStyle(element).overflowY;
+        if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+            element.scrollHeight > element.clientHeight + 1) return true;
+        element = element.parentElement;
+    }
+    return false;
+}
+
 function scrollToBottom(instant = false) {
     const timeline = document.getElementById('timeline');
+    const desktop = isDesktopRoom();
+    const jumpInstant = instant || (desktop && timelineReducedMotion.matches);
+    stopTimelineWheelScroll();
     const ids = timelineMessageIds(activeChannel);
     const visible = [...document.querySelectorAll('.message[data-id][data-channel]')]
         .filter(message => message.dataset.channel === activeChannel);
@@ -1466,9 +1536,15 @@ function scrollToBottom(instant = false) {
         renderTimelineWindow(activeChannel, latestStart);
     }
     const oldScrollBehavior = timeline.style.scrollBehavior;
-    if (instant) timeline.style.scrollBehavior = 'auto';
+    if (jumpInstant) timeline.style.scrollBehavior = 'auto';
     timeline.scrollTop = timeline.scrollHeight;
-    if (instant) timeline.style.scrollBehavior = oldScrollBehavior;
+    if (jumpInstant) timeline.style.scrollBehavior = oldScrollBehavior;
+    if (desktop) {
+        autoScroll = true;
+        manualScrollIntent = false;
+        const bottom = timeline.scrollHeight - timeline.clientHeight;
+        followScrollTarget = !jumpInstant && bottom - timeline.scrollTop > 2 ? bottom : null;
+    }
     unreadCount = 0;
     updateDocumentTitle();
     updateScrollAnchor();
@@ -1480,6 +1556,9 @@ function restoreChannelTimeline(position) {
     const timeline = document.getElementById('timeline');
     const hiddenUnread = channelUnread[activeChannel] || 0;
     delete channelUnread[activeChannel];
+    stopTimelineWheelScroll();
+    followScrollTarget = null;
+    manualScrollIntent = false;
     autoScroll = position.atBottom;
     if (autoScroll) {
         scrollToBottom(true);
@@ -3299,11 +3378,72 @@ function clearAttachments() {
 function setupScroll() {
     const timeline = document.getElementById('timeline');
     const messages = document.getElementById('messages');
+    let continuousWheelUntil = 0;
+    timeline.addEventListener('pointerdown', () => {
+        stopTimelineWheelScroll();
+        followScrollTarget = null;
+    });
+
+    timeline.addEventListener('wheel', event => {
+        if (!isDesktopRoom() || !event.deltaY || event.ctrlKey || event.shiftKey || !event.cancelable) return;
+        if (timeline.scrollHeight <= timeline.clientHeight || hasNestedTimelineScrollArea(event.target, timeline)) {
+            stopTimelineWheelScroll();
+            return;
+        }
+
+        if (event.deltaY < 0) {
+            manualScrollIntent = true;
+            if (autoScroll || followScrollTarget !== null) {
+                autoScroll = false;
+                followScrollTarget = null;
+                timeline.scrollTo({ top: timeline.scrollTop, behavior: 'instant' });
+            }
+        } else {
+            manualScrollIntent = false;
+        }
+
+        const magnitude = Math.abs(event.deltaY);
+        const steppedWheel = event.deltaMode !== 0 || (
+            magnitude >= 40 && Number.isInteger(event.deltaY) &&
+            magnitude % 20 === 0 && Math.abs(event.deltaX) < 1 &&
+            event.timeStamp >= continuousWheelUntil
+        );
+        if (!steppedWheel) {
+            if (magnitude < 40 || !Number.isInteger(event.deltaY)) continuousWheelUntil = event.timeStamp + 180;
+            stopTimelineWheelScroll();
+            return;
+        }
+
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed) {
+            stopTimelineWheelScroll();
+            return;
+        }
+        const delta = event.deltaMode === 1 ? event.deltaY * 48
+            : event.deltaMode === 2 ? event.deltaY * timeline.clientHeight
+            : event.deltaY;
+        if (timelineReducedMotion.matches) {
+            // A queued native wheel animation can overwrite an immediate jump to latest.
+            stopTimelineWheelScroll();
+            timeline.scrollBy({top: delta, behavior: 'instant'});
+            event.preventDefault();
+        } else if (animateTimelineWheel(timeline, delta)) {
+            event.preventDefault();
+        }
+    }, { passive: false });
 
     timeline.addEventListener('scroll', () => {
         if (!isChannelTimelineVisible(activeChannel)) return;
         const distFromBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight;
-        autoScroll = distFromBottom < 60;
+        if (distFromBottom <= 1) manualScrollIntent = false;
+        if (manualScrollIntent) {
+            autoScroll = false;
+        } else if (followScrollTarget !== null && distFromBottom > 2) {
+            autoScroll = true;
+        } else {
+            autoScroll = distFromBottom < 60;
+            if (distFromBottom <= 2) followScrollTarget = null;
+        }
 
         if (autoScroll) {
             unreadCount = 0;
@@ -3318,14 +3458,15 @@ function setupScroll() {
         updateDocumentTitle();
         updateScrollAnchor();
         dayFloatOnScroll();
-        if (timeline.scrollTop < 80) void loadTimelinePage('older');
+        if (timeline.scrollTop < 80 && (!isDesktopRoom() || !autoScroll)) void loadTimelinePage('older');
     });
 
     // Keep pinned to bottom when content changes (e.g. images load)
     const resizeObserver = new ResizeObserver(() => {
         if (!isChannelTimelineVisible(activeChannel)) return;
         if (autoScroll && historyReplayComplete) {
-            scrollToBottom(true);
+            if (followScrollTarget === null) scrollToBottom(true);
+            else if (timeline.scrollHeight - timeline.clientHeight !== followScrollTarget) scrollToBottom();
         } else {
             repositionScrollAnchor();
         }

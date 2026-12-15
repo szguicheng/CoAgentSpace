@@ -212,6 +212,7 @@ header#toolbar {
 }
 #toolbar .tab-title,
 #toolbar .tab-title:is(:hover, :active) {
+    -webkit-user-select: none;
     padding: 0 5px 0 9px;
     height: 28px;
     color: inherit;

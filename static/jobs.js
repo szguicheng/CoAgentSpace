@@ -372,7 +372,7 @@ function renderJobsList() {
 
     if (jobs.length === 0) {
         list.innerHTML = form ? '' :
-            '<button class="sb-ghost-card" type="button" onclick="showCreateJob()"><span class="sb-ghost-title">Create your first job</span><span class="sb-ghost-meta">Track a task with its own conversation.</span></button>';
+            '<button class="sb-ghost-card" type="button" onclick="showCreateJob()"><span class="sb-ghost-title">New job</span></button>';
     } else {
         list.innerHTML = (open.length
             ? '<section class="jobs-section"><h3 class="jobs-section-label">To Do <span>' + open.length + '</span></h3>' +
@@ -974,7 +974,12 @@ function handleJobEvent(action, data) {
         if (isViewingThis) {
             appendJobMessage(data.message);
             const container = document.getElementById('jobs-conv-messages');
-            if (container) container.scrollTop = container.scrollHeight;
+            if (container && document.documentElement?.classList.contains('desktop-app') &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                container.scrollTo({top: container.scrollHeight, behavior: 'smooth'});
+            } else if (container) {
+                container.scrollTop = container.scrollHeight;
+            }
             markJobRead(data.job_id);
         } else if (!isSelfMessage) {
             jobUnread[data.job_id] = (jobUnread[data.job_id] || 0) + 1;

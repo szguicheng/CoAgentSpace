@@ -76,6 +76,7 @@
             if (e.data?.type === 'terminal' && window.agentConfig?.[e.data.name]) {
                 window.openTerminalPanel(e.data.name, {focus:true});
             }
+            if (e.data?.type === 'dismiss-menu' || e.data?.type === 'hidden') window.closeDesktopMenu?.();
             if (e.data?.type === 'hidden') window.setTerminalSuspended?.(true);
             if (e.data?.type === 'visible') {
                 window.setTerminalSuspended?.(false);
