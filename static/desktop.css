@@ -371,7 +371,8 @@ textarea {
     justify-content: flex-end;
     overflow-x: auto;
     scrollbar-width: none;
-    padding: 2px 0;
+    padding: 6px 0;
+    margin: -4px 0;
 }
 
 .desktop-header-agents::-webkit-scrollbar {
@@ -382,7 +383,8 @@ textarea {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 5px;
+    padding: 10px;
+    margin-block: -5px;
     flex-wrap: nowrap;
 }
 
@@ -405,7 +407,8 @@ textarea {
     flex: none;
     height: 34px;
     border: 1px solid var(--border);
-    border-radius: 18px;
+    border-radius: 999px;
+    isolation: isolate;
     background: var(--bg-msg);
     box-shadow: var(--shadow-sm);
 }
@@ -439,31 +442,76 @@ textarea {
 .agent-control:has([data-status="Background"]) { --signal: #367fce; }
 .agent-control:has([data-status="Waiting for you"]) { --signal: var(--warning); }
 .agent-control:has([data-status="Error"]) { --signal: var(--danger); }
+.agent-control > :is(.status-pill, .agent-settings) {
+    position: relative;
+    z-index: 2;
+}
 .agent-control:has([data-status="Working"]) {
     --signal: var(--online);
-    background: color-mix(in srgb, var(--online) 6%, var(--bg-msg));
-    border-color: color-mix(in srgb, var(--online) 52%, var(--border));
-    box-shadow: 0 0 7px color-mix(in srgb, var(--online) 23%, transparent);
+    --orbit-core: #46b884;
+    --orbit-tip: #a7f3d0;
+    --aura-opacity: .55;
+    background: transparent;
+    border-color: transparent;
 }
-.agent-orbit { display: none; pointer-events: none; }
-[data-status="Working"] ~ .agent-orbit {
-    display: block;
+:root[data-theme="light"] .agent-control {
+    --orbit-core: #16a36a;
+    --orbit-tip: #6ee7b7;
+    --aura-opacity: .42;
+}
+.agent-orbit, .agent-orbit-aura {
+    display: none;
+    pointer-events: none;
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+}
+[data-status="Working"] ~ :is(.agent-orbit, .agent-orbit-aura) { display: block; }
+.agent-orbit {
+    z-index: 1;
+    background: color-mix(in srgb, var(--online) 24%, var(--border));
+}
+.agent-orbit::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--online) 5%, var(--bg-msg));
+}
+/* Clip the moving gradient before blurring so the glow extends beyond the rim. */
+.agent-orbit-aura {
+    filter: blur(5px);
+    opacity: var(--aura-opacity);
+}
+.agent-orbit-aura > span {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    fill: none;
-    stroke: #19bb70;
-    stroke-width: 2.5;
-    stroke-linecap: round;
-    stroke-dasharray: 23 77;
-    filter: drop-shadow(0 0 2px #21cd7c);
+    border-radius: inherit;
 }
-.agent-orbit rect { animation: agent-orbit 2s linear infinite; }
-@keyframes agent-orbit { to { stroke-dashoffset: -100; } }
+.agent-orbit, .agent-orbit-aura > span {
+    overflow: hidden;
+    clip-path: inset(0 round 999px);
+}
+.agent-orbit::before, .agent-orbit-aura > span::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 150%;
+    aspect-ratio: 1;
+    background: conic-gradient(transparent 215deg,
+        color-mix(in srgb, var(--online) 18%, transparent) 258deg,
+        var(--online) 312deg, var(--orbit-core) 345deg,
+        var(--orbit-tip) 354deg, transparent 360deg);
+    animation: agent-orbit-spin 2.8s linear infinite;
+}
+@keyframes agent-orbit-spin {
+    from { transform: translate(-50%, -50%) scaleY(.45) rotate(0deg); }
+    to { transform: translate(-50%, -50%) scaleY(.45) rotate(360deg); }
+}
 @media (prefers-reduced-motion: reduce) {
-    .agent-orbit rect { animation: none; stroke-dasharray: none; }
+    .agent-orbit::before, .agent-orbit-aura > span::before { content: none; }
+    .agent-orbit { background: var(--online); }
 }
 .agent-settings, .agent-settings-close {
     background: transparent;
@@ -481,6 +529,10 @@ textarea {
 .agent-settings:hover, .agent-settings-close:hover, .agent-control .status-pill:not(.offline):hover {
     background: var(--bg-msg-hover);
     color: var(--text);
+}
+#agent-status .status-pill[data-status="Working"]:hover,
+[data-status="Working"] + .agent-settings:hover {
+    background: color-mix(in srgb, var(--online) 10%, transparent);
 }
 #agent-status .status-pill[data-status]:focus-visible, .agent-settings:focus-visible {
     outline: 2px solid var(--accent);

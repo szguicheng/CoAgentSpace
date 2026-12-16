@@ -1955,7 +1955,9 @@ function buildStatusPills() {
             settings.innerHTML = '<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>';
             settings.addEventListener('click', openSettings);
             group.append(pill, settings);
-            group.insertAdjacentHTML('beforeend', '<svg class="agent-orbit" aria-hidden="true"><rect width="100%" height="100%" rx="16" pathLength="100"/></svg>');
+            group.insertAdjacentHTML('beforeend',
+                '<span class="agent-orbit-aura" aria-hidden="true"><span></span></span>' +
+                '<span class="agent-orbit" aria-hidden="true"></span>');
             container.append(group);
         } else {
             container.append(pill);
