@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0 (2026-12-16)
+
+### What's new
+
+- **Workspace activity at a glance.** A green dot marks foreground work. A blue dot means only background tasks are running. Idle tabs show no dot and leave no empty space.
+- **Agent settings in one click.** Click the sliders beside an agent’s name to change Role, Model, or Effort. Click the name to open the terminal. Unsupported effort controls are dimmed. Expand Rename & color to personalize an agent.
+- **More room for chat.** The single-row header is now 44 pixels tall. Agent names keep their chosen colors, and repeated default labels are gone. A tapered green glow follows the edge of a working agent’s button at a steady speed. Turn on Reduce Motion in macOS to use a static outline.
+- **Quieter notifications.** Desktop banners only announce new chat and decision messages from agents. Status changes and scheduled dispatches no longer trigger banners. Unread counts and on-screen status indicators still work.
+
+### Antigravity
+
+Each project launches Antigravity in its own working directory. CoAgentSpace no longer appends the workspace path to every prompt. Project-specific MCP settings, roles, and rules are unchanged.
+
+### Upgrading from 1.0.0
+
+On an Apple Silicon Mac running macOS 13 or later, choose Check for Updates… from the menu bar icon or download CoAgentSpace-macOS-arm64.zip. Quit CoAgentSpace, unzip the download, replace CoAgentSpace.app in Applications, and reopen it.
+
+If you use a linked CoAgentSpace CLI checkout, update it too. Restart existing Antigravity instances after their current tasks finish to pick up the prompt change.
+
 ## 1.0.0 (2026-12-16)
 
 ### What's new
