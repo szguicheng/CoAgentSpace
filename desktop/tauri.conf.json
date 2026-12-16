@@ -1,6 +1,6 @@
 {
   "productName": "CoAgentSpace",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "identifier": "com.szguicheng.coagentspace",
   "build": { "frontendDist": "ui" },
   "app": {
