@@ -527,6 +527,19 @@ class RetryWrapperTests(unittest.TestCase):
                 ["second"],
             )
 
+    def test_codex_pastes_prompt_before_enter_without_accepting_file_completion(self):
+        with patch("wrapper_unix.time.sleep"), patch(
+            "wrapper_unix.subprocess.run", return_value=SimpleNamespace(returncode=0)
+        ) as run:
+            for agent, text, expected in [
+                ("codex", "请确认 @codex", "\x1b[200~请确认 @codex \x1b[201~"),
+                ("codex", "/model", "/model"), ("codex", "", ""),
+                ("claude", "请确认 @codex", "请确认 @codex"),
+            ]:
+                run.reset_mock()
+                inject(text, tmux_session="room-codex-2", agent=agent)
+                self.assertEqual([call.args[0][-1] for call in run.call_args_list], [expected, "Enter"])
+
     def test_tmux_injection_checks_both_command_results(self):
         with patch("wrapper_unix.time.sleep"):
             with patch("wrapper_unix.subprocess.run", return_value=SimpleNamespace(returncode=1)) as run:

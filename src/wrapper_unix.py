@@ -248,12 +248,13 @@ def _check_tmux():
     sys.exit(1)
 
 
-def inject(text: str, *, tmux_session: str, delay: float = 0.3):
+def inject(text: str, *, tmux_session: str, delay: float = 0.3, agent: str = ""):
     """Send text + Enter to a tmux session via send-keys."""
-    # Use -l to send text literally (avoids misinterpreting as key names),
-    # then send Enter as a separate key press
+    if agent == "codex" and text and not text.startswith("/"):
+        # End the paste before Enter and close any trailing @file completion with a space.
+        text = f"\x1b[200~{text} \x1b[201~"
     result = subprocess.run(
-        ["tmux", "send-keys", "-t", f"={tmux_session}:", "-l", text],
+        ["tmux", "send-keys", "-t", f"={tmux_session}:", "-l", "--", text],
         capture_output=True,
     )
     if result.returncode:
@@ -392,7 +393,7 @@ def run_agent(
     abs_cwd = str(Path(cwd).resolve())
 
     # Wire up injection with the tmux session name
-    inject_fn = lambda text: inject(text, tmux_session=session_name, delay=inject_delay)
+    inject_fn = lambda text: inject(text, tmux_session=session_name, delay=inject_delay, agent=agent)
     start_watcher(inject_fn)
 
     print(f"  Using tmux session: {session_name}", flush=True)

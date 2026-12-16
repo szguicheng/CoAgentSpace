@@ -754,7 +754,7 @@ textarea {
     padding: 6px 12px 6px 15px;
 }
 
-#input:placeholder-shown { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#input:placeholder-shown { text-overflow: ellipsis; overflow: hidden; }
 
 /* Leave space for a writable composer when dragging the terminal divider. */
 @media (min-width: 900px) {
@@ -764,6 +764,7 @@ textarea {
 }
 #input::placeholder {
     color: var(--text-dim);
+    white-space: nowrap;
 }
 
 #composer-toolbar {

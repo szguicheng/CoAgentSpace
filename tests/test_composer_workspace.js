@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync('static/index.html', 'utf8');
 const chat = fs.readFileSync('static/chat.js', 'utf8');
 const css = fs.readFileSync('static/style.css', 'utf8');
+const desktopCss = fs.readFileSync('static/desktop.css', 'utf8');
 
 assert.match(html, /id="composer-box"/);
 assert.match(html, /class="composer-recipient-label">To:/);
@@ -20,6 +21,8 @@ assert.match(css, /#input-row\s*\{[^}]*flex-direction:\s*column/s);
 assert.match(css, /\.mention-toggle\s*\{[^}]*border:\s*1px dashed/s);
 assert.match(css, /\.mention-toggle\.active\s*\{[^}]*border:\s*1px solid/s);
 assert.match(css, /#composer-toolbar\s*\{[^}]*flex-wrap:\s*wrap/s);
+assert.doesNotMatch(desktopCss, /#input:placeholder-shown\s*\{[^}]*white-space:\s*nowrap/s);
+assert.match(desktopCss, /#input::placeholder\s*\{[^}]*white-space:\s*nowrap/s);
 
 const getPlaceholder = chat.match(/function getChannelComposerPlaceholder\(\) \{[\s\S]*?\n\}/)?.[0];
 const updatePlaceholder = chat.match(/function updateChannelComposerPlaceholder\(\) \{[\s\S]*?\n\}/)?.[0];
