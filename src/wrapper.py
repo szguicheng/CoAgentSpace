@@ -598,7 +598,7 @@ def _report_trigger_error(server_port, agent_name, retry_id, error_hint, token):
 
 def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = False, trigger_flag=None,
                    server_port: int = 8300, agent_name: str = "", get_token_fn=None,
-                   refresh_interval: int = 10, workspace_dir: str = "", retry_state=None,
+                   refresh_interval: int = 10, retry_state=None,
                    capture_fn=None):
     """Poll queue file and inject an MCP read task when triggered."""
     first_mention = True
@@ -714,8 +714,6 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
                         last_rules_epoch = rules_data["epoch"]
                         _report_rule_sync(server_port, current_name, rules_data["epoch"], _token)
 
-                if workspace_dir:
-                    prompt += f"\n\nWORKSPACE: {workspace_dir}"
                 if first_mention and is_multi_instance:
                     prompt += _IDENTITY_HINT
                     first_mention = False
@@ -1111,7 +1109,6 @@ def main():
     }
     _watcher_retry_state = None if sys.platform == "win32" else _retry_state
     _refresh_interval = 10  # default; overridden per-trigger by server settings
-    _workspace_hint = str(project_dir) if agent == "antigravity" else ""
 
     def start_watcher(inject_fn):
         nonlocal _watcher_inject_fn, _watcher_thread
@@ -1122,7 +1119,7 @@ def main():
             kwargs={"is_multi_instance": _is_multi_instance, "trigger_flag": _trigger_flag,
                     "server_port": server_port, "agent_name": assigned_name,
                     "get_token_fn": get_token, "refresh_interval": _refresh_interval,
-                    "workspace_dir": _workspace_hint, "retry_state": _watcher_retry_state,
+                    "retry_state": _watcher_retry_state,
                     "capture_fn": command_capture},
             daemon=True,
         )
@@ -1139,7 +1136,7 @@ def main():
                     kwargs={"is_multi_instance": _is_multi_instance, "trigger_flag": _trigger_flag,
                             "server_port": server_port, "agent_name": assigned_name,
                             "get_token_fn": get_token, "refresh_interval": _refresh_interval,
-                            "workspace_dir": _workspace_hint, "retry_state": _watcher_retry_state,
+                            "retry_state": _watcher_retry_state,
                             "capture_fn": command_capture},
                     daemon=True,
                 )

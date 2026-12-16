@@ -1091,7 +1091,7 @@ Examples:
   coagent codex                           # Start isolated room + Codex in PubGraffle
   coagent claude -d --model opus          # Add Claude (opus) in background
   coagent codex -d -m gpt-5.4             # Add Codex with specific model
-  coagent agy -d                          # Connect Antigravity CLI (injects WORKSPACE dir)
+  coagent agy -d                          # Start Antigravity in the project directory
   coagent restart codex                   # Restart Codex with its saved options
   coagent restart codex -m gpt-5.4        # Restart Codex with new CLI arguments
   coagent stop codex                      # Stop only Codex
