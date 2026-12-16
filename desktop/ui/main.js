@@ -72,6 +72,10 @@ function orderedProjects() {
     return [...snapshot.projects].sort((a, b) => priority(a) - priority(b));
 }
 
+function hasWorkingAgent(project) {
+    return project.running && project.agents.some(a => a.state === 'working' || a.state === 'background');
+}
+
 function visibleProjects() {
     return orderedProjects().filter(p => p.id === current || (p.running && !closedTabs.has(p.id)));
 }
@@ -163,11 +167,11 @@ function renderTabs() {
         existing.delete(project.id);
         if (bar.children[index] !== tab) bar.insertBefore(tab, bar.children[index] || null);
         const active = project.id === current;
-        const status = state(project);
+        const status = hasWorkingAgent(project) ? 'Agent working' : '';
         const button = tab.firstElementChild;
         const label = button.querySelector('.tab-label');
         if (label.textContent !== project.title) label.textContent = project.title;
-        button.firstElementChild.dataset.state = status;
+        button.firstElementChild.dataset.state = status ? 'working' : '';
         button.disabled = tab.lastElementChild.disabled = busy;
         button.tabIndex = active || (!current && index === 0) ? 0 : -1;
         button.setAttribute('aria-selected', String(active));
@@ -176,7 +180,7 @@ function renderTabs() {
         const badge = button.lastElementChild;
         badge.hidden = !count;
         badge.textContent = count ? countLabel(count) : '';
-        button.setAttribute('aria-label', project.title + ' · ' + status + (count ? ' · ' + count + ' unread' : ''));
+        button.setAttribute('aria-label', project.title + (status ? ' · ' + status : '') + (count ? ' · ' + count + ' unread' : ''));
         tab.classList.toggle('active', active);
         tab.classList.toggle('unread', count > 0);
         tab.lastElementChild.setAttribute('aria-label', 'Close ' + project.title + ' tab');

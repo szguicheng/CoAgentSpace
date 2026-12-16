@@ -10,9 +10,16 @@ const context = vm.createContext({
     localStorage: { setItem: (key, value) => storage.set(key, value) },
     renderTabs() {},
 });
-for (const name of ['orderedProjects', 'visibleProjects', 'moveTab']) {
+for (const name of ['orderedProjects', 'visibleProjects', 'moveTab', 'hasWorkingAgent']) {
     vm.runInContext(source.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'))[0], context);
 }
+const activity = (...states) => context.hasWorkingAgent({running:true, agents:states.map(state => ({state}))});
+assert.equal(activity(), false);
+assert.equal(activity('ready', 'offline', 'waiting', 'error'), false);
+assert.equal(activity('error', 'working'), true);
+assert.equal(activity('waiting', 'background'), true);
+assert.equal(context.hasWorkingAgent({running:false, agents:[{state:'working'}]}), false);
+
 const order = () => Array.from(context.visibleProjects(), p => p.id);
 context.moveTab('a', 2);
 assert.deepEqual(order(), ['b', 'c', 'a']);

@@ -222,6 +222,11 @@ header#toolbar {
     border: none;
 }
 #toolbar .reordering .tab-title { cursor: grabbing; }
+/* Keep labels and close targets in place as work starts and stops. */
+.tab-title .dot:not([data-state="working"]) { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+    .tab-title .dot { animation: none !important; }
+}
 .tab-label {
     max-width: clamp(100px, 12vw, 195px);
     white-space: nowrap;
