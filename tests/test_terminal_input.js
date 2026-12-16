@@ -21,6 +21,14 @@ const cases = [
     [{ key: 'Backspace' }, ['BSpace']],
     [{ key: ' ' }, ['Space']],
     [{ key: 'a' }, null],
+    [{ key: 'a', ctrlKey: true }, ['C-a']],
+    [{ key: 'z', ctrlKey: true }, null],
+    [{ key: 'ArrowLeft', altKey: true }, ['M-Left']],
+    [{ key: 'ArrowRight', metaKey: true }, ['C-e']],
+    [{ key: 'ArrowUp', ctrlKey: true, shiftKey: true }, ['C-S-Up']],
+    [{ key: 'Enter', shiftKey: true }, ['C-j']],
+    [{ key: 'PageDown' }, ['NPage']],
+    [{ key: 'F12' }, ['F12']],
     [{ key: '/' }, null],
     [{ key: 'λ' }, null],
 ];
@@ -31,7 +39,7 @@ for (const [event, expected] of cases) {
 
 assert.equal(context.terminalKeysForEvent({ key: 'c', ctrlKey: true }), null);
 assert.equal(context.terminalKeysForEvent({ key: 'c', metaKey: true }), null);
-assert.equal(context.terminalKeysForEvent({ key: 'x', altKey: true }), null);
+assert.equal(context.terminalKeysForEvent({ key: 'x', altKey: true })[0], 'M-x');
 assert.equal(context.terminalKeysForEvent({ key: 'Enter', isComposing: true }), null);
 assert.equal(context.terminalPasteWithinLimit('x'.repeat(4096)), true);
 assert.equal(context.terminalPasteWithinLimit('x'.repeat(4097)), false);

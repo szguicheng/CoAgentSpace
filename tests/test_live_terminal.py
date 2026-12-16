@@ -137,17 +137,17 @@ class LiveTerminalTests(unittest.TestCase):
         proc = AsyncMock()
         proc.returncode = 0
         proc.communicate.return_value = (
-            b"COAGENTSPACE_FRAME 132 40\n\x1b[32mReady\x1b[0m\n", None,
+            b"COAGENTSPACE_FRAME 132 40 1 1\n\x1b[32mReady\x1b[0m\n", None,
         )
         target = "=coagentspace-room-ab12-codex:"
         with patch.object(app.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)) as run_tmux:
             response = self.client.get("/api/agent/codex/screen", headers=self.headers)
         self.assertEqual(response.json(), {
-            "type": "screen", "data": "\x1b[32mReady\x1b[0m\n", "cols": 132, "rows": 40,
+            "type": "screen", "data": "\x1b[32mReady\x1b[0m\n", "cols": 132, "rows": 40, "mouse": True,
         })
         run_tmux.assert_awaited_once_with(
             "tmux", "display-message", "-p", "-t", target,
-            "COAGENTSPACE_FRAME #{window_width} #{window_height}", ";",
+            "COAGENTSPACE_FRAME #{window_width} #{window_height} #{mouse_any_flag} #{mouse_sgr_flag}", ";",
             "capture-pane", "-t", target, "-p", "-e", "-S", "-120",
             stdout=app.asyncio.subprocess.PIPE, stderr=app.asyncio.subprocess.DEVNULL,
         )
@@ -179,6 +179,23 @@ class LiveTerminalTests(unittest.TestCase):
             ["send-keys", "-t", target, "-l", "--", "-ok next "],
             ["send-keys", "-t", target, "-l", "--", "你好"],
             ["send-keys", "-t", target, "Enter"],
+        ])
+
+    def test_wheel_and_modified_keys(self):
+        self.heartbeat("coagentspace-room-ab12-codex")
+        tmux = AsyncMock()
+        frame = {"data": "Ready", "cols": 80, "rows": 24, "mouse": True}
+        with patch.object(app, "_capture_terminal", AsyncMock(return_value=frame)), patch.object(app, "_tmux", tmux):
+            with self.client.websocket_connect("/ws/agent/codex/screen?token=dashboard",
+                                               headers=self.origin) as stream:
+                stream.receive_json()
+                for x, steps in [(81, 1), (1, 4), ("1", 1), (3, -2)]:
+                    stream.send_json({"type": "wheel", "x": x, "y": 5, "steps": steps})
+                stream.send_json({"type": "keys", "keys": ["C-a", "M-Left", "S-Right", "F12"]})
+        target = "=coagentspace-room-ab12-codex:"
+        self.assertEqual([call.args[0] for call in tmux.await_args_list], [
+            ["send-keys", "-t", target, "-l", "--", "\x1b[<64;3;5M" * 2],
+            ["send-keys", "-t", target, "C-a", "M-Left", "S-Right", "F12"],
         ])
 
     def test_terminal_input_does_not_follow_a_changed_binding(self):

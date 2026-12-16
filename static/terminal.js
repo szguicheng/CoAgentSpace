@@ -29,23 +29,68 @@ let terminalWidthPreferenceSaved = false;
 let terminalCurrentCols = 0;
 let terminalCurrentRows = 0;
 
-function terminalKeysForEvent(event) {
-    if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return null;
-    if (event.key === 'Tab' && event.shiftKey) return ['BTab'];
+let terminalMouse = false;
+let terminalWheelDelta = 0;
+let terminalWheelTime = -Infinity;
 
-    const namedKeys = {
-        ArrowUp: 'Up',
-        ArrowDown: 'Down',
-        ArrowLeft: 'Left',
-        ArrowRight: 'Right',
-        Enter: 'Enter',
-        Escape: 'Escape',
-        Tab: 'Tab',
-        Backspace: 'BSpace',
-        ' ': 'Space',
+function terminalKeysForEvent(event) {
+    const {key, ctrlKey, altKey, metaKey, shiftKey} = event;
+    if (event.isComposing || event.keyCode === 229 || event.getModifierState?.('AltGraph')) return null;
+    if (metaKey) {
+        if (altKey || ctrlKey || shiftKey) return null;
+        const edit = {ArrowLeft: 'C-a', ArrowRight: 'C-e', Backspace: 'C-u'};
+        return edit[key] ? [edit[key]] : null;
+    }
+    if (ctrlKey && altKey) return null;
+    if (/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(key)) {
+        const mod = ctrlKey ? 'C-' : altKey ? 'M-' : '';
+        return [mod + (shiftKey ? 'S-' : '') + key.replace('Arrow', '')];
+    }
+    if (ctrlKey) {
+        if (key === 'Backspace') return ['C-w'];
+        if (shiftKey || !/^[a-y]$/i.test(key) || key.toLowerCase() === 'c') return null;
+        if (key.toLowerCase() === 'v' && !/Mac/.test(window.navigator?.platform)) return null;
+        return ['C-' + key.toLowerCase()];
+    }
+    if (altKey) {
+        if (key === 'Backspace') return ['M-BSpace'];
+        if (key === 'Enter') return ['M-Enter'];
+        if (!shiftKey && /^[a-z]$/i.test(key)) return ['M-' + key.toLowerCase()];
+        return null;
+    }
+    if (key === 'Tab' && shiftKey) return ['BTab'];
+    if (key === 'Enter' && shiftKey) return ['C-j'];
+    if (/^F([1-9]|1[0-2])$/.test(key)) return [key];
+    const named = {
+        Enter: 'Enter', Escape: 'Escape', Tab: 'Tab', Backspace: 'BSpace', ' ': 'Space',
+        Delete: 'DC', Insert: 'IC', PageUp: 'PPage', PageDown: 'NPage',
     };
-    if (namedKeys[event.key]) return [namedKeys[event.key]];
-    return null;
+    return named[key] ? [named[key]] : null;
+}
+
+function handleTerminalWheel(event) {
+    if (!terminalMouse || !terminalFollow || !terminalInputReady() || event.shiftKey ||
+        event.ctrlKey || event.metaKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    const output = event.currentTarget;
+    const style = getComputedStyle(output);
+    const line = parseFloat(style.lineHeight);
+    const unit = event.deltaMode === 1 ? line : event.deltaMode === 2 ? output.clientHeight : 1;
+    if (event.timeStamp - terminalWheelTime > 150 || terminalWheelDelta * event.deltaY < 0) {
+        terminalWheelDelta = 0;
+        terminalWheelTime = event.timeStamp - 28;
+    }
+    terminalWheelDelta += event.deltaY * unit;
+    const steps = Math.max(-3, Math.min(3, Math.trunc(terminalWheelDelta / line)));
+    if (!steps || event.timeStamp - terminalWheelTime < 28) return;
+    terminalWheelDelta %= line;
+    terminalWheelTime = event.timeStamp;
+    const rect = output.getBoundingClientRect();
+    const col = (event.clientX - rect.left + output.scrollLeft - parseFloat(style.paddingLeft)) / terminalCharacterWidth(output);
+    const row = (event.clientY - rect.bottom + parseFloat(style.paddingBottom)) / line;
+    const x = Math.max(1, Math.min(terminalCurrentCols, 1 + Math.floor(col)));
+    const y = Math.max(1, Math.min(terminalCurrentRows, terminalCurrentRows + 1 + Math.floor(row)));
+    screenSocket.send(JSON.stringify({type: 'wheel', x, y, steps}));
 }
 
 function terminalPasteWithinLimit(text) {
@@ -197,6 +242,9 @@ function isTerminalAgentOnline(name) {
 
 function closeScreenSocket() {
     terminalGeneration++;
+    terminalMouse = false;
+    terminalWheelDelta = 0;
+    terminalWheelTime = -Infinity;
     clearTimeout(terminalFitTimer);
     clearTerminalInputConfirmation();
     if (terminalInputStatusTimer !== null) clearTimeout(terminalInputStatusTimer);
@@ -359,17 +407,15 @@ function handleTerminalCtrlC(event) {
 }
 
 function handleTerminalKeydown(event) {
-    if (event.isComposing || event.keyCode === 229 || event.metaKey || event.altKey) return;
-    if (event.ctrlKey) {
-        if (event.key.toLowerCase() === 'c' && !event.shiftKey) {
-            if (window.getSelection?.().toString()) return;
-            if (event.repeat) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-            }
-            handleTerminalCtrlC(event);
+    if (event.isComposing || event.keyCode === 229 || terminalIsComposing) return;
+    if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === 'c') {
+        if (window.getSelection?.().toString()) return;
+        if (event.repeat) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
         }
+        handleTerminalCtrlC(event);
         return;
     }
     const keys = terminalKeysForEvent(event);
@@ -427,6 +473,7 @@ function connectScreenSocket(name) {
         let payload;
         try { payload = JSON.parse(event.data); } catch { return; }
         if (payload.type === 'screen') {
+            terminalMouse = !!payload.mouse;
             terminalCurrentCols = Number(payload.cols) || terminalCurrentCols;
             terminalCurrentRows = Number(payload.rows) || terminalCurrentRows;
             if (!terminalHasScreen) {
@@ -644,6 +691,7 @@ function setupTerminalPanel() {
     ime.addEventListener('compositionstart', handleTerminalCompositionStart);
     ime.addEventListener('compositionend', handleTerminalCompositionEnd);
     ime.addEventListener('paste', handleTerminalPaste);
+    output.addEventListener('wheel', handleTerminalWheel, {passive: false});
     output.addEventListener('scroll', () => {
         const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
         terminalFollow = atBottom;

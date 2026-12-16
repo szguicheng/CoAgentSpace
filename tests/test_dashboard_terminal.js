@@ -290,3 +290,19 @@ context.window.setTerminalSuspended(false);
 context.window.setTerminalSuspended(false);
 assert.equal(sockets.length, openStreams + 1, 'returning to a tab reconnects exactly once');
 assert.match(sockets.at(-1).url, /\/ws\/agent\/codex-2\/screen/);
+
+const wheelSocket = sockets.at(-1);
+terminalIme.focus();
+terminalOutput.scrollLeft = 0;
+terminalOutput.getBoundingClientRect = () => ({ left: 0, bottom: 460 });
+const wheel = {
+    currentTarget: terminalOutput, clientX: 30, clientY: 430, deltaX: 0, deltaY: -6,
+    preventDefault() {}, timeStamp: 1000,
+};
+wheelSocket.onmessage(frame);
+context.handleTerminalWheel(wheel);
+assert.deepEqual(wheelSocket.sent, []);
+wheelSocket.onmessage({data: JSON.stringify({type:'screen', data:'', cols:80, rows:24, mouse:true})});
+context.handleTerminalWheel({...wheel, shiftKey:true, deltaY:90});
+for (let i = 0; i < 3; i++) context.handleTerminalWheel({...wheel, timeStamp:1000 + i * 8});
+assert.deepEqual(wheelSocket.sent, [{type:'wheel', x:3, y:24, steps:-1}]);

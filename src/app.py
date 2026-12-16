@@ -2505,7 +2505,13 @@ async def heartbeat(agent_name: str, request: Request):
 
 # --- Dashboard terminal ---
 _TERMINAL_KEYS = {"Up", "Down", "Left", "Right", "Enter", "Escape",
-                  "Tab", "BSpace", "Space", "BTab", "C-c"}
+                  "Tab", "BSpace", "Space", "BTab", "Home", "End", "DC", "IC",
+                  "PPage", "NPage", "M-BSpace", "M-Enter"}
+_TERMINAL_KEYS.update(f"F{i}" for i in range(1, 13))
+_TERMINAL_KEYS.update(f"C-{letter}" for letter in "abcdefghijklmnopqrstuvwxy")
+_TERMINAL_KEYS.update(f"M-{letter}" for letter in "abcdefghijklmnopqrstuvwxyz")
+_TERMINAL_KEYS.update(f"{mod}-{key}" for mod in ("C", "M", "S", "C-S", "M-S")
+                      for key in ("Up", "Down", "Left", "Right", "Home", "End"))
 _TERMINAL_KEY_RATE = 50
 _TERMINAL_PASTE_LIMIT = 4096
 
@@ -2555,7 +2561,7 @@ async def _capture_terminal(session):
     try:
         proc = await asyncio.create_subprocess_exec(
             "tmux", "display-message", "-p", "-t", target,
-            "COAGENTSPACE_FRAME #{window_width} #{window_height}", ";",
+            "COAGENTSPACE_FRAME #{window_width} #{window_height} #{mouse_any_flag} #{mouse_sgr_flag}", ";",
             "capture-pane", "-t", target, "-p", "-e", "-S", "-120",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
@@ -2569,10 +2575,11 @@ async def _capture_terminal(session):
         marker, _, dimensions = header.decode("ascii").partition(" ")
         if not separator or marker != "COAGENTSPACE_FRAME":
             return None
-        cols, rows = map(int, dimensions.split())
+        cols, rows, mouse, sgr = map(int, dimensions.split())
         if cols < 1 or rows < 1:
             return None
         return {
+            "mouse": bool(mouse and sgr),
             "data": screen.decode("utf-8", errors="replace"),
             "cols": cols,
             "rows": rows,
@@ -2633,12 +2640,14 @@ async def agent_terminal_stream(websocket: WebSocket, name: str):
 
     resized = None
     input_binding = None
+    mouse_size = None
+    wheel_times = deque()
     key_times = deque()
     refresh = asyncio.Event()
     try:
         async with create_task_group() as tasks:
             async def send_frames():
-                nonlocal input_binding
+                nonlocal input_binding, mouse_size
                 previous = None
                 try:
                     while True:
@@ -2651,7 +2660,8 @@ async def agent_terminal_stream(websocket: WebSocket, name: str):
                         frame = await _terminal_frame(name)
                         if input_binding is None and frame["type"] == "screen" and _terminal_binding(name) == binding:
                             input_binding = binding
-                        fingerprint = (frame["type"], frame.get("data"), frame.get("cols"), frame.get("rows"))
+                        mouse_size = (frame["cols"], frame["rows"]) if frame.get("mouse") else None
+                        fingerprint = (frame["type"], frame.get("data"), frame.get("cols"), frame.get("rows"), mouse_size)
                         if fingerprint != previous:
                             await websocket.send_json(frame)
                             previous = fingerprint
@@ -2683,6 +2693,21 @@ async def agent_terminal_stream(websocket: WebSocket, name: str):
                         resized = binding[1]
                         await _tmux(["resize-window", "-t", f"={resized}:", "-x", str(cols), "-y", str(rows)])
                         refresh.set()
+                elif request.get("type") == "wheel" and mouse_size and binding == input_binding:
+                    x, y, steps = request.get("x"), request.get("y"), request.get("steps")
+                    if not all(type(v) is int for v in (x, y, steps)):
+                        continue
+                    if not (1 <= x <= mouse_size[0] and 1 <= y <= mouse_size[1] and 1 <= abs(steps) <= 3):
+                        continue
+                    now = time.monotonic()
+                    while wheel_times and now - wheel_times[0] >= 1:
+                        wheel_times.popleft()
+                    if len(wheel_times) >= 40:
+                        continue
+                    wheel_times.append(now)
+                    report = f"\x1b[<{64 if steps < 0 else 65};{x};{y}M"
+                    await _tmux(["send-keys", "-t", f"={binding[1]}:", "-l", "--", report * abs(steps)])
+                    refresh.set()
                 elif request.get("type") == "keys" and binding == input_binding:
                     keys = request.get("keys")
                     commands = _terminal_key_commands(keys, f"={binding[1]}:")
