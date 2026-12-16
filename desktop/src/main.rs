@@ -50,13 +50,14 @@ fn runtime_root() -> Result<PathBuf, String> {
                 && root.join(".venv/bin/python").is_file())
             .then(|| root.to_owned())
         })
-        .or_else(|| resources.join("engine").canonicalize().ok())
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .unwrap()
-                .to_owned()
-        });
+        .or_else(|| resources.join("engine").canonicalize().ok());
+    #[cfg(debug_assertions)]
+    let root = root.or_else(|| {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .map(Path::to_owned)
+    });
+    let root = root.ok_or("Missing bundled CoAgentSpace engine. Reinstall the app.")?;
     if !root.join("desktop/bridge.py").is_file() {
         return Err(format!(
             "Cannot find CoAgentSpace in {}. Rebuild the app after moving the checkout.",

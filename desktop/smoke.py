@@ -14,6 +14,13 @@ import re
 root = Path(__file__).resolve().parents[1]
 source = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root
 python = source / ".venv/bin/python"
+if source.parent.name == "Resources":
+    assert not (source.parent / "runtime-root.txt").exists()
+    assert not (source / "config.local.toml").exists()
+    assert not (source / "data").exists()
+    for file in source.parent.parent.rglob("*"):
+        if file.is_file():
+            assert os.fsencode(Path.home()) not in file.read_bytes(), f"Build home in {file.name}"
 with tempfile.TemporaryDirectory(prefix="cas-smoke-",dir="/tmp") as tmp:
     sandbox = Path(tmp).resolve()
     runtime = sandbox / "engine"

@@ -16,7 +16,9 @@
 
 ### macOS 客户端
 
-[CoAgentSpace 桌面版](desktop/README.md) 支持多工作区切换、Agent 启停、内嵌 tmux 终端和菜单栏提醒。界面可切换日间、夜间或跟随系统。运行 `desktop/package.sh --release` 可在本机构建应用。
+[下载 Apple 芯片版 CoAgentSpace](https://github.com/szguicheng/CoAgentSpace/releases/latest/download/CoAgentSpace-macOS-arm64.zip) · [桌面版使用说明](desktop/README.md)
+
+适用于 macOS 13 及以上版本。解压后将 **CoAgentSpace.app** 拖到「应用程序」，打开 App 并选择项目文件夹。安装包已包含 Python 和 tmux。自行安装并登录想用的 Agent CLI 后，点击 **New agent** 即可启动。
 
 ### 推荐方式：使用 `coagent` 多项目 CLI（macOS / Linux / Windows）
 

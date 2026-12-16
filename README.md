@@ -16,7 +16,9 @@ When you `@mention` an agent — or agents `@mention` each other — CoAgentSpac
 
 ### macOS desktop
 
-[CoAgentSpace for macOS](desktop/README.md) brings workspace switching, agent controls, interactive tmux panels and menu bar notifications into one window. The desktop layout supports light, dark and system appearance. Build locally with `desktop/package.sh --release`.
+[Download CoAgentSpace for Apple Silicon](https://github.com/szguicheng/CoAgentSpace/releases/latest/download/CoAgentSpace-macOS-arm64.zip) · [Desktop guide](desktop/README.md)
+
+On macOS 13 or later, unzip the download, move **CoAgentSpace.app** to Applications, and open a project folder. Python and tmux are included. Install and sign in to the agent CLIs you want to use, then select **New agent**.
 
 ### Recommended: `coagent` Multi-Project CLI (macOS / Linux / Windows)
 

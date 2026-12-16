@@ -25,14 +25,14 @@ When `~/.local/bin/coagent` resolves to a compatible source checkout with a desk
 
 ## Local builds
 
-Use a Mac with Xcode developer tools and Rust. A development build needs the repository Python environment and tmux. The release build also needs Homebrew tmux, uv and a uv-managed CPython 3.13 for the target architecture. Run from the repository root.
+Use a Mac with Xcode developer tools and Rust. A development build needs the repository Python environment and tmux. The Apple Silicon release build needs CMake, pkg-config, uv and a uv-managed arm64 CPython 3.13. It builds tmux from checksum-verified source for macOS 13. Run from the repository root.
 
 ```sh
 desktop/package.sh
 desktop/package.sh --release
 ```
 
-Output is `desktop/dist/CoAgentSpace.app`. The development package points to the current source tree. The release includes the Python runtime, locked Python dependencies, service code, desktop assets and tmux with its non-system libraries. The build uses a local ad hoc signature. Public distribution requires separate signing and notarization.
+Output is `desktop/dist/CoAgentSpace.app`. The development package points to the current source tree. The release includes the Python runtime, locked Python dependencies, service code, desktop assets and tmux with its non-system libraries. Local builds use an ad hoc signature by default. For direct distribution, set `COAGENT_SIGN_IDENTITY` to your Developer ID Application identity when running the release build. This signs the helper binaries and app with a secure timestamp and hardened runtime. Submit a ZIP to Apple for notarization, staple the accepted ticket to the app and create a new ZIP for distribution.
 
 The local macOS build uses a private WebKit preference in `src/refresh.m` to allow high refresh rates. If unavailable, scrolling uses the window’s default animation rate. Remove the private API calls before submitting to the Mac App Store.
 
