@@ -523,13 +523,24 @@ textarea {
 .agent-preferences .pill-popover-model-row { grid-template-columns: 1fr; }
 .agent-preferences select { height: 30px; font-size: 12px; }
 .agent-preferences .pill-popover-model-field { position: relative; }
-.agent-preferences .pill-popover-model-field::after {
+.agent-preferences .pill-popover-model-field:has(select:enabled)::after {
     content: '⌄';
     position: absolute;
     right: 10px;
     pointer-events: none;
 }
 .agent-preferences .pill-popover-model-field select { appearance: none; padding-right: 24px; }
+.agent-preferences .pill-popover-model-field:has(select:disabled) {
+    opacity: .65;
+    cursor: not-allowed;
+}
+.agent-preferences .pill-popover-model-field select:disabled {
+    background: var(--border-subtle);
+    color: var(--text-dim);
+    -webkit-text-fill-color: currentColor;
+    opacity: 1;
+    cursor: not-allowed;
+}
 .agent-preferences .pill-popover-model-apply:disabled { opacity: .5; }
 .agent-preferences .agent-role-picker .pill-popover-label { margin: 0; }
 .agent-preferences .pill-popover-model-field:not([hidden]) {
