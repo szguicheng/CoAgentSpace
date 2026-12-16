@@ -496,6 +496,7 @@ version = "0.5.0"
 dependencies = [
  "cc",
  "rfd",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

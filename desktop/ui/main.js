@@ -360,7 +360,7 @@ document.addEventListener('keydown', e => {
         if (!$('confirm-agent').open) closePanels();
         return;
     }
-    if ($('confirm-agent').open) return;
+    if (document.querySelector('dialog[open]')) return;
     if (e.metaKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); switchTab(Number(e.key)-1); }
     if (e.metaKey && e.key === 'k') { e.preventDefault(); toggle('workspaces'); }
     if (e.metaKey && e.key === 'o') { e.preventDefault(); openWorkspace(null); }
@@ -633,7 +633,61 @@ function resumeRoom() {
 }
 window.addEventListener('focus', resumeRoom);
 
+const updateInterval = 24 * 60 * 60 * 1000;
+let checkingUpdate = false;
+let updateTimer;
+
+function scheduleUpdate(delay = updateInterval) {
+    clearTimeout(updateTimer);
+    updateTimer = setTimeout(() => checkUpdate(), delay);
+}
+
+async function checkUpdate(manual = false) {
+    const dialog = $('update');
+    if (checkingUpdate || dialog.open) return;
+    checkingUpdate = true;
+    scheduleUpdate();
+    try {
+        const release = await invoke('check_update');
+        if (!release) {
+            if (manual) toast('CoAgentSpace is up to date.');
+            return;
+        }
+        const remaining = Number(localStorage.getItem('update-later-' + release.tag)) - Date.now();
+        if (!manual && remaining > 0) {
+            scheduleUpdate(Math.min(remaining, updateInterval));
+            return;
+        }
+        if ($('confirm-agent').open) {
+            $('confirm-agent').addEventListener('close', () => checkUpdate(manual), {once:true});
+            return;
+        }
+        $('update-title').textContent = 'CoAgentSpace ' + release.version + ' is available';
+        $('update-version').textContent = 'You’re running ' + release.current + '. Would you like to update?';
+        $('update-notes').textContent = release.notes.trim().replace(/^#{1,6} +/gm, '').replace(/\*\*(.+?)\*\*/g, '$1')
+            || 'No release notes were provided.';
+        dialog.returnValue = '';
+        dialog.onclose = async () => {
+            if (dialog.returnValue === 'download') {
+                try { await invoke('download_update', {tag:release.tag}); }
+                catch { toast('Couldn’t open the download. Check for updates again from the menu bar.', false, 'error'); }
+            } else {
+                localStorage.setItem('update-later-' + release.tag, Date.now() + updateInterval);
+                scheduleUpdate();
+            }
+        };
+        dialog.showModal();
+        $('update-notes').scrollTop = 0;
+    } catch {
+        if (manual) toast('Couldn’t check GitHub for updates. Try again later.', false, 'error');
+    } finally {
+        checkingUpdate = false;
+    }
+}
+
 async function init() {
+    await listen('check-update', () => checkUpdate(true));
+    checkUpdate();
     await listen('inventory-changed',({payload})=>render(payload));
     await listen('room-focus', resumeRoom);
     await listen('room-unread',({payload})=>updateUnread(payload));

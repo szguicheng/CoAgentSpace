@@ -1,6 +1,7 @@
 mod monitor;
 #[cfg(target_os = "macos")]
 mod notifications;
+mod updates;
 
 use serde_json::Value;
 use std::{
@@ -340,6 +341,8 @@ fn main() {
     let builder = builder.plugin(tauri_plugin_notification::init());
     let app = builder
         .invoke_handler(tauri::generate_handler![
+            updates::check_update,
+            updates::download_update,
             inventory,
             workspace,
             agent_action,
@@ -371,6 +374,7 @@ fn main() {
             });
             let menu = MenuBuilder::new(app)
                 .text("show", "Show CoAgentSpace")
+                .text("updates", "Check for Updates…")
                 .text("folder", "Open workspace…")
                 .separator()
                 .text("quit", "Quit CoAgentSpace")
@@ -380,6 +384,10 @@ fn main() {
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => reveal(app),
+                    "updates" => {
+                        reveal(app);
+                        let _ = app.emit_to("main", "check-update", ());
+                    }
                     "folder" => {
                         reveal(app);
                         let _ = app.emit_to("main", "open-folder", ());

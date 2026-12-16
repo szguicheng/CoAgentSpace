@@ -37,6 +37,14 @@ Output is `desktop/dist/CoAgentSpace.app`. The development package points to the
 
 The local macOS build uses a private WebKit preference in `src/refresh.m` to allow high refresh rates. If unavailable, scrolling uses the window’s default animation rate. Remove the private API calls before submitting to the Mac App Store.
 
+## Update prompts and release notes
+
+The app checks GitHub’s latest release at startup and daily. Choose **Check for Updates…** from the menu bar icon to check immediately. **Remind Me Later** postpones that version for 24 hours. **Download Update** opens the versioned ZIP in the default browser. Quit the app before replacing it.
+
+For each release, keep the version in `VERSION`, `desktop/Cargo.toml`, `desktop/tauri.conf.json` and both version fields in `desktop/Info.plist` in sync. Refresh the Cargo lockfile before building. Tag the release `vMAJOR.MINOR.PATCH` and upload `CoAgentSpace-macOS-arm64.zip` before publishing it as the latest stable release.
+
+Use the GitHub Release description as the update dialog text. Start with the most important user-visible changes, then mention any required migration or restart. Use simple headings and bullets. For example, pass a Markdown file to `gh release create` with `--notes-file` or paste its contents into GitHub.
+
 ## Verification
 
 ```sh

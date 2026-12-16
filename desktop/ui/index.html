@@ -11,12 +11,17 @@
 [hidden]{display:none!important}
 #stage{position:relative;min-height:0;min-width:0}
 .room{display:block;width:100%;height:100%;border:0}
-#confirm-agent{margin:auto;padding:22px;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-panel);background:var(--surface);color:var(--text)}
-#confirm-agent::backdrop{background:rgba(25,22,18,.25)}
-#confirm-agent p{font-weight:600;font-size:15px;margin-bottom:16px}
-#confirm-agent form{text-align:right}
-#confirm-agent button{padding:8px 14px;border-radius:8px}
+dialog{margin:auto;padding:22px;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-panel);background:var(--surface);color:var(--text)}
+dialog::backdrop{background:rgba(25,22,18,.25)}
+dialog > p{font-weight:600;font-size:15px;margin-bottom:16px}
+dialog form{text-align:right}
+dialog button{padding:8px 14px;border-radius:8px}
 #toolbar svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#update{width:min(460px,85vw)}
+#update h2{font-size:18px;margin-bottom:6px}
+#update .detail{font-size:13px;line-height:1.45;color:var(--text-dim)}
+#update-notes{margin:16px 0 12px;padding:14px;background:var(--bg);border-radius:9px;max-height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;user-select:text}
+#update form{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 </style>
 <script defer src="desktop-menu.js"></script>
 <script defer src="main.js"></script>
@@ -42,5 +47,12 @@
 <dialog id="confirm-agent" aria-labelledby="confirm-description">
   <p id="confirm-description"></p>
   <form method="dialog"><button value="cancel" autofocus>Cancel</button><button class="primary" value="confirm">Confirm</button></form>
+</dialog>
+<dialog id="update" aria-labelledby="update-title" aria-describedby="update-version">
+  <h2 id="update-title"></h2>
+  <div id="update-version" class="detail"></div>
+  <div id="update-notes" tabindex="0" aria-label="Release notes"></div>
+  <div class="detail">Download the ZIP from GitHub, then unzip it and replace CoAgentSpace.app after quitting.</div>
+  <form method="dialog"><button value="later" autofocus>Remind Me Later</button><button class="primary" value="download">Download Update</button></form>
 </dialog>
 </body></html>
