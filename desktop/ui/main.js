@@ -72,8 +72,10 @@ function orderedProjects() {
     return [...snapshot.projects].sort((a, b) => priority(a) - priority(b));
 }
 
-function hasWorkingAgent(project) {
-    return project.running && project.agents.some(a => a.state === 'working' || a.state === 'background');
+function tabActivity(project) {
+    if (!project.running) return '';
+    if (project.agents.some(a => a.state === 'working')) return 'working';
+    return project.agents.some(a => a.state === 'background') ? 'background' : '';
 }
 
 function visibleProjects() {
@@ -167,11 +169,12 @@ function renderTabs() {
         existing.delete(project.id);
         if (bar.children[index] !== tab) bar.insertBefore(tab, bar.children[index] || null);
         const active = project.id === current;
-        const status = hasWorkingAgent(project) ? 'Agent working' : '';
+        const activity = tabActivity(project);
+        const status = activity === 'working' ? 'Agent working' : activity === 'background' ? 'Agent active in background' : '';
         const button = tab.firstElementChild;
         const label = button.querySelector('.tab-label');
         if (label.textContent !== project.title) label.textContent = project.title;
-        button.firstElementChild.dataset.state = status ? 'working' : '';
+        button.firstElementChild.dataset.state = activity;
         button.disabled = tab.lastElementChild.disabled = busy;
         button.tabIndex = active || (!current && index === 0) ? 0 : -1;
         button.setAttribute('aria-selected', String(active));

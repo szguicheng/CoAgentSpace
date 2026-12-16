@@ -381,7 +381,8 @@ textarea {
 .desktop-header-agents #agent-status {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
+    padding: 5px;
     flex-wrap: nowrap;
 }
 
@@ -396,50 +397,148 @@ textarea {
     gap: 6px;
 }
 
-.status-pill {
-    border-radius: 999px;
-    background: var(--bg-msg);
+.agent-control {
+    --signal: var(--text-dim);
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 34px;
     border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--bg-msg);
     box-shadow: var(--shadow-sm);
-    height: 30px;
-    padding: 0 11px;
-    transition: background var(--duration-fast) var(--ease),
-                border-color var(--duration-fast) var(--ease),
-                box-shadow var(--duration-fast) var(--ease),
-                transform var(--duration-fast) var(--ease);
 }
-
-.status-pill:not(.offline):hover {
-    background: var(--bg-msg-hover);
-    border-color: var(--border-strong);
-    transform: translateY(-0.5px);
-}
-
-.status-pill:not(.offline):active {
-    transform: translateY(0);
-}
-
-.status-pill.terminal-active {
+.agent-control:has(.terminal-active) { box-shadow: 0 0 0 2px var(--accent-soft); border-color: var(--accent); }
+#agent-status .status-pill[data-status] {
+    height: 100%;
+    border-radius: 17px 0 0 17px;
+    border: 0;
+    padding: 0 9px 0 12px;
+    background: transparent;
+    animation: none;
     outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-soft);
+    box-shadow: none;
+    max-width: none;
 }
-
-/* Working state: remove WebKit-breaking conic border overlay; use calm dot breathing */
-.status-pill.working::before {
-    content: none !important;
-    display: none !important;
-    animation: none !important;
+#agent-status .status-pill::before { content: none; }
+#agent-status .status-pill .status-label { color: var(--agent-color); max-width: 20ch; }
+.agent-control .status-role { display: none; }
+#agent-status .status-pill[data-status] .status-text {
+    display: inline;
+    font-size: 12px;
+    color: var(--signal);
+    font-weight: 500;
 }
-
-.status-pill.working {
-    border-color: color-mix(in srgb, var(--online) 42%, var(--border));
+#agent-status .status-pill[data-status] .status-dot {
+    background: var(--signal);
+    animation: none;
+    box-shadow: none;
 }
-
-.status-pill.working .status-dot {
-    background: var(--online);
-    animation: desktop-dot-breathe 1.5s ease-in-out infinite;
+#agent-status .status-pill[data-status="Ready"] .status-dot { background: #99958d; }
+.agent-control:has([data-status="Background"]) { --signal: #367fce; }
+.agent-control:has([data-status="Waiting for you"]) { --signal: var(--warning); }
+.agent-control:has([data-status="Error"]) { --signal: var(--danger); }
+.agent-control:has([data-status="Working"]) {
+    --signal: var(--online);
+    background: color-mix(in srgb, var(--online) 6%, var(--bg-msg));
+    border-color: color-mix(in srgb, var(--online) 52%, var(--border));
+    box-shadow: 0 0 7px color-mix(in srgb, var(--online) 23%, transparent);
 }
+.agent-orbit { display: none; pointer-events: none; }
+[data-status="Working"] ~ .agent-orbit {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: #19bb70;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-dasharray: 23 77;
+    filter: drop-shadow(0 0 2px #21cd7c);
+}
+.agent-orbit rect { animation: agent-orbit 2s linear infinite; }
+@keyframes agent-orbit { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) {
+    .agent-orbit rect { animation: none; stroke-dasharray: none; }
+}
+.agent-settings, .agent-settings-close {
+    background: transparent;
+    border: 0;
+    color: var(--text-dim);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 24px;
+    margin-right: 3px;
+    border-radius: 12px;
+}
+.agent-settings { border-left: 1px solid var(--border); border-radius: 0 12px 12px 0; }
+.agent-settings:hover, .agent-settings-close:hover, .agent-control .status-pill:not(.offline):hover {
+    background: var(--bg-msg-hover);
+    color: var(--text);
+}
+#agent-status .status-pill[data-status]:focus-visible, .agent-settings:focus-visible {
+    outline: 2px solid var(--accent);
+}
+.agent-preferences {
+    width: min(320px, 94vw);
+    max-height: calc(100vh - 24px);
+    overflow: auto;
+    padding: 16px;
+    border-radius: 14px;
+}
+.agent-preferences header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 15px;
+    font-weight: 650;
+    margin-bottom: 12px;
+}
+.agent-preferences header span { color: var(--agent-color); overflow-wrap: anywhere; }
+.agent-settings-close { font-size: 18px; margin: 0 0 0 auto; }
+.agent-preferences summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
+.agent-preferences details[open] summary { margin-bottom: 12px; }
+.agent-preferences .agent-role-picker summary {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    align-items: center;
+    margin-bottom: 8px;
+}
+.agent-role-picker summary::-webkit-details-marker { display: none; }
+.agent-role-picker summary span:last-child {
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text);
+    background: var(--bg-input);
+    overflow-wrap: anywhere;
+}
+.agent-role-picker summary span:last-child::after { content: '⌄'; float: right; }
+.agent-preferences .pill-popover-model-row { grid-template-columns: 1fr; }
+.agent-preferences select { height: 30px; font-size: 12px; }
+.agent-preferences .pill-popover-model-field { position: relative; }
+.agent-preferences .pill-popover-model-field::after {
+    content: '⌄';
+    position: absolute;
+    right: 10px;
+    pointer-events: none;
+}
+.agent-preferences .pill-popover-model-field select { appearance: none; padding-right: 24px; }
+.agent-preferences .pill-popover-model-apply:disabled { opacity: .5; }
+.agent-preferences .agent-role-picker .pill-popover-label { margin: 0; }
+.agent-preferences .pill-popover-model-field:not([hidden]) {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    align-items: center;
+}
+.agent-preferences .pill-popover-label { text-transform: none; letter-spacing: normal; font-size: 12px; }
+.agent-preferences .pill-popover-model-field .pill-popover-label { margin: 0; }
 
 @keyframes desktop-dot-breathe {
     0%, 100% {
@@ -519,6 +618,7 @@ textarea {
 }
 
 .message.other .msg-sender {
+    color: var(--sender-color);
     font-size: 13.5px;
     font-weight: 650;
     letter-spacing: -0.01em;

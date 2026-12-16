@@ -172,19 +172,20 @@ function updateAgentPill(name, pill) {
     const label = config.label || name;
     const role = String(_agentRoles[name] || '').trim();
     const modelConfigured = Array.isArray(config.models) && config.models.length > 0;
-    const model = config.current_model || config.default_model || (modelConfigured ? 'Default' : '');
-    const effort = config.current_effort || config.default_effort || 'Default';
+    const model = config.current_model || config.default_model || '';
+    const effort = config.current_effort || config.default_effort || '';
     const agyModel = config.base === 'antigravity' && config.model_options?.[model]?.display_name;
-    const modelEffort = modelConfigured ? agyModel || `${model} · ${effort}` : '';
+    const modelEffort = modelConfigured ? agyModel || [model, effort].filter(Boolean).join(' · ') : '';
     const shortModel = model.length > 14 ? `${model.slice(0, 13)}…` : model;
     const status = getAgentPillStatus(pill);
     const errorHint = pill.dataset.errorHint || '';
     const bgTask = pill.dataset.backgroundTask || '';
     const offline = status === 'Offline';
     pill.querySelector('.status-label').textContent = label;
-    pill.querySelector('.status-role').textContent = agyModel || (model ? `${shortModel} · ${effort}` : role);
+    pill.querySelector('.status-role').textContent = agyModel || (modelEffort ? [shortModel, effort].filter(Boolean).join(' · ') : role);
     pill.querySelector('.status-role').hidden = !modelEffort && !role;
     pill.querySelector('.status-text').textContent = status;
+    pill.dataset.status = status;
     pill.classList.toggle('has-model-state', !!modelEffort);
     pill.tabIndex = offline ? -1 : 0;
     pill.setAttribute('aria-disabled', String(offline));
@@ -1921,9 +1922,9 @@ function buildStatusPills() {
         const openSettings = (e) => {
             e.stopPropagation();
             const existing = document.querySelector(`.pill-popover[data-agent="${name}"]`);
-            if (existing) { existing.remove(); return; }
+            if (existing) { existing.dismiss(); return; }
             const mode = cfg.state === 'pending' ? 'pending' : 'rename';
-            showPillPopover(pill, {
+            showPillPopover(pill.closest('.agent-control') || pill, {
                 name, label: cfg.label || name, color: cfg.color || '#888',
                 base: cfg.base || '', models: cfg.models || [],
                 model_options: cfg.model_options || null,
@@ -1944,7 +1945,21 @@ function buildStatusPills() {
             if (e.shiftKey || cfg.state === 'pending') openSettings(e);
             else openAgentTerminalFromPill(name, pill);
         });
-        container.appendChild(pill);
+        if (isDesktopRoom()) {
+            const group = document.createElement('div');
+            group.className = 'agent-control';
+            const settings = document.createElement('button');
+            settings.className = 'agent-settings';
+            settings.title = `${cfg.label || name} settings`;
+            settings.setAttribute('aria-label', settings.title);
+            settings.innerHTML = '<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>';
+            settings.addEventListener('click', openSettings);
+            group.append(pill, settings);
+            group.insertAdjacentHTML('beforeend', '<svg class="agent-orbit" aria-hidden="true"><rect width="100%" height="100%" rx="16" pathLength="100"/></svg>');
+            container.append(group);
+        } else {
+            container.append(pill);
+        }
     }
     enableDragScroll(container);
 }
@@ -1985,13 +2000,14 @@ function _showNextPendingName() {
 function showPillPopover(pillEl, opts) {
     if (opts.mode === 'pending') _nameModalActive = true;
 
-    document.querySelectorAll('.pill-popover').forEach(p => p.remove());
+    document.querySelectorAll('.pill-popover').forEach(p => p.dismiss());
 
     const popover = document.createElement('div');
     popover.className = 'pill-popover';
     popover.dataset.agent = opts.name;
     popover.style.setProperty('--agent-color', colorOverrides[opts.name] || opts.color);
 
+    const desktopSettings = isDesktopRoom() && opts.mode !== 'pending';
     const currentRole = (_agentRoles[opts.name] || '').toLowerCase();
     const roleChipsHtml = ROLE_PRESETS.map(p =>
         `<button class="role-preset-chip pill-role-chip ${currentRole === p.label.toLowerCase() ? 'active' : ''}" data-role="${escapeHtml(p.label)}">${p.emoji} ${escapeHtml(p.label)}</button>`
@@ -2006,7 +2022,7 @@ function showPillPopover(pillEl, opts) {
     const modelOptions = opts.model_options;
     const modelLabel = model => modelOptions?.[model]?.display_name || model;
     const selectOptions = (values, current, defaultValue, label = value => value) => `
-        <option value="" disabled ${values.includes(current) ? '' : 'selected'}>Default${defaultValue ? ` (${escapeHtml(label(defaultValue))})` : ''}</option>
+        <option value="" disabled ${values.includes(current) ? '' : 'selected'}>${defaultValue ? escapeHtml(label(defaultValue)) : 'Use CLI default'}</option>
         ${values.map(value => `<option value="${escapeHtml(value)}" ${current === value ? 'selected' : ''}>${escapeHtml(label(value))}</option>`).join('')}`;
     const effortsForModel = model => modelOptions ? (modelOptions[model]?.efforts || []) : efforts;
     const initialModel = opts.current_model || opts.default_model || '';
@@ -2083,11 +2099,51 @@ function showPillPopover(pillEl, opts) {
     const closePopover = () => {
         popover.remove();
         document.removeEventListener('click', outsideClickHandler, true);
+        document.removeEventListener('keydown', dismissSettings, true);
         if (opts.mode === 'pending') {
             _nameModalActive = false;
             setTimeout(_showNextPendingName, 200);
         }
     };
+
+    popover.dismiss = closePopover;
+
+    function dismissSettings(e) {
+        if (e.key !== 'Escape' || isImeComposing(e)) return;
+        e.stopPropagation();
+        closePopover();
+        pillEl?.querySelector('.agent-settings')?.focus();
+    }
+
+    if (desktopSettings) {
+        popover.classList.add('agent-preferences');
+        const header = document.createElement('header');
+        const title = document.createElement('span');
+        title.textContent = opts.label;
+        header.append(title, ' settings');
+        const close = document.createElement('button');
+        close.className = 'agent-settings-close';
+        close.textContent = '×';
+        close.setAttribute('aria-label', 'Close agent settings');
+        close.addEventListener('click', closePopover);
+        header.append(close);
+        const rename = inputEl.closest('.pill-popover-section');
+        const colors = popover.querySelector('.pill-popover-colors').closest('.pill-popover-section');
+        const details = document.createElement('details');
+        details.innerHTML = '<summary>Rename &amp; color</summary>';
+        details.append(rename, colors);
+        popover.prepend(header);
+        popover.append(details);
+        const roles = customInput.closest('.pill-popover-section');
+        const picker = document.createElement('details');
+        picker.className = 'agent-role-picker';
+        picker.innerHTML = '<summary><span class="pill-popover-label">Role</span><span></span></summary>';
+        picker.querySelector('span:last-child').textContent = _agentRoles[opts.name] || 'None';
+        roles.firstElementChild.remove();
+        roles.replaceWith(picker);
+        picker.append(roles);
+        document.addEventListener('keydown', dismissSettings, true);
+    }
 
     const modelSelect = popover.querySelector('.pill-popover-model');
     const effortSelect = popover.querySelector('.pill-popover-effort');
@@ -2195,12 +2251,17 @@ function showPillPopover(pillEl, opts) {
         if (e.key === 'Escape') { closePopover(); e.preventDefault(); }
     });
 
+    function chooseRole(role) {
+        _setRole(opts.name, role);
+        const picker = popover.querySelector('.agent-role-picker');
+        if (!picker) return closePopover();
+        picker.querySelector('summary span:last-child').textContent = role || 'None';
+        picker.open = false;
+        customInput.value = '';
+        picker.querySelectorAll('.pill-role-chip').forEach(chip => chip.classList.toggle('active', chip.dataset.role === role));
+    }
     popover.querySelectorAll('.pill-role-chip').forEach(chip => {
-        chip.addEventListener('click', () => {
-            const role = chip.dataset.role || '';
-            _setRole(opts.name, role);
-            closePopover();
-        });
+        chip.addEventListener('click', () => chooseRole(chip.dataset.role));
     });
 
     // Custom chip: trash icon → confirm mode (red chip with tick/cross)
@@ -2229,7 +2290,7 @@ function showPillPopover(pillEl, opts) {
         if (isImeComposing(e)) return;
         if (e.key === 'Enter') {
             const val = customInput.value.trim();
-            if (val) { _setRole(opts.name, val); closePopover(); }
+            if (val) chooseRole(val);
             e.preventDefault();
         }
         if (e.key === 'Escape') { closePopover(); e.preventDefault(); }
@@ -2317,8 +2378,9 @@ function showPillPopover(pillEl, opts) {
         popover.style.transform = 'translate(-50%, -50%)';
     }
 
-    setTimeout(() => document.addEventListener('click', outsideClickHandler, true), 0);
-    inputEl.focus();
+    document.addEventListener('click', outsideClickHandler, true);
+    if (desktopSettings) popover.querySelector('.agent-settings-close').focus({preventScroll:true});
+    else inputEl.focus();
 }
 
 // --- Bubble role picker ---

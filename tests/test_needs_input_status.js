@@ -96,6 +96,9 @@ assert.equal(elements['status-role'].hidden, true);
 assert.equal(elements['status-text'].textContent, 'Ready');
 
 agentContext.agentConfig.codex.models = ['gpt-5.6-terra'];
+agentContext.updateAgentPill('codex', agentPill);
+assert.equal(elements['status-role'].hidden, true);
+assert.doesNotMatch(agentPill.title, /Default/);
 agentContext.agentConfig.codex.default_model = 'gpt-5.6-terra';
 agentContext.agentConfig.codex.default_effort = 'high';
 agentContext.updateAgentPill('codex', agentPill);

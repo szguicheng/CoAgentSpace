@@ -223,7 +223,7 @@ header#toolbar {
 }
 #toolbar .reordering .tab-title { cursor: grabbing; }
 /* Keep labels and close targets in place as work starts and stops. */
-.tab-title .dot:not([data-state="working"]) { visibility: hidden; }
+.tab-title .dot:not([data-state="working"]):not([data-state="background"]) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
     .tab-title .dot { animation: none !important; }
 }
