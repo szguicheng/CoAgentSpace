@@ -1903,13 +1903,9 @@ document.addEventListener('keydown', (e) => {
 function buildStatusPills() {
     const container = document.getElementById('agent-status');
     container.innerHTML = '';
-    // End every stroke at the same point on a normalized perimeter, fading toward the tail.
-    const arc = (length, opacity) =>
-        `<rect width="100%" height="100%" rx="13" pathLength="100" opacity="${opacity}" stroke-dasharray="0 ${100 - length} ${length} 0"/>`;
-    const agentOrbit = '<span class="agent-aura" aria-hidden="true"><svg>' +
-        arc(20, .4) + arc(10, .65) + '</svg></span><svg class="agent-orbit" aria-hidden="true">' +
-        Array.from({length: 16}, (_, i) => arc(32 - i * 2, .04 + i * .018)).join('') +
-        arc(2, 1) + '</svg>';
+    const agentOrbit = '<span class="agent-aura" aria-hidden="true">' +
+        '<i></i>'.repeat(5) + '</span><span class="agent-orbit" aria-hidden="true">' +
+        '<i></i>'.repeat(6) + '</span>';
     for (const [name, cfg] of Object.entries(agentConfig)) {
         const pill = document.createElement('div');
         pill.className = 'status-pill';

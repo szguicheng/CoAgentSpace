@@ -372,7 +372,8 @@ textarea {
     justify-content: flex-end;
     overflow-x: auto;
     scrollbar-width: none;
-    padding: 0;
+    padding-block: 10px;
+    margin-block: -10px;
 }
 
 .desktop-header-agents::-webkit-scrollbar {
@@ -383,7 +384,7 @@ textarea {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 8px;
+    padding: 4px 12px;
     margin-block: -4px;
     flex-wrap: nowrap;
 }
@@ -412,7 +413,6 @@ textarea {
     background: var(--bg-msg);
     box-shadow: var(--shadow-sm);
 }
-.agent-control:has(.terminal-active) { box-shadow: 0 0 0 2px var(--accent-soft); border-color: var(--accent); }
 #agent-status .status-pill[data-status] {
     height: 100%;
     border-radius: 14px 0 0 14px;
@@ -448,36 +448,138 @@ textarea {
 }
 .agent-control:has([data-status="Working"]) {
     --signal: var(--online);
-    --orbit-tip: #a7f3d0;
-    background: color-mix(in srgb, var(--online) 5%, var(--bg-msg));
-    border-color: color-mix(in srgb, var(--online) 32%, var(--border));
+    --orbit-rim-base: color-mix(in srgb, var(--online) 26%, var(--border));
+    --orbit-rim-fill: color-mix(in srgb, var(--online) 7%, var(--bg-msg));
+    --orbit-rim-tip: #c0fbe1;
+    --orbit-rim-core: #46d194;
+    --orbit-rim-tail: rgba(70, 184, 132, 0.58);
+    --orbit-aura-inner: rgba(72, 214, 150, 0.42);
+    --orbit-aura-mid: rgba(70, 184, 132, 0.20);
+    --orbit-aura-far: rgba(70, 184, 132, 0.055);
+    background: var(--orbit-rim-fill);
+    border-color: var(--online);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--online) 24%, transparent);
 }
-:root[data-theme="light"] .agent-control { --orbit-tip: #26bc82; }
-.agent-orbit, .agent-aura {
-    display: none;
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    fill: none;
-    stroke: var(--online);
-    stroke-width: 1.6;
+:root[data-theme="light"] .agent-control:has([data-status="Working"]) {
+    --orbit-rim-base: color-mix(in srgb, var(--online) 26%, var(--border));
+    --orbit-rim-fill: color-mix(in srgb, var(--online) 4.5%, var(--bg-msg));
+    --orbit-rim-tip: #5ce8a8;
+    --orbit-rim-core: #17a568;
+    --orbit-rim-tail: rgba(26, 148, 96, 0.56);
+    --orbit-aura-inner: rgba(28, 178, 112, 0.36);
+    --orbit-aura-mid: rgba(30, 166, 106, 0.17);
+    --orbit-aura-far: rgba(34, 152, 98, 0.045);
 }
-/* Blur the outer layer, keeping the animated SVG itself free of WebKit filter artifacts. */
-.agent-aura { filter: blur(3px); opacity: .55; }
-.agent-aura svg { width: 100%; height: 100%; overflow: visible; stroke-width: 5; }
-@media (prefers-reduced-motion: no-preference) {
-    [data-status="Working"] ~ :is(.agent-orbit, .agent-aura) {
-        display: block;
-        animation: agent-orbit 2.8s linear infinite;
+.agent-control:has(.terminal-active) {
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    border-color: var(--accent);
+}
+.agent-orbit, .agent-aura { display: none; pointer-events: none; }
+
+@supports (offset-path: inset(0 round 14px)) {
+    @media (prefers-reduced-motion: no-preference) {
+        .agent-control:has([data-status="Working"]) {
+            background: transparent;
+            border-color: transparent;
+        }
+        .agent-control:has([data-status="Working"]):not(:has(.terminal-active)) {
+            box-shadow: none;
+        }
+        [data-status="Working"] ~ .agent-aura {
+            display: block;
+            position: absolute;
+            inset: -1px;
+            z-index: 0;
+        }
+        [data-status="Working"] ~ .agent-orbit {
+            display: block;
+            position: absolute;
+            inset: -1px;
+            border-radius: inherit;
+            overflow: hidden;
+            clip-path: inset(0 round 999px);
+            z-index: 1;
+            background: var(--orbit-rim-base);
+        }
+        [data-status="Working"] ~ .agent-orbit::after {
+            content: '';
+            position: absolute;
+            inset: 1.75px;
+            border-radius: inherit;
+            background: var(--orbit-rim-fill);
+            z-index: 1;
+        }
+        [data-status="Working"] ~ :is(.agent-aura, .agent-orbit) i {
+            position: absolute;
+            top: 0;
+            left: 0;
+            border-radius: 999px;
+            offset-path: inset(0 round 14px);
+            offset-rotate: auto;
+            offset-anchor: 50% 50%;
+            animation: agent-orbit-path 2.8s linear infinite;
+            will-change: offset-distance;
+        }
+        /* Staggered negative delays: lead orb starts ahead, tail orbs trail smoothly with zero pop-in delay. */
+        .agent-aura i:nth-child(1), .agent-orbit i:nth-child(1) { animation-delay: -0.40s; }
+        .agent-aura i:nth-child(2), .agent-orbit i:nth-child(2) { animation-delay: -0.345s; }
+        .agent-aura i:nth-child(3), .agent-orbit i:nth-child(3) { animation-delay: -0.275s; }
+        .agent-aura i:nth-child(4), .agent-orbit i:nth-child(4) { animation-delay: -0.195s; }
+        .agent-aura i:nth-child(5), .agent-orbit i:nth-child(5) { animation-delay: -0.105s; }
+        .agent-orbit i:nth-child(6) { animation-delay: -0.005s; }
+
+        /* Outer lush radial halo (zero filter: blur => zero WKWebView stuck-shadow cache artifacts) */
+        .agent-aura i:nth-child(1) {
+            width: 58px; height: 30px;
+            background: radial-gradient(closest-side, var(--orbit-aura-inner) 0%, var(--orbit-aura-mid) 44%, var(--orbit-aura-far) 74%, transparent 100%);
+        }
+        .agent-aura i:nth-child(2) {
+            width: 52px; height: 27px; opacity: .86;
+            background: radial-gradient(closest-side, var(--orbit-aura-inner) 0%, var(--orbit-aura-mid) 46%, var(--orbit-aura-far) 76%, transparent 100%);
+        }
+        .agent-aura i:nth-child(3) {
+            width: 46px; height: 24px; opacity: .66;
+            background: radial-gradient(closest-side, var(--orbit-aura-inner) 0%, var(--orbit-aura-mid) 48%, transparent 100%);
+        }
+        .agent-aura i:nth-child(4) {
+            width: 40px; height: 21px; opacity: .45;
+            background: radial-gradient(closest-side, var(--orbit-aura-mid) 0%, var(--orbit-aura-far) 60%, transparent 100%);
+        }
+        .agent-aura i:nth-child(5) {
+            width: 34px; height: 18px; opacity: .25;
+            background: radial-gradient(closest-side, var(--orbit-aura-mid) 0%, transparent 100%);
+        }
+
+        /* Crisp concentric 1.75px rim comet */
+        .agent-orbit i:nth-child(1) {
+            width: 18px; height: 12px;
+            background: radial-gradient(closest-side, var(--orbit-rim-tip) 0%, var(--orbit-rim-core) 62%, transparent 100%);
+        }
+        .agent-orbit i:nth-child(2) {
+            width: 24px; height: 14px;
+            background: radial-gradient(closest-side, var(--orbit-rim-core) 0%, var(--orbit-rim-tail) 66%, transparent 100%);
+        }
+        .agent-orbit i:nth-child(3) {
+            width: 28px; height: 14px; opacity: .84;
+            background: radial-gradient(closest-side, var(--orbit-rim-core) 0%, var(--orbit-rim-tail) 62%, transparent 100%);
+        }
+        .agent-orbit i:nth-child(4) {
+            width: 30px; height: 14px; opacity: .60;
+            background: radial-gradient(closest-side, var(--orbit-rim-tail) 0%, transparent 100%);
+        }
+        .agent-orbit i:nth-child(5) {
+            width: 32px; height: 14px; opacity: .38;
+            background: radial-gradient(closest-side, var(--orbit-rim-tail) 0%, transparent 100%);
+        }
+        .agent-orbit i:nth-child(6) {
+            width: 32px; height: 14px; opacity: .20;
+            background: radial-gradient(closest-side, var(--orbit-rim-tail) 0%, transparent 100%);
+        }
     }
 }
-.agent-orbit rect:last-child { stroke: var(--orbit-tip); stroke-linecap: round; }
-@keyframes agent-orbit { to { stroke-dashoffset: -100; } }
-@media (prefers-reduced-motion: reduce) {
-    .agent-control:has([data-status="Working"]) { border-color: var(--online); }
+@keyframes agent-orbit-path {
+    from { offset-distance: 0%; }
+    to   { offset-distance: 100%; }
 }
 .agent-settings, .agent-settings-close {
     background: transparent;
