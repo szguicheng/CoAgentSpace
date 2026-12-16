@@ -3,32 +3,19 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path};
-use std::time::{Duration, Instant};
-
-const STATUS_STABLE: Duration = Duration::from_secs(8);
-const IDLE_STABLE: Duration = Duration::from_secs(12);
-const SUSTAINED_WORK: Duration = Duration::from_secs(30);
-const OBSERVATION_GAP: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     pub project: String,
     pub title: String,
     pub body: String,
-    pub messages: usize,
     pub sender: Option<String>,
     pub channel: Option<String>,
 }
 
 #[derive(Default)]
 pub struct Monitor {
-    projects: HashMap<String, ProjectTrack>,
-}
-
-#[derive(Default)]
-struct ProjectTrack {
-    room: RoomCursor,
-    agents: HashMap<String, AgentTrack>,
+    projects: HashMap<String, RoomCursor>,
 }
 
 #[derive(Default)]
@@ -47,7 +34,6 @@ struct MessageBatch {
     senders: BTreeSet<String>,
     channels: BTreeSet<String>,
     display_senders: BTreeSet<String>,
-    scheduled: bool,
 }
 
 struct LogMessage {
@@ -57,35 +43,9 @@ struct LogMessage {
     kind: String,
 }
 
-struct AgentTrack {
-    observed: String,
-    stable: String,
-    observed_at: Instant,
-    last_seen: Instant,
-    active_since: Option<Instant>,
-    idle_notice_due: Option<Instant>,
-}
-
-impl AgentTrack {
-    fn new(state: &str, now: Instant) -> Self {
-        Self {
-            observed: state.to_owned(),
-            stable: state.to_owned(),
-            observed_at: now,
-            last_seen: now,
-            active_since: is_active(state).then_some(now),
-            idle_notice_due: None,
-        }
-    }
-}
-
 impl Monitor {
     /// Compare the current project snapshot and message logs with the prior poll.
     pub fn update(&mut self, root: &Path, snapshot: &Value) -> Vec<Notice> {
-        self.update_at(root, snapshot, Instant::now())
-    }
-
-    fn update_at(&mut self, root: &Path, snapshot: &Value, now: Instant) -> Vec<Notice> {
         let Some(projects) = snapshot.get("projects").and_then(Value::as_array) else {
             return Vec::new();
         };
@@ -99,65 +59,19 @@ impl Monitor {
                 continue;
             }
 
-            let mut events = Vec::new();
             let title = project["title"].as_str().unwrap_or(id).to_owned();
             let data_dir = root.join(id).join("data");
             let aliases = agent_aliases(project.get("agents"));
-            let running = project
-                .get("running")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
             let track = self.projects.entry(id.to_owned()).or_default();
 
             let path = data_dir.join("messages.jsonl");
             let username = project_username(&data_dir);
-            let message_batch = track.room.poll(&path, &aliases, &username);
-            if message_batch.scheduled {
-                events.push("Scheduled prompt dispatched.".into());
-            }
+            let message_batch = track.poll(&path, &aliases, &username);
             if message_batch.count > 0 {
-                events.push(format_message_event(
-                    message_batch.count,
-                    &message_batch.display_senders,
-                ));
-            }
-
-            if let Some(agents) = project.get("agents").and_then(Value::as_array) {
-                for agent in agents {
-                    let Some(name) = agent
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .filter(|n| !n.is_empty())
-                    else {
-                        continue;
-                    };
-                    let Some(state) = agent.get("state").and_then(Value::as_str) else {
-                        continue;
-                    };
-                    let state = normalize_state(state);
-                    let display = agent
-                        .get("label")
-                        .and_then(Value::as_str)
-                        .filter(|value| !value.is_empty())
-                        .unwrap_or(name);
-                    if let Some(event) = observe_agent(
-                        track.agents.entry(name.to_owned()),
-                        &state,
-                        display,
-                        running,
-                        now,
-                    ) {
-                        events.push(event);
-                    }
-                }
-            }
-
-            if !events.is_empty() {
                 notices.push(Notice {
                     project: id.to_owned(),
                     title,
-                    body: events.join(" "),
-                    messages: message_batch.count,
+                    body: format_message_event(message_batch.count, &message_batch.display_senders),
                     sender: (message_batch.senders.len() == 1)
                         .then(|| message_batch.senders.iter().next().cloned())
                         .flatten(),
@@ -174,21 +88,20 @@ impl Monitor {
     /// which have not yet been observed by the next log poll.
     pub fn read_channel(&mut self, project: &str, channel: &str, through: u64) -> bool {
         let track = self.projects.entry(project.to_owned()).or_default();
-        let previous = track.room.unread_count(channel);
+        let previous = track.unread_count(channel);
         let read_through = track
-            .room
             .read_through
             .entry(channel.to_owned())
             .and_modify(|read| *read = (*read).max(through))
             .or_insert(through);
         let cutoff = *read_through;
-        if let Some(ids) = track.room.unread.get_mut(channel) {
+        if let Some(ids) = track.unread.get_mut(channel) {
             ids.retain(|id| *id > cutoff);
             if ids.is_empty() {
-                track.room.unread.remove(channel);
+                track.unread.remove(channel);
             }
         }
-        previous != track.room.unread_count(channel)
+        previous != track.unread_count(channel)
     }
 
     /// Return nonzero unread message counts by project and channel.
@@ -196,7 +109,6 @@ impl Monitor {
         let mut unread = BTreeMap::new();
         for (project, track) in &self.projects {
             let channels = track
-                .room
                 .unread
                 .iter()
                 .filter_map(|(channel, ids)| {
@@ -209,113 +121,6 @@ impl Monitor {
         }
         unread
     }
-}
-
-fn observe_agent(
-    entry: std::collections::hash_map::Entry<'_, String, AgentTrack>,
-    state: &str,
-    display: &str,
-    running: bool,
-    now: Instant,
-) -> Option<String> {
-    let track = match entry {
-        std::collections::hash_map::Entry::Vacant(entry) => {
-            entry.insert(AgentTrack::new(state, now));
-            return None;
-        }
-        std::collections::hash_map::Entry::Occupied(entry) => {
-            let track = entry.into_mut();
-            if now
-                .checked_duration_since(track.last_seen)
-                .unwrap_or_default()
-                > OBSERVATION_GAP
-            {
-                *track = AgentTrack::new(state, now);
-                return None;
-            }
-            track
-        }
-    };
-
-    let old_state = track.observed.clone();
-    if state != old_state {
-        track.observed = state.to_owned();
-        track.observed_at = now;
-        if is_active(state) {
-            if !is_active(&old_state) {
-                track.active_since = Some(now);
-            }
-            track.idle_notice_due = None;
-        } else if state == "ready" && is_active(&old_state) {
-            let active_for = track
-                .active_since
-                .and_then(|since| now.checked_duration_since(since))
-                .unwrap_or_default();
-            let background_stable = old_state == "background"
-                && now
-                    .checked_duration_since(track.observed_at)
-                    .unwrap_or_default()
-                    >= STATUS_STABLE;
-            if background_stable || active_for >= SUSTAINED_WORK {
-                track.idle_notice_due = Some(now + IDLE_STABLE);
-            } else {
-                track.idle_notice_due = None;
-            }
-        } else if state == "offline" {
-            track.stable = "offline".to_owned();
-            track.active_since = None;
-            track.idle_notice_due = None;
-        } else {
-            track.idle_notice_due = None;
-            if !is_active(state) {
-                track.active_since = None;
-            }
-        }
-    }
-    track.last_seen = now;
-
-    let stable_for = now
-        .checked_duration_since(track.observed_at)
-        .unwrap_or_default();
-    if (state == "waiting" || state == "error")
-        && stable_for >= STATUS_STABLE
-        && track.stable != state
-    {
-        track.stable = state.to_owned();
-        if running {
-            return Some(if state == "waiting" {
-                format!("{display} is waiting for input.")
-            } else {
-                format!("{display} reported an error.")
-            });
-        }
-    }
-
-    if is_active(state) && stable_for >= STATUS_STABLE {
-        track.stable = state.to_owned();
-    }
-
-    if state == "ready" && stable_for >= IDLE_STABLE {
-        let completed_background = track.idle_notice_due.is_some_and(|due| now >= due);
-        track.idle_notice_due = None;
-        track.active_since = None;
-        track.stable = "ready".to_owned();
-        if completed_background && running {
-            return Some(format!("{display} returned to idle after activity."));
-        }
-    }
-    None
-}
-
-fn normalize_state(state: &str) -> String {
-    match state {
-        "working" | "background" | "waiting" | "error" | "ready" | "offline" => state.to_owned(),
-        _ => "offline".to_owned(),
-    }
-}
-
-fn is_active(state: &str) -> bool {
-    state == "working" || state == "background"
 }
 
 fn agent_aliases(agents: Option<&Value>) -> HashMap<String, String> {
@@ -427,7 +232,6 @@ impl RoomCursor {
             let fresh = self.last_id.is_none_or(|last| message.id > last);
             if fresh {
                 self.last_id = Some(message.id);
-                batch.scheduled |= message.kind == "scheduled";
             }
             if (!fresh && !old_ids.contains(&message.id))
                 || !is_agent_message(&message, username)
@@ -595,8 +399,7 @@ mod tests {
         )
         .unwrap();
         let mut monitor = Monitor::default();
-        let t0 = Instant::now();
-        assert!(monitor.update_at(&root, &snapshot, t0).is_empty());
+        assert!(monitor.update(&root, &snapshot).is_empty());
 
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
         writeln!(
@@ -609,21 +412,18 @@ mod tests {
             r#"{{"id":3,"sender":"other","type":"chat","channel":"general","text":"secret two"}}"#
         )
         .unwrap();
-        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(4));
+        let notices = monitor.update(&root, &snapshot);
         assert_eq!(notices.len(), 1);
         assert_eq!(
             notices[0].body,
             "2 new agent messages from Builder, Reviewer."
         );
-        assert_eq!(notices[0].messages, 2);
         assert_eq!(notices[0].sender, None);
         assert_eq!(notices[0].channel, None);
         assert!(!notices[0].body.contains("secret"));
         assert_eq!(monitor.unread()["p1"]["private"], 1);
         assert_eq!(monitor.unread()["p1"]["general"], 1);
-        assert!(monitor
-            .update_at(&root, &snapshot, t0 + Duration::from_secs(8))
-            .is_empty());
+        assert!(monitor.update(&root, &snapshot).is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -637,8 +437,7 @@ mod tests {
         )
         .unwrap();
         let mut monitor = Monitor::default();
-        let t0 = Instant::now();
-        monitor.update_at(&root, &snapshot, t0);
+        monitor.update(&root, &snapshot);
 
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
         for line in [
@@ -653,9 +452,8 @@ mod tests {
             writeln!(file, "{line}").unwrap();
         }
 
-        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(1));
+        let notices = monitor.update(&root, &snapshot);
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].messages, 3);
         assert_eq!(notices[0].sender, None);
         assert_eq!(notices[0].channel, None);
         assert_eq!(
@@ -673,8 +471,7 @@ mod tests {
         let (root, snapshot, log) = fixture();
         fs::write(&log, "").unwrap();
         let mut monitor = Monitor::default();
-        let t0 = Instant::now();
-        monitor.update_at(&root, &snapshot, t0);
+        monitor.update(&root, &snapshot);
 
         assert!(!monitor.read_channel("p1", "review", 2));
         fs::write(
@@ -683,9 +480,7 @@ mod tests {
 "#,
         )
         .unwrap();
-        assert!(monitor
-            .update_at(&root, &snapshot, t0 + Duration::from_secs(1))
-            .is_empty());
+        assert!(monitor.update(&root, &snapshot).is_empty());
         assert!(monitor.unread().is_empty());
 
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
@@ -694,9 +489,8 @@ mod tests {
             r#"{{"id":3,"sender":"ghost","type":"chat","channel":"review"}}"#
         )
         .unwrap();
-        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(2));
+        let notices = monitor.update(&root, &snapshot);
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].messages, 1);
         assert_eq!(notices[0].sender.as_deref(), Some("ghost"));
         assert_eq!(notices[0].channel.as_deref(), Some("review"));
         assert_eq!(monitor.unread()["p1"]["review"], 1);
@@ -716,8 +510,7 @@ mod tests {
         )
         .unwrap();
         let mut monitor = Monitor::default();
-        let t0 = Instant::now();
-        assert!(monitor.update_at(&root, &snapshot, t0).is_empty());
+        assert!(monitor.update(&root, &snapshot).is_empty());
 
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
         writeln!(
@@ -725,10 +518,7 @@ mod tests {
             r#"{{"id":2,"sender":"worker","type":"chat","channel":"general"}}"#
         )
         .unwrap();
-        assert_eq!(
-            monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(1))[0].messages,
-            1
-        );
+        assert_eq!(monitor.update(&root, &snapshot).len(), 1);
 
         let replacement = log.with_extension("jsonl.new");
         fs::write(
@@ -744,17 +534,14 @@ mod tests {
         )
         .unwrap();
         fs::rename(&replacement, &log).unwrap();
-        let notices = monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(2));
+        let notices = monitor.update(&root, &snapshot);
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].messages, 1);
         assert_eq!(notices[0].sender.as_deref(), Some("ghost"));
         assert_eq!(notices[0].channel.as_deref(), Some("review"));
         assert_eq!(monitor.unread()["p1"]["general"], 1);
         assert_eq!(monitor.unread()["p1"]["review"], 1);
 
-        assert!(monitor
-            .update_at(&root, &snapshot, t0 + Duration::from_secs(3))
-            .is_empty());
+        assert!(monitor.update(&root, &snapshot).is_empty());
         fs::write(
             &replacement,
             concat!(
@@ -766,9 +553,7 @@ mod tests {
         )
         .unwrap();
         fs::rename(&replacement, &log).unwrap();
-        assert!(monitor
-            .update_at(&root, &snapshot, t0 + Duration::from_secs(4))
-            .is_empty());
+        assert!(monitor.update(&root, &snapshot).is_empty());
         assert_eq!(monitor.unread().len(), 1);
         assert_eq!(monitor.unread()["p1"]["review"], 1);
         fs::remove_dir_all(root).unwrap();
@@ -782,85 +567,34 @@ mod tests {
         assert!(monitor.update(&root, &snapshot).is_empty());
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
         file.write_all(b"\"sender\":\"worker\"}\n").unwrap();
-        assert_eq!(monitor.update(&root, &snapshot)[0].messages, 1);
+        assert_eq!(monitor.update(&root, &snapshot).len(), 1);
         assert!(monitor.update(&root, &snapshot).is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn first_scheduled_message_is_delivered_once() {
-        let (root, snapshot, log) = fixture();
+    fn only_chat_notifies_during_status_changes_and_scheduled_dispatches() {
+        let (root, mut snapshot, log) = fixture();
         let mut monitor = Monitor::default();
         monitor.update(&root, &snapshot);
         fs::write(
-            log,
-            "{\"id\":0,\"sender\":\"user\",\"metadata\":{\"schedule_id\":3}}\n",
+            &log,
+            r#"{"id":1,"sender":"worker","metadata":{"schedule_id":3}}
+"#,
         )
         .unwrap();
-        assert_eq!(
-            monitor.update(&root, &snapshot)[0].body,
-            "Scheduled prompt dispatched."
-        );
-        assert!(monitor.update(&root, &snapshot).is_empty());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn reports_stable_waiting_and_idle_after_background_without_success_claim() {
-        let (root, snapshot, _log) = fixture();
-        let mut monitor = Monitor::default();
-        let t0 = Instant::now();
-        monitor.update_at(&root, &snapshot, t0);
-
-        let mut current = snapshot.clone();
-        current["projects"][0]["agents"][0]["state"] = Value::String("background".into());
-        monitor.update_at(&root, &current, t0 + Duration::from_secs(1));
-        monitor.update_at(&root, &current, t0 + Duration::from_secs(17));
-        current["projects"][0]["agents"][0]["state"] = Value::String("ready".into());
-        assert!(monitor
-            .update_at(&root, &current, t0 + Duration::from_secs(32))
-            .is_empty());
-        assert!(monitor
-            .update_at(&root, &current, t0 + Duration::from_secs(43))
-            .is_empty());
-        let notices = monitor.update_at(&root, &current, t0 + Duration::from_secs(44));
+        for state in ["background", "ready", "waiting", "error", "offline"] {
+            snapshot["projects"][0]["agents"][0]["state"] = serde_json::json!(state);
+            assert!(monitor.update(&root, &snapshot).is_empty());
+        }
+        assert!(monitor.unread().is_empty());
+        let mut file = OpenOptions::new().append(true).open(&log).unwrap();
+        writeln!(file, r#"{{"id":2,"sender":"worker","type":"chat"}}"#).unwrap();
+        snapshot["projects"][0]["agents"][0]["state"] = serde_json::json!("ready");
+        let notices = monitor.update(&root, &snapshot);
         assert_eq!(notices.len(), 1);
-        assert!(notices[0].body.contains("returned to idle"));
-        assert!(!notices[0].body.contains("success"));
-
-        current["projects"][0]["agents"][0]["state"] = Value::String("waiting".into());
-        assert!(monitor
-            .update_at(&root, &current, t0 + Duration::from_secs(45))
-            .is_empty());
-        let notices = monitor.update_at(&root, &current, t0 + Duration::from_secs(53));
-        assert_eq!(notices.len(), 1);
-        assert!(notices[0].body.contains("waiting for input"));
-        assert!(monitor
-            .update_at(&root, &current, t0 + Duration::from_secs(57))
-            .is_empty());
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn brief_background_flap_does_not_schedule_idle_notice() {
-        let (root, mut snapshot, _log) = fixture();
-        let mut monitor = Monitor::default();
-        let t0 = Instant::now();
-        monitor.update_at(&root, &snapshot, t0);
-        snapshot["projects"][0]["agents"][0]["state"] = Value::String("background".into());
-        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(1));
-        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(9));
-        snapshot["projects"][0]["agents"][0]["state"] = Value::String("working".into());
-        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(10));
-        snapshot["projects"][0]["agents"][0]["state"] = Value::String("background".into());
-        monitor.update_at(&root, &snapshot, t0 + Duration::from_secs(11));
-        snapshot["projects"][0]["agents"][0]["state"] = Value::String("ready".into());
-        assert!(monitor
-            .update_at(&root, &snapshot, t0 + Duration::from_secs(12))
-            .is_empty());
-        assert!(monitor
-            .update_at(&root, &snapshot, t0 + Duration::from_secs(24))
-            .is_empty());
+        assert_eq!(notices[0].body, "1 new agent message from Reviewer.");
+        assert_eq!(monitor.unread()["p1"]["general"], 1);
         fs::remove_dir_all(root).unwrap();
     }
 }

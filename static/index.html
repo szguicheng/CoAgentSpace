@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="/static/settings.css?v=3">
     <script>
         if (window.parent !== window && new URLSearchParams(location.search).get('desktop') === '1') {
+            // Native notifications own desktop alerts even before the first unread snapshot.
+            window.desktopChannelUnread = {};
             for (const name of ['desktop', 'desktop-menu']) {
                 const css = document.createElement('link');
                 css.rel = 'stylesheet';

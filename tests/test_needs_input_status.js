@@ -270,6 +270,12 @@ assert.equal(soundCalls, 2, 'sound setting is used on each transition');
 assert.equal(shown.length, 1, 'browser notifications are sent only while hidden');
 assert.equal(shown[0][0], 'Codex is waiting for your input');
 
+notificationContext.window.desktopChannelUnread = {};
+notificationContext.document.hidden = true;
+vm.runInContext("notifyNeedsInput('codex')", notificationContext);
+assert.equal(soundCalls, 2, 'desktop agent states stay silent');
+assert.equal(shown.length, 1, 'desktop agent states never trigger browser banners');
+
 assert.match(source, /window\.toggleAgentTerminal\?\.\(name, needsInput \? \{ focus: true \} : undefined\)/);
 assert.match(source, /'<span class="status-role" hidden><\/span><span class="status-text"><\/span>'/);
 

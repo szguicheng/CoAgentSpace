@@ -236,16 +236,9 @@ fn set_alerts(app: AppHandle, enabled: bool) -> Result<(), String> {
     app.state::<Desktop>()
         .alerts
         .store(enabled, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
     if enabled {
-        #[cfg(target_os = "macos")]
         notifications::authorize();
-        #[cfg(not(target_os = "macos"))]
-        app.notification()
-            .builder()
-            .title("CoAgentSpace")
-            .body("Workspace notifications enabled")
-            .show()
-            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -304,21 +297,14 @@ fn watch(app: AppHandle) {
                 if !state.alerts.load(Ordering::Relaxed) {
                     continue;
                 }
-                let viewing = foreground(&app) && *state.active.lock().unwrap() == notice.project;
-                if viewing && notice.messages == 0 {
-                    continue;
-                }
-                // A native banner is silent. The shell coalesces room and job
-                // sounds and ignores events that queued while the webview slept.
-                if notice.messages > 0 {
-                    let time = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis() as u64;
-                    let _ = app.emit_to("main", "room-sound", serde_json::json!({
-                        "project": notice.project, "sender": notice.sender, "channel": notice.channel, "time":time,
-                    }));
-                }
+                // Native banners are silent. The shell coalesces message sounds.
+                let time = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                let _ = app.emit_to("main", "room-sound", serde_json::json!({
+                    "project": notice.project, "sender": notice.sender, "channel": notice.channel, "time": time,
+                }));
                 #[cfg(target_os = "macos")]
                 notifications::show(&notice.project, &notice.title, &notice.body);
                 #[cfg(not(target_os = "macos"))]
