@@ -1989,38 +1989,40 @@ function drawAgentTrail(ctx, width, height, time) {
     ctx.save();
     ctx.translate(height / 2, height / 2);
     const light = document.documentElement.dataset.theme === 'light';
-    ctx.strokeStyle = light ? '#009560' : '#3edc99';
-    ctx.lineCap = 'round';
-    // Every sample is behind the same head, including across the lap boundary.
-    const tip = trailPoint(head, straight, radius);
-    ctx.beginPath();
-    ctx.moveTo(...tip);
-    ctx.lineJoin = 'round';
-    for (let i = 1; i <= 40; i++) {
-        const t = i / 40;
-        ctx.lineTo(...trailPoint(head - tail * t, straight, radius));
-        if (i % 2 === 0) {
-            ctx.lineWidth = 2.3 - t;
-            ctx.globalAlpha = .21 * (1 - t) + .015;
-            ctx.stroke();
-        }
-    }
-    ctx.translate(...tip);
-    ctx.globalAlpha = 1;
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 12);
-    glow.addColorStop(0, '#22dc8dbb');
-    glow.addColorStop(.32, '#22dc8d55');
+    // Spread the light backwards along the same curve as the trail, including at the turns.
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    glow.addColorStop(0, light ? '#06bc79' : '#45eda7');
+    glow.addColorStop(.45, '#22dc8d66');
     glow.addColorStop(1, '#22dc8d00');
     ctx.fillStyle = glow;
-    ctx.fillRect(-12, -12, 24, 24);
-    ctx.beginPath();
-    ctx.arc(0, 0, 2.4, 0, 2 * Math.PI);
-    ctx.fillStyle = light ? '#008e59' : '#68ffc1';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, 0, 1.25, 0, 2 * Math.PI);
-    ctx.fillStyle = '#effff8';
-    ctx.fill();
+    for (let i = 1; i < 36; i++) {
+        const t = i / 36;
+        const [x, y] = trailPoint(head - i * 1.5, straight, radius);
+        const spread = 1 + 11 * (1 - (1 - t) ** 3);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(spread, spread);
+        ctx.globalAlpha = .24 * (1 - t) ** 2;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+    }
+    ctx.strokeStyle = light ? '#009560' : '#3edc99';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Stagger the leading ends to fade in instead of stacking every stroke at the tip.
+    const points = Array.from({length: 49}, (_, i) =>
+        trailPoint(head - tail * i / 48, straight, radius));
+    for (let i = 1; i <= 20; i++) {
+        const t = i / 20;
+        ctx.beginPath();
+        ctx.moveTo(...trailPoint(head - 9 * t, straight, radius));
+        for (let j = Math.floor(9 * t / tail * 48) + 1; j <= 48 * t; j++) {
+            ctx.lineTo(...points[j]);
+        }
+        ctx.lineWidth = 2.3 - t;
+        ctx.globalAlpha = .21 * (1 - t) + .015;
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
