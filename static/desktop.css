@@ -342,8 +342,9 @@ textarea {
 #workspace-heading {
     background: var(--bg);
     border-bottom: 1px solid var(--border-subtle);
-    min-height: 52px;
-    padding: 8px 18px;
+    --action-height: 28px;
+    min-height: 44px;
+    padding: 4px 18px;
     gap: 12px;
     align-items: center;
 }
@@ -371,8 +372,7 @@ textarea {
     justify-content: flex-end;
     overflow-x: auto;
     scrollbar-width: none;
-    padding: 6px 0;
-    margin: -4px 0;
+    padding: 0;
 }
 
 .desktop-header-agents::-webkit-scrollbar {
@@ -383,8 +383,8 @@ textarea {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px;
-    margin-block: -5px;
+    padding: 7px 8px;
+    margin-block: -4px;
     flex-wrap: nowrap;
 }
 
@@ -405,7 +405,7 @@ textarea {
     display: flex;
     align-items: center;
     flex: none;
-    height: 34px;
+    height: 28px;
     border: 1px solid var(--border);
     border-radius: 999px;
     isolation: isolate;
@@ -415,9 +415,9 @@ textarea {
 .agent-control:has(.terminal-active) { box-shadow: 0 0 0 2px var(--accent-soft); border-color: var(--accent); }
 #agent-status .status-pill[data-status] {
     height: 100%;
-    border-radius: 17px 0 0 17px;
+    border-radius: 14px 0 0 14px;
     border: 0;
-    padding: 0 9px 0 12px;
+    padding: 0 8px 0 10px;
     background: transparent;
     animation: none;
     outline: none;
@@ -448,70 +448,36 @@ textarea {
 }
 .agent-control:has([data-status="Working"]) {
     --signal: var(--online);
-    --orbit-core: #46b884;
     --orbit-tip: #a7f3d0;
-    --aura-opacity: .55;
-    background: transparent;
-    border-color: transparent;
+    background: color-mix(in srgb, var(--online) 5%, var(--bg-msg));
+    border-color: color-mix(in srgb, var(--online) 32%, var(--border));
 }
-:root[data-theme="light"] .agent-control {
-    --orbit-core: #16a36a;
-    --orbit-tip: #6ee7b7;
-    --aura-opacity: .42;
-}
-.agent-orbit, .agent-orbit-aura {
+:root[data-theme="light"] .agent-control { --orbit-tip: #26bc82; }
+.agent-orbit, .agent-aura {
     display: none;
     pointer-events: none;
     position: absolute;
-    inset: -1px;
-    border-radius: inherit;
-}
-[data-status="Working"] ~ :is(.agent-orbit, .agent-orbit-aura) { display: block; }
-.agent-orbit {
-    z-index: 1;
-    background: color-mix(in srgb, var(--online) 24%, var(--border));
-}
-.agent-orbit::after {
-    content: '';
-    position: absolute;
-    inset: 2px;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--online) 5%, var(--bg-msg));
-}
-/* Clip the moving gradient before blurring so the glow extends beyond the rim. */
-.agent-orbit-aura {
-    filter: blur(5px);
-    opacity: var(--aura-opacity);
-}
-.agent-orbit-aura > span {
-    position: absolute;
     inset: 0;
-    border-radius: inherit;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--online);
+    stroke-width: 1.6;
 }
-.agent-orbit, .agent-orbit-aura > span {
-    overflow: hidden;
-    clip-path: inset(0 round 999px);
+/* Blur the outer layer, keeping the animated SVG itself free of WebKit filter artifacts. */
+.agent-aura { filter: blur(3px); opacity: .55; }
+.agent-aura svg { width: 100%; height: 100%; overflow: visible; stroke-width: 5; }
+@media (prefers-reduced-motion: no-preference) {
+    [data-status="Working"] ~ :is(.agent-orbit, .agent-aura) {
+        display: block;
+        animation: agent-orbit 2.8s linear infinite;
+    }
 }
-.agent-orbit::before, .agent-orbit-aura > span::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 150%;
-    aspect-ratio: 1;
-    background: conic-gradient(transparent 215deg,
-        color-mix(in srgb, var(--online) 18%, transparent) 258deg,
-        var(--online) 312deg, var(--orbit-core) 345deg,
-        var(--orbit-tip) 354deg, transparent 360deg);
-    animation: agent-orbit-spin 2.8s linear infinite;
-}
-@keyframes agent-orbit-spin {
-    from { transform: translate(-50%, -50%) scaleY(.45) rotate(0deg); }
-    to { transform: translate(-50%, -50%) scaleY(.45) rotate(360deg); }
-}
+.agent-orbit rect:last-child { stroke: var(--orbit-tip); stroke-linecap: round; }
+@keyframes agent-orbit { to { stroke-dashoffset: -100; } }
 @media (prefers-reduced-motion: reduce) {
-    .agent-orbit::before, .agent-orbit-aura > span::before { content: none; }
-    .agent-orbit { background: var(--online); }
+    .agent-control:has([data-status="Working"]) { border-color: var(--online); }
 }
 .agent-settings, .agent-settings-close {
     background: transparent;
@@ -525,7 +491,13 @@ textarea {
     margin-right: 3px;
     border-radius: 12px;
 }
-.agent-settings { border-left: 1px solid var(--border); border-radius: 0 12px 12px 0; }
+.agent-settings::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    height: 16px;
+    border-left: 1px solid var(--border);
+}
 .agent-settings:hover, .agent-settings-close:hover, .agent-control .status-pill:not(.offline):hover {
     background: var(--bg-msg-hover);
     color: var(--text);
@@ -1099,8 +1071,8 @@ textarea {
 @media (max-width: 820px) {
     #workspace-heading {
         flex-wrap: wrap;
-        padding: 8px 12px;
-        gap: 8px;
+        padding: 4px 12px;
+        gap: 4px;
     }
 
     .desktop-header-agents {

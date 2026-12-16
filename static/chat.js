@@ -1903,6 +1903,13 @@ document.addEventListener('keydown', (e) => {
 function buildStatusPills() {
     const container = document.getElementById('agent-status');
     container.innerHTML = '';
+    // End every stroke at the same point on a normalized perimeter, fading toward the tail.
+    const arc = (length, opacity) =>
+        `<rect width="100%" height="100%" rx="13" pathLength="100" opacity="${opacity}" stroke-dasharray="0 ${100 - length} ${length} 0"/>`;
+    const agentOrbit = '<span class="agent-aura" aria-hidden="true"><svg>' +
+        arc(20, .4) + arc(10, .65) + '</svg></span><svg class="agent-orbit" aria-hidden="true">' +
+        Array.from({length: 16}, (_, i) => arc(32 - i * 2, .04 + i * .018)).join('') +
+        arc(2, 1) + '</svg>';
     for (const [name, cfg] of Object.entries(agentConfig)) {
         const pill = document.createElement('div');
         pill.className = 'status-pill';
@@ -1955,9 +1962,7 @@ function buildStatusPills() {
             settings.innerHTML = '<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>';
             settings.addEventListener('click', openSettings);
             group.append(pill, settings);
-            group.insertAdjacentHTML('beforeend',
-                '<span class="agent-orbit-aura" aria-hidden="true"><span></span></span>' +
-                '<span class="agent-orbit" aria-hidden="true"></span>');
+            group.insertAdjacentHTML('beforeend', agentOrbit);
             container.append(group);
         } else {
             container.append(pill);
