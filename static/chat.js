@@ -1903,9 +1903,9 @@ document.addEventListener('keydown', (e) => {
 function buildStatusPills() {
     const container = document.getElementById('agent-status');
     container.innerHTML = '';
-    const agentOrbit = '<span class="agent-aura" aria-hidden="true">' +
-        '<i></i>'.repeat(5) + '</span><span class="agent-orbit" aria-hidden="true">' +
-        '<i></i>'.repeat(6) + '</span>';
+    const agentOrbit = '<span class="agent-aura" aria-hidden="true"><i></i></span>' +
+        '<span class="agent-sheen" aria-hidden="true"><i></i></span>' +
+        '<span class="agent-orbit" aria-hidden="true"><i></i><i></i></span>';
     for (const [name, cfg] of Object.entries(agentConfig)) {
         const pill = document.createElement('div');
         pill.className = 'status-pill';
