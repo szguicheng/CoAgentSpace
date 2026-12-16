@@ -403,6 +403,13 @@ div.panel h2 {
     border-bottom: 1px solid var(--border-subtle);
 }
 
+#agents h2 {
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
 div.panel .list {
     padding: 6px;
     overflow-y: auto;

@@ -404,9 +404,11 @@ function drawLists() {
         workspaces.append(item);
     }
     workspaces.append(row('Open folder…', '⌘O', 'offline', () => openWorkspace(null)));
+    const selected = room();
+    $('agents').querySelector('h2').textContent = selected ? `Agents in ${selected.title} workspace` : 'Agents';
     const agents = $('agents').querySelector('.list');
     agents.replaceChildren();
-    for (const agent of room()?.agents || []) {
+    for (const agent of selected?.agents || []) {
         const item = row(agent.label || agent.name, agent.name + ' · ' + agent.state, agent.state);
         const api = snapshot.providers.some(p => p.name === agent.base && p.type === 'api');
         for (const action of (api ? ['Restart', 'Stop'] : ['Terminal', 'Restart', 'Stop'])) {
@@ -446,7 +448,7 @@ function drawLists() {
     providers.replaceChildren();
     for (const model of snapshot.providers) {
         const item = row(model.label || model.name, model.available ? model.name : 'Not configured or missing CLI', model.available ? 'ready' : 'offline', () => runAgent('start', model.name));
-        const alreadyRunning = model.name === 'antigravity' && room()?.agents.some(a => a.base === model.name);
+        const alreadyRunning = model.name === 'antigravity' && selected?.agents.some(a => a.base === model.name);
         item.disabled = busy || !model.available || alreadyRunning;
         if (alreadyRunning) item.querySelector('small').textContent = 'Already running';
         providers.append(item);
