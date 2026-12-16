@@ -347,6 +347,16 @@ fn main() {
             set_alerts
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|webview| {
+                    extern "C" {
+                        fn coagent_use_display_refresh_rate(view: *mut std::ffi::c_void);
+                    }
+                    // Tauri runs this callback on the main thread with a live WKWebView.
+                    unsafe { coagent_use_display_refresh_rate(webview.inner().cast()) };
+                })?;
+            }
             let root = runtime_root()?;
             let enabled = fs::read_to_string(app.path().app_config_dir()?.join("notifications"))
                 .is_ok_and(|v| v == "on");

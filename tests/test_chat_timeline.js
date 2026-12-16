@@ -76,6 +76,24 @@ scroll.animateTimelineWheel(pane, 100);
 scroll.stopTimelineWheelScroll();
 assert.equal(frame, null, 'manual interruption cancels momentum');
 
+// Uniform detents straddling the old 28 ms threshold must not alternate fast/slow.
+pane.scrollHeight = 4000;
+const steps = [];
+let detent = 0;
+for (let now = 16; now <= 960; now += 16) {
+    if (now >= detent * 25) {
+        scroll.animateTimelineWheel(pane, 53, now);
+        detent++;
+    }
+    const before = pane.scrollTop;
+    frame(now);
+    if (now > 240) steps.push(pane.scrollTop - before);
+}
+assert.ok(Math.max(...steps) < 1.5 * Math.min(...steps), 'steady wheel speed across input intervals');
+scroll.stopTimelineWheelScroll();
+pane.scrollHeight = 800;
+pane.scrollTop = 500;
+
 // WKWebView also reports a mouse detent as e.g. 53 pixels, not just 100/120.
 const handlers = {};
 Object.assign(pane, { addEventListener(name, fn) { handlers[name] = fn; } });

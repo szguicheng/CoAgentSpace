@@ -34,6 +34,8 @@ desktop/package.sh --release
 
 Output is `desktop/dist/CoAgentSpace.app`. The development package points to the current source tree. The release includes the Python runtime, locked Python dependencies, service code, desktop assets and tmux with its non-system libraries. The build uses a local ad hoc signature. Public distribution requires separate signing and notarization.
 
+The local macOS build uses a private WebKit preference in `src/refresh.m` to allow high refresh rates. If unavailable, scrolling uses the window’s default animation rate. Remove the private API calls before submitting to the Mac App Store.
+
 ## Verification
 
 ```sh

@@ -1480,47 +1480,52 @@ function isDesktopRoom() {
     return document.documentElement.classList.contains('desktop-app');
 }
 
-let timelineWheelFrame = 0;
+let timelineWheelFrame = null;
 let timelineWheelTarget = 0;
-let timelineWheelTime = 0;
-let timelineWheelLastInput = 0;
-let timelineWheelEase = 72;
 
 function stopTimelineWheelScroll() {
-    if (timelineWheelFrame) cancelAnimationFrame(timelineWheelFrame);
-    timelineWheelFrame = 0;
-    timelineWheelTime = 0;
-    timelineWheelLastInput = 0;
+    timelineWheelFrame?.();
+    timelineWheelFrame = null;
 }
 
-function animateTimelineWheel(timeline, delta, time = 0) {
-    // Shorten the trailing animation for a continuous trackpad stream.
-    timelineWheelEase = timelineWheelLastInput && time - timelineWheelLastInput < 28 ? 26 : 72;
-    timelineWheelLastInput = time;
-    if (!timelineWheelFrame) timelineWheelTarget = timeline.scrollTop;
+function requestLocalScrollFrame(step) {
+    const id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+}
+
+function animateTimelineWheel(timeline, delta) {
+    const top = timeline.scrollTop;
+    if ((timelineWheelTarget - top) * delta < 0) stopTimelineWheelScroll();
+    if (!timelineWheelFrame) timelineWheelTarget = top;
     const max = Math.max(0, timeline.scrollHeight - timeline.clientHeight);
-    if ((timelineWheelTarget - timeline.scrollTop) * delta < 0) timelineWheelTarget = timeline.scrollTop;
     const nextTarget = Math.max(0, Math.min(max, timelineWheelTarget + delta));
     if (Math.abs(nextTarget - timelineWheelTarget) < 1) return !!timelineWheelFrame;
     timelineWheelTarget = nextTarget;
+    if (timelineWheelFrame) return true;
+
+    // A critically damped spring keeps velocity continuous across wheel detents.
+    // Carry fractional pixels between frames since WebKit rounds scrollTop.
+    const requestFrame = globalThis.requestDesktopScrollFrame || requestLocalScrollFrame;
+    const tau = 35;
+    let previous, velocity = 0, remainder = 0;
     const step = now => {
-        const elapsed = timelineWheelTime ? Math.min(32, now - timelineWheelTime) : 16;
-        timelineWheelTime = now;
-        const top = timeline.scrollTop;
-        const distance = timelineWheelTarget - top;
-        const next = top + distance * (1 - Math.exp(-elapsed / timelineWheelEase));
-        if (Math.abs(distance) < 1 || Math.abs(next - top) < 0.8) {
-            timeline.scrollTo({top: timelineWheelTarget, behavior: 'instant'});
-            stopTimelineWheelScroll();
-            return;
-        }
-        // WebKit truncates fractional offsets. A sub-pixel step at the end
-        // must still advance to the last row so the read receipt can fire.
-        timeline.scrollTo({top: Math.round(next), behavior: 'instant'});
-        if (timeline.scrollTop === top) return stopTimelineWheelScroll();
-        timelineWheelFrame = requestAnimationFrame(step);
+        const dt = previous === undefined ? 16 : Math.min(64, now - previous);
+        previous = now;
+        const position = timeline.scrollTop + remainder;
+        const distance = timelineWheelTarget - position;
+        const decay = Math.exp(-dt / tau);
+        const change = (distance / tau - velocity) * dt;
+        const remaining = (distance + change) * decay;
+        velocity = (velocity + change / tau) * decay;
+        const next = timelineWheelTarget - remaining;
+        const done = Math.abs(remaining) < 0.5;
+        const rounded = Math.round(done ? timelineWheelTarget : next);
+        timeline.scrollTo({top: rounded, behavior: 'instant'});
+        remainder = next - rounded;
+        if (done || timeline.scrollTop !== rounded) return stopTimelineWheelScroll();
+        timelineWheelFrame = requestFrame(step);
     };
-    if (!timelineWheelFrame) timelineWheelFrame = requestAnimationFrame(step);
+    timelineWheelFrame = requestFrame(step);
     return true;
 }
 
@@ -3437,7 +3442,7 @@ function setupScroll() {
             stopTimelineWheelScroll();
             timeline.scrollBy({top: delta, behavior: 'instant'});
             event.preventDefault();
-        } else if (animateTimelineWheel(timeline, delta, event.timeStamp)) {
+        } else if (animateTimelineWheel(timeline, delta)) {
             event.preventDefault();
         }
     }, { passive: false });

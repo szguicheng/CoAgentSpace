@@ -589,10 +589,17 @@ function playRoomSound(frame, {sender, channel, time}) {
 
 window.addEventListener('message',event => {
     const msg = event.data;
-    const frame = msg?.type === 'job-sound' || msg?.type === 'ready'
-        ? [...frames.values()].find(item => item.contentWindow === event.source)
-        : frames.get(current);
+    let frame = frames.get(current);
+    if (frame?.contentWindow !== event.source &&
+        (msg?.type === 'job-sound' || msg?.type === 'ready' || msg?.type === 'scroll-frame')) {
+        frame = [...frames.values()].find(item => item.contentWindow === event.source);
+    }
     if (!frame || frame.contentWindow !== event.source || event.origin !== new URL(frame.src).origin) return;
+    // WebKit throttles animation callbacks in a cross-origin room before the first click.
+    if (msg?.type === 'scroll-frame' && Number.isSafeInteger(msg.id)) {
+        requestAnimationFrame(time => post(frame, {type:'scroll-frame', id:msg.id, time}));
+        return;
+    }
     if (msg?.type === 'job-sound') return playRoomSound(frame, msg);
     if (msg?.type === 'dismiss') {
         closePanels();
@@ -608,6 +615,7 @@ window.addEventListener('message',event => {
     if (msg?.type === 'ready') {
         const id = [...frames.keys()].find(id => frames.get(id) === frame);
         sendUnread(id);
+        post(frame,{type:'scroll-clock'});
         post(frame,{type:'theme',value:preference});
         post(frame,{type:'chat-width',value:chatWidth});
     }

@@ -92,8 +92,21 @@
                 send({type:'workspaces'});
             }
         });
+        let frameId = 0, pendingFrame = null;
         window.addEventListener('message', e => {
             if (e.source !== window.parent || e.origin !== 'tauri://localhost') return;
+            if (e.data?.type === 'scroll-clock') {
+                window.requestDesktopScrollFrame = step => {
+                    pendingFrame = step;
+                    send({type:'scroll-frame', id:++frameId});
+                    return () => { pendingFrame = null; };
+                };
+            }
+            if (e.data?.type === 'scroll-frame' && e.data.id === frameId && pendingFrame) {
+                const step = pendingFrame;
+                pendingFrame = null;
+                step(e.data.time);
+            }
             if (e.data?.type === 'theme') setTheme(e.data.value);
             if (e.data?.type === 'unread') {
                 window.desktopChannelUnread = e.data.counts;
