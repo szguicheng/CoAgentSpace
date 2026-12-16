@@ -449,104 +449,28 @@ textarea {
 }
 .agent-control:has([data-status="Working"]) {
     --signal: var(--online);
-    --orbit-ring-border: color-mix(in srgb, var(--online) 26%, var(--border));
-    --orbit-beam-head: radial-gradient(closest-side, #d1fae5 0%, #34d399 38%, rgba(45, 212, 191, 0.46) 70%, transparent 96%);
-    --orbit-beam-tail: radial-gradient(closest-side, rgba(52, 211, 153, 0.64) 0%, rgba(45, 212, 191, 0.24) 58%, transparent 96%);
-    --orbit-sheen: radial-gradient(closest-side, rgba(52, 211, 153, 0.20) 0%, rgba(45, 212, 191, 0.06) 56%, transparent 96%);
-    --orbit-aura: radial-gradient(closest-side, rgba(52, 211, 153, 0.38) 0%, rgba(45, 212, 191, 0.14) 40%, rgba(45, 212, 191, 0.03) 70%, transparent 96%);
-    background: color-mix(in srgb, var(--online) 6%, var(--bg-msg));
-    border-color: var(--online);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--online) 22%, transparent);
-}
-:root[data-theme="light"] .agent-control:has([data-status="Working"]) {
-    --orbit-ring-border: color-mix(in srgb, var(--online) 24%, var(--border));
-    --orbit-beam-head: radial-gradient(closest-side, #6ee7b7 0%, #10b981 40%, rgba(16, 185, 129, 0.44) 70%, transparent 96%);
-    --orbit-beam-tail: radial-gradient(closest-side, rgba(16, 185, 129, 0.58) 0%, rgba(20, 184, 166, 0.22) 58%, transparent 96%);
-    --orbit-sheen: radial-gradient(closest-side, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.045) 56%, transparent 96%);
-    --orbit-aura: radial-gradient(closest-side, rgba(16, 185, 129, 0.30) 0%, rgba(16, 185, 129, 0.11) 40%, rgba(20, 184, 166, 0.025) 70%, transparent 96%);
-    background: color-mix(in srgb, var(--online) 3.5%, var(--bg-msg));
+    background: color-mix(in srgb, var(--online) 4%, var(--bg-msg));
+    border-color: color-mix(in srgb, var(--online) 30%, var(--border));
+    box-shadow: none;
 }
 .agent-control:has(.terminal-active) {
     box-shadow: 0 0 0 2px var(--accent-soft);
     border-color: var(--accent);
 }
-.agent-orbit, .agent-aura, .agent-sheen { display: none; pointer-events: none; }
-
-@supports (offset-path: inset(0 round 14px)) {
-    @media (prefers-reduced-motion: no-preference) {
-        .agent-control:has([data-status="Working"]) {
-            border-color: var(--orbit-ring-border);
-        }
-        .agent-control:has([data-status="Working"]):not(:has(.terminal-active)) {
-            box-shadow: none;
-        }
-        [data-status="Working"] ~ .agent-aura {
-            display: block;
-            position: absolute;
-            inset: -1px;
-            z-index: 0;
-        }
-        [data-status="Working"] ~ .agent-sheen {
-            display: block;
-            position: absolute;
-            inset: 0;
-            border-radius: 999px;
-            overflow: hidden;
-            z-index: 1;
-            transform: translateZ(0);
-            -webkit-mask-image: -webkit-radial-gradient(white, black);
-        }
-        [data-status="Working"] ~ .agent-orbit {
-            display: block;
-            position: absolute;
-            inset: -1px;
-            border-radius: 999px;
-            padding: 2px;
-            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-            -webkit-mask-composite: xor;
-            mask-composite: exclude;
-            z-index: 3;
-        }
-        [data-status="Working"] ~ :is(.agent-aura, .agent-sheen, .agent-orbit) i {
-            position: absolute;
-            top: 0;
-            left: 0;
-            border-radius: 999px;
-            offset-path: inset(0 round 14px);
-            offset-rotate: 0deg;
-            offset-anchor: 50% 50%;
-            animation: agent-orbit-path 3s linear infinite;
-            will-change: offset-distance;
-        }
-        .agent-aura i {
-            width: 48px;
-            height: 48px;
-            background: var(--orbit-aura);
-            animation-delay: -0.14s;
-        }
-        .agent-sheen i {
-            width: 52px;
-            height: 52px;
-            background: var(--orbit-sheen);
-            animation-delay: -0.14s;
-        }
-        .agent-orbit i {
-            width: 54px;
-            height: 54px;
-        }
-        .agent-orbit i:nth-child(1) {
-            background: var(--orbit-beam-head);
-            animation-delay: -0.14s;
-        }
-        .agent-orbit i:nth-child(2) {
-            background: var(--orbit-beam-tail);
-            animation-delay: -0.04s;
-        }
-    }
+.agent-trail {
+    display: none;
+    pointer-events: none;
+    position: absolute;
+    inset: -12px;
+    width: calc(100% + 24px);
+    height: calc(100% + 24px);
+    z-index: 1;
 }
-@keyframes agent-orbit-path {
-    from { offset-distance: 0%; }
-    to   { offset-distance: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+    [data-status="Working"] ~ .agent-trail { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .agent-control:has([data-status="Working"]) { border-color: var(--online); }
 }
 .agent-settings, .agent-settings-close {
     background: transparent;

@@ -302,3 +302,14 @@ delete colorContext.colorOverrides.antigravity;
 colorContext.updateStatus({ antigravity: { available: true, color: '#6ea8ff' } });
 assert.deepEqual(pillColors.at(-1), ['--agent-color', '#6ea8ff'],
     'an agent with no local override uses its configured color');
+
+// Sample clockwise along the top, right turn, bottom and seam, including the trailing side.
+const trail = vm.runInNewContext('(' + extract('trailPoint', 'distance, straight, radius') + ')');
+const half = 150 + Math.PI * 13;
+for (let i = 0; i < 200; i++) {
+    const d = i * half / 100;
+    const [x, y] = trail(d, 150, 13);
+    const [tx, ty] = trail(d - 1, 150, 13);
+    assert.ok(Math.abs(Math.hypot(x - tx, y - ty) - 1) < .001);
+    assert.ok((x - 75) * (y - ty) - y * (x - tx) > 0);
+}

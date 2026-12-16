@@ -1903,9 +1903,6 @@ document.addEventListener('keydown', (e) => {
 function buildStatusPills() {
     const container = document.getElementById('agent-status');
     container.innerHTML = '';
-    const agentOrbit = '<span class="agent-aura" aria-hidden="true"><i></i></span>' +
-        '<span class="agent-sheen" aria-hidden="true"><i></i></span>' +
-        '<span class="agent-orbit" aria-hidden="true"><i></i><i></i></span>';
     for (const [name, cfg] of Object.entries(agentConfig)) {
         const pill = document.createElement('div');
         pill.className = 'status-pill';
@@ -1958,13 +1955,94 @@ function buildStatusPills() {
             settings.innerHTML = '<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>';
             settings.addEventListener('click', openSettings);
             group.append(pill, settings);
-            group.insertAdjacentHTML('beforeend', agentOrbit);
+            const trail = document.createElement('canvas');
+            trail.className = 'agent-trail';
+            trail.setAttribute('aria-hidden', 'true');
+            group.append(trail);
+            watchAgentTrail(trail);
             container.append(group);
         } else {
             container.append(pill);
         }
     }
     enableDragScroll(container);
+}
+
+// Distance starts on the upper straight and increases clockwise on both semicircles.
+function trailPoint(distance, straight, radius) {
+    const half = straight + Math.PI * radius;
+    const s = (distance + 2 * half) % (2 * half);
+    const d = s % half;
+    const angle = (d - straight) / radius;
+    const x = d <= straight ? d : straight + radius * Math.sin(angle);
+    const y = d <= straight ? -radius : -radius * Math.cos(angle);
+    return s < half ? [x, y] : [straight - x, -y];
+}
+
+function drawAgentTrail(ctx, width, height, time) {
+    const radius = height / 2 - 12;
+    const straight = width - height;
+    const perimeter = 2 * (straight + Math.PI * radius);
+    const head = (time % 3000) / 3000 * perimeter;
+    const tail = Math.min(94, perimeter * .26);
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.translate(height / 2, height / 2);
+    const light = document.documentElement.dataset.theme === 'light';
+    ctx.strokeStyle = light ? '#009560' : '#3edc99';
+    ctx.lineCap = 'round';
+    // Every sample is behind the same head, including across the lap boundary.
+    const tip = trailPoint(head, straight, radius);
+    ctx.beginPath();
+    ctx.moveTo(...tip);
+    ctx.lineJoin = 'round';
+    for (let i = 1; i <= 40; i++) {
+        const t = i / 40;
+        ctx.lineTo(...trailPoint(head - tail * t, straight, radius));
+        if (i % 2 === 0) {
+            ctx.lineWidth = 2.3 - t;
+            ctx.globalAlpha = .21 * (1 - t) + .015;
+            ctx.stroke();
+        }
+    }
+    ctx.translate(...tip);
+    ctx.globalAlpha = 1;
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 12);
+    glow.addColorStop(0, '#22dc8dbb');
+    glow.addColorStop(.32, '#22dc8d55');
+    glow.addColorStop(1, '#22dc8d00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-12, -12, 24, 24);
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.4, 0, 2 * Math.PI);
+    ctx.fillStyle = light ? '#008e59' : '#68ffc1';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.25, 0, 2 * Math.PI);
+    ctx.fillStyle = '#effff8';
+    ctx.fill();
+    ctx.restore();
+}
+
+function watchAgentTrail(canvas) {
+    let frame;
+    // A hidden or idle pill has zero size, including when reduced motion is enabled.
+    const observer = new ResizeObserver(([{contentRect: {width, height}}]) => {
+        cancelAnimationFrame(frame);
+        if (!canvas.isConnected) return observer.disconnect();
+        if (!width || !height) return;
+        const scale = window.devicePixelRatio;
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.scale(canvas.width / width, canvas.height / height);
+        function paint(time) {
+            drawAgentTrail(ctx, width, height, time);
+            frame = requestAnimationFrame(paint);
+        }
+        frame = requestAnimationFrame(paint);
+    });
+    observer.observe(canvas);
 }
 
 // --- Role presets (shared by pill popover + bubble picker) ---
