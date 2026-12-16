@@ -12,6 +12,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "desktop"))
 import bridge  # noqa: E402
+from registry import RuntimeRegistry
 
 
 class DesktopBridgeTests(unittest.TestCase):
@@ -44,7 +45,7 @@ class DesktopBridgeTests(unittest.TestCase):
         bridge.coagent._save_meta(meta)
         return meta
 
-    def test_list_keeps_offline_project_and_only_live_registry_entries(self):
+    def test_list_keeps_offline_project_but_skips_unmatched_reclaimable_entry(self):
         meta = self._save_project()
         registry_path = Path(meta["data_dir"]) / "registry.json"
         registry_path.write_text(json.dumps({
@@ -55,7 +56,8 @@ class DesktopBridgeTests(unittest.TestCase):
                 }
             },
             "reclaimable": {
-                "agy": {"name": "antigravity", "base": "antigravity", "slot": 1, "label": "Antigravity"}
+                "antigravity": {"name": "antigravity", "base": "antigravity", "slot": 1,
+                                "identity_id": "missing", "label": "Antigravity"}
             },
         }), encoding="utf-8")
 
@@ -77,6 +79,29 @@ class DesktopBridgeTests(unittest.TestCase):
         providers = {row["name"]: row for row in result["providers"]}
         self.assertEqual(providers["local_qwen"]["type"], "api")
         self.assertTrue(providers["local_qwen"]["available"])
+
+    def test_restart_after_crash_keeps_other_agent_restartable(self):
+        meta = self._save_project()
+        registry = RuntimeRegistry(meta["data_dir"])
+        registry.seed({"codex": {}, "claude": {}})
+        for name in ("codex", "claude"):
+            instance = registry.register(name)
+            state = {k: instance[k] for k in ("name", "base", "slot", "identity_id")}
+            bridge.coagent._write_instance_state(Path(meta["root"]) / f"instance-{name}.json", state)
+        registry.rename("claude", "reviewer")
+
+        registry = RuntimeRegistry(meta["data_dir"])
+        registry.seed({"codex": {}, "claude": {}})
+        self.assertEqual(len(bridge._agent_rows(meta, {})), 2)
+        registry.register("codex", slot=1)
+        rows = bridge._agent_rows(meta, {"codex": {"available": True}})
+        self.assertEqual([(r["name"], r["state"]) for r in rows],
+                         [("reviewer", "offline"), ("codex", "ready")])
+        self.assertEqual(bridge._registered_target(meta, "reviewer"), "reviewer")
+        self.assertNotIn("reviewer", bridge.coagent._registry_instances(meta))
+        registry.register("claude", slot=1, name="reviewer")
+        registry.deregister("reviewer")
+        self.assertEqual(list(bridge._registry_entries(meta)), ["codex"])
 
     def test_running_server_status_uses_session_token_only_after_pid_check(self):
         meta = self._save_project()

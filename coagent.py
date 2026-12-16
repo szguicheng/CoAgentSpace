@@ -77,7 +77,7 @@ def _parse_instance_selector(agent: str) -> tuple[str, int]:
 def _find_instance_state(meta: dict, agent: str) -> tuple[Path, dict] | None:
     target = _resolve_agent(agent)
     states = _instance_states(meta)
-    instances = _registry_instances(meta)
+    instances = _restart_instances(meta, states)
     exact_live = []
     for path, state in states:
         instance = instances.get(target)
@@ -161,12 +161,39 @@ def _write_instance_state(path: Path, state: dict) -> None:
     temporary.replace(path)
 
 
-def _registry_instances(meta: dict) -> dict:
+def _read_registry(meta: dict) -> dict:
     try:
         data = json.loads((Path(meta["data_dir"]) / "registry.json").read_text("utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    return data.get("instances", {})
+    return data if isinstance(data, dict) else {}
+
+
+def _registry_instances(meta: dict) -> dict:
+    return _read_registry(meta).get("instances", {})
+
+
+def _restart_instances(meta: dict, states=None) -> dict:
+    """After server restart, untouched wrappers are reclaimable until they reconnect."""
+    data = _read_registry(meta)
+    instances = data.get("instances", {})
+    pending = data.get("reclaimable")
+    if not isinstance(instances, dict):
+        return {}
+    if not pending or not isinstance(pending, dict):
+        return instances
+    if states is None:
+        states = _instance_states(meta)
+    for name, item in pending.items():
+        if not isinstance(item, dict) or not item.get("identity_id") or name in instances:
+            continue
+        if any(i.get("base") == item.get("base") and i.get("slot") == item.get("slot")
+               for i in instances.values() if isinstance(i, dict)):
+            continue
+        if any(all(state.get(k) == item.get(k) for k in ("identity_id", "base", "slot"))
+               for _, state in states):
+            instances[name] = item
+    return instances
 
 
 def _instance_registered(meta: dict, identity_id: str) -> bool:
@@ -290,19 +317,23 @@ def _legacy_instance_state(meta: dict, agent: str) -> dict | None:
     }
 
 
-def _stop_single_agent(meta: dict, agent: str, state: dict | None = None) -> None:
+def _stop_single_agent(meta: dict, agent: str, state: dict | None = None,
+                       state_path: Path | None = None) -> None:
     """Stop one exact launcher instance and wait for its registry cleanup."""
     selected = state
     if selected is None:
         found = _find_instance_state(meta, agent)
-        selected = found[1] if found else _legacy_instance_state(meta, agent)
+        if found:
+            state_path, selected = found
+        else:
+            selected = _legacy_instance_state(meta, agent)
     if not selected:
         raise RuntimeError(f"No running or saved instance matches '{agent}'.")
 
     session = None if IS_WINDOWS else selected.get("tmux_session")
     pid = selected.get("pid")
     legacy_pids = selected.get("legacy_pids", [])
-    if pid and not _pid_matches_wrapper(pid, selected.get("base", _resolve_agent(agent)), meta):
+    if pid and not _pid_matches_wrapper(pid, selected.get("base", _resolve_agent(agent)), meta, state_path):
         pid = None
     process_running = bool(pid and _pid_alive(pid))
     session_running = bool(session and session in _list_tmux_sessions())
@@ -439,13 +470,20 @@ def _live_wrapper_pids(agent: str, meta: dict) -> list[int]:
     return pids
 
 
-def _pid_matches_wrapper(pid: int, agent: str, meta: dict) -> bool:
+def _pid_matches_wrapper(pid: int, agent: str, meta: dict, state_path: Path | None = None) -> bool:
     if IS_WINDOWS:
         return _windows_process_matches(pid, [
             str(SRC_DIR / "wrapper.py"), agent, "--cwd", meta["project_dir"],
             "--data-dir", meta["data_dir"],
         ])
-    return _command_matches_wrapper(_process_argv(pid), agent, meta)
+    args = _process_argv(pid)
+    if not _command_matches_wrapper(args, agent, meta):
+        return False
+    # After a reboot another wrapper for the same provider can reuse this PID.
+    if state_path is not None and "--launcher-state" in args:
+        index = args.index("--launcher-state") + 1
+        return args[index:index + 1] == [str(state_path)]
+    return True
 
 
 def _windows_process_matches(pid: int, arguments: list[str]) -> bool:
@@ -964,7 +1002,7 @@ def _cmd_restart_agent(meta: dict, agent: str, new_args: list[str]) -> None:
     if fresh and has_manual_session(state["base"], args):
         raise RuntimeError("--new requires provider options without a session selector.")
     _start_server(meta)
-    _stop_single_agent(meta, agent, state)
+    _stop_single_agent(meta, agent, state, state_path)
     state = _refresh_cli_session(state_path, state, fresh=fresh)
     _cmd_agent(meta, state["base"], args, state_path=state_path,
                restart_state=state, defaults=state)

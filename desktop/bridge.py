@@ -183,28 +183,23 @@ def _provider_rows() -> list[dict]:
 
 
 def _registry_entries(meta: dict) -> dict[str, dict]:
-    raw = _read_json(Path(meta["data_dir"]) / "registry.json")
-    if not isinstance(raw, dict):
-        return {}
     entries: dict[str, dict] = {}
-    values = raw.get("instances", {})
-    if isinstance(values, dict):
-        for key, item in values.items():
-            name = item.get("name", key) if isinstance(item, dict) else ""
-            base = item.get("base") if isinstance(item, dict) else ""
-            if not isinstance(name, str) or not _AGENT_NAME.fullmatch(name):
-                continue
-            if not isinstance(base, str) or not _AGENT_NAME.fullmatch(base):
-                continue
-            slot = item.get("slot", 1)
-            if not isinstance(slot, int) or isinstance(slot, bool) or slot < 1:
-                continue
-            entries[name] = {
-                "name": name,
-                "base": base,
-                "slot": slot,
-                "label": _clean_text(item.get("label"), base.capitalize(), 80),
-            }
+    for key, item in coagent._restart_instances(meta).items():
+        name = item.get("name", key) if isinstance(item, dict) else ""
+        base = item.get("base") if isinstance(item, dict) else ""
+        if not isinstance(name, str) or not _AGENT_NAME.fullmatch(name):
+            continue
+        if not isinstance(base, str) or not _AGENT_NAME.fullmatch(base):
+            continue
+        slot = item.get("slot", 1)
+        if not isinstance(slot, int) or isinstance(slot, bool) or slot < 1:
+            continue
+        entries[name] = {
+            "name": name,
+            "base": base,
+            "slot": slot,
+            "label": _clean_text(item.get("label"), base.capitalize(), 80),
+        }
     return entries
 
 

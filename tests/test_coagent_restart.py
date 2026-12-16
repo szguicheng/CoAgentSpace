@@ -139,6 +139,20 @@ class CoAgentRestartTests(unittest.TestCase):
             self.assertTrue(coagent._pid_matches_wrapper(4321, "codex", self.meta))
             self.assertFalse(coagent._pid_matches_wrapper(4321, "claude", self.meta))
 
+    def test_restart_does_not_signal_a_sibling_that_reused_the_old_pid(self):
+        self.write_state("old", base="codex", name="codex-2", slot=2, pid=4321)
+        sibling = self.write_state("other", base="codex", name="codex", slot=1, pid=4321)
+        argv = ["wrapper.py", "codex", "--data-dir", self.meta["data_dir"],
+                "--launcher-state", str(sibling)]
+        with (
+            mock.patch.object(coagent, "_process_argv", return_value=argv),
+            mock.patch.object(coagent, "_pid_alive", return_value=True),
+            mock.patch.object(coagent.os, "kill", side_effect=AssertionError("signalled sibling")),
+            mock.patch.object(coagent, "_start_server"),
+            mock.patch.object(coagent, "_cmd_agent"),
+        ):
+            coagent._cmd_restart_agent(self.meta, "codex-2", [])
+
     def test_legacy_wrapper_arguments_are_recovered_from_its_command_line(self):
         process = type("Process", (), {
             "returncode": 0,
