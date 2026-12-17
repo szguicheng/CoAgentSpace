@@ -125,8 +125,8 @@ def load_config(root: Path | None = None) -> dict:
 
     config.local.toml is gitignored and intended for user-specific agents
     (e.g. local LLM endpoints) that shouldn't be committed.
-    Only the [agents] section is merged — local entries are added alongside
-    (not replacing) the agents defined in config.toml.
+    Local [agents] entries cannot replace built-ins. The [launch] section
+    allows an explicit local opt-in to Claude's bypass permission mode.
 
     COAGENTSPACE_* environment variables override values from config.toml
     (see module docstring for the list).
@@ -151,6 +151,9 @@ def load_config(root: Path | None = None) -> dict:
                 config_agents[name] = agent_cfg
             else:
                 print(f"  Warning: Ignoring local agent '{name}' (already defined in config.toml)")
+
+        if "claude" in config_agents and local.get("launch", {}).get("claude_bypass_permissions") is True:
+            config_agents["claude"]["bypass_permissions"] = True
 
     _apply_env_overrides(config)
 

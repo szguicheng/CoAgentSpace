@@ -384,6 +384,11 @@ def _build_provider_launch(
         token=token, mcp_cfg=mcp_cfg, project_dir=project_dir,
     )
 
+    if agent == "claude" and agent_cfg.get("bypass_permissions") is True and not any(
+        arg.split("=", 1)[0] in ("--permission-mode", "--dangerously-skip-permissions")
+        for arg in extra_args
+    ):
+        extra_args = ["--permission-mode", "bypassPermissions", *extra_args]
     launch_args = [*mcp_args, *extra_args]
     launch_env = dict(env)
 

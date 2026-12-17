@@ -70,6 +70,24 @@ class CliSessionTests(unittest.TestCase):
 
             self.assertEqual(saved, ["late-session"])
 
+    def test_claude_permission_mode_is_local_and_overridable(self):
+        from config_loader import load_config
+        from wrapper import _build_provider_launch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config.toml").write_text("[agents.claude]\n")
+
+            def launch(*args):
+                cfg = load_config(root)["agents"]["claude"]
+                return _build_provider_launch("claude", cfg, "claude", root, None, list(args), {})[0][2:]
+
+            self.assertEqual(launch(), [])
+            (root / "config.local.toml").write_text("[launch]\nclaude_bypass_permissions = true\n")
+            self.assertEqual(launch(), ["--permission-mode", "bypassPermissions"])
+            for args in (["--permission-mode", "plan"], ["--permission-mode=default"], ["--dangerously-skip-permissions"]):
+                self.assertEqual(launch(*args), args)
+
     def test_claude_generates_and_resumes_the_saved_id(self):
         saved = []
         args = ['--effort', 'high']
