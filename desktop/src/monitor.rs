@@ -26,6 +26,7 @@ struct RoomCursor {
     last_id: Option<u64>,
     read_through: BTreeMap<String, u64>,
     unread: BTreeMap<String, BTreeSet<u64>>,
+    manual_unread: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -65,7 +66,12 @@ impl Monitor {
             let track = self.projects.entry(id.to_owned()).or_default();
 
             let path = data_dir.join("messages.jsonl");
-            let username = project_username(&data_dir);
+            let (username, channels) = project_settings(&data_dir);
+            if let Some(channels) = channels {
+                track
+                    .manual_unread
+                    .retain(|channel| channels.contains(channel));
+            }
             let message_batch = track.poll(&path, &aliases, &username);
             if message_batch.count > 0 {
                 notices.push(Notice {
@@ -88,6 +94,7 @@ impl Monitor {
     /// which have not yet been observed by the next log poll.
     pub fn read_channel(&mut self, project: &str, channel: &str, through: u64) -> bool {
         let track = self.projects.entry(project.to_owned()).or_default();
+        let mut changed = track.manual_unread.remove(channel);
         let previous = track.unread_count(channel);
         let read_through = track
             .read_through
@@ -101,20 +108,50 @@ impl Monitor {
                 track.unread.remove(channel);
             }
         }
-        previous != track.unread_count(channel)
+        changed |= previous != track.unread_count(channel);
+        changed
+    }
+
+    /// Set a manual marker without fabricating a message ID. Marking read
+    /// clears only unread IDs already observed for this channel.
+    pub fn mark_channel(&mut self, project: &str, channel: &str, unread: bool) -> bool {
+        if unread {
+            return self
+                .projects
+                .entry(project.to_owned())
+                .or_default()
+                .manual_unread
+                .insert(channel.to_owned());
+        }
+        let through = self
+            .projects
+            .get(project)
+            .and_then(|track| track.unread.get(channel))
+            .and_then(|ids| ids.iter().next_back().copied());
+        if let Some(through) = through {
+            return self.read_channel(project, channel, through);
+        }
+        self.projects
+            .entry(project.to_owned())
+            .or_default()
+            .manual_unread
+            .remove(channel)
     }
 
     /// Return nonzero unread message counts by project and channel.
     pub fn unread(&self) -> BTreeMap<String, BTreeMap<String, usize>> {
         let mut unread = BTreeMap::new();
         for (project, track) in &self.projects {
-            let channels = track
+            let mut channels = track
                 .unread
                 .iter()
                 .filter_map(|(channel, ids)| {
                     (!ids.is_empty()).then_some((channel.clone(), ids.len()))
                 })
                 .collect::<BTreeMap<_, _>>();
+            for channel in &track.manual_unread {
+                channels.entry(channel.clone()).or_insert(1);
+            }
             if !channels.is_empty() {
                 unread.insert(project.clone(), channels);
             }
@@ -274,14 +311,29 @@ fn read_range(file: &mut File, offset: u64, end: u64) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn project_username(data_dir: &Path) -> String {
-    fs::read(data_dir.join("settings.json"))
+fn project_settings(data_dir: &Path) -> (String, Option<BTreeSet<String>>) {
+    let settings = fs::read(data_dir.join("settings.json"))
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|settings| settings.get("username")?.as_str().map(str::to_owned))
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let username = settings
+        .as_ref()
+        .and_then(|settings| settings.get("username"))
+        .and_then(Value::as_str)
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "user".to_owned())
-        .to_lowercase()
+        .unwrap_or("user")
+        .to_lowercase();
+    let channels = settings
+        .as_ref()
+        .and_then(|settings| settings.get("channels"))
+        .and_then(Value::as_array)
+        .map(|channels| {
+            channels
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        });
+    (username, channels)
 }
 
 fn log_message(line: &[u8]) -> Option<LogMessage> {
@@ -497,6 +549,66 @@ mod tests {
         assert!(monitor.read_channel("p1", "review", 3));
         assert!(monitor.unread().is_empty());
         assert!(!monitor.read_channel("p1", "review", 3));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn manual_markers_merge_and_read_only_observed_messages() {
+        let (root, snapshot, log) = fixture();
+        fs::write(&log, "").unwrap();
+        let mut monitor = Monitor::default();
+        monitor.update(&root, &snapshot);
+
+        let mut file = OpenOptions::new().append(true).open(&log).unwrap();
+        for line in [
+            r#"{"id":1,"sender":"worker","type":"chat","channel":"review"}"#,
+            r#"{"id":2,"sender":"worker","type":"chat","channel":"review"}"#,
+            r#"{"id":3,"sender":"worker","type":"chat","channel":"general"}"#,
+        ] {
+            writeln!(file, "{line}").unwrap();
+        }
+        assert_eq!(monitor.update(&root, &snapshot).len(), 1);
+        assert_eq!(monitor.unread()["p1"]["review"], 2);
+
+        assert!(monitor.mark_channel("p1", "review", true));
+        assert!(monitor.mark_channel("p1", "planning", true));
+        assert_eq!(monitor.unread()["p1"]["review"], 2);
+        assert_eq!(monitor.unread()["p1"]["planning"], 1);
+        assert!(monitor.mark_channel("p1", "review", false));
+        assert!(!monitor.unread()["p1"].contains_key("review"));
+        assert_eq!(monitor.unread()["p1"]["planning"], 1);
+
+        writeln!(
+            file,
+            r#"{{"id":4,"sender":"worker","type":"chat","channel":"review"}}"#
+        )
+        .unwrap();
+        assert_eq!(monitor.update(&root, &snapshot).len(), 1);
+        assert_eq!(monitor.unread()["p1"]["review"], 1);
+        assert!(monitor.read_channel("p1", "planning", 0));
+        assert!(!monitor.unread()["p1"].contains_key("planning"));
+        assert_eq!(monitor.unread()["p1"]["review"], 1);
+        assert_eq!(monitor.unread()["p1"]["general"], 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn explicit_channel_settings_prune_removed_manual_markers() {
+        let (root, snapshot, log) = fixture();
+        fs::write(&log, "").unwrap();
+        let mut monitor = Monitor::default();
+        monitor.update(&root, &snapshot);
+        assert!(monitor.mark_channel("p1", "review", true));
+        assert!(monitor.mark_channel("p1", "planning", true));
+
+        fs::write(
+            log.parent().unwrap().join("settings.json"),
+            r#"{"username":"user","channels":["general","planning"]}"#,
+        )
+        .unwrap();
+        monitor.update(&root, &snapshot);
+        assert!(!monitor.unread()["p1"].contains_key("review"));
+        assert_eq!(monitor.unread()["p1"]["planning"], 1);
         fs::remove_dir_all(root).unwrap();
     }
 

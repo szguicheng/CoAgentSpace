@@ -7,6 +7,23 @@ let unread = {};
 const totalUnread = counts => Object.values(counts || {}).reduce((sum, count) => sum + count, 0);
 const countLabel = count => count > 99 ? '99+' : String(count);
 
+// Keep a manual mark on the visible channel through focus and incoming-message events.
+let heldUnread = null;
+function workspaceChannel(id) {
+    return localStorage.getItem('workspace-channel:' + id) || 'general';
+}
+
+async function markChannel(id, channel, markUnread) {
+    const visible = id === current && channel === workspaceChannel(id);
+    if (visible) heldUnread = markUnread ? channel : null;
+    try {
+        await invoke('mark_channel', {id, channel, unread:markUnread});
+    } catch {
+        if (id === current && heldUnread === channel) heldUnread = null;
+        toast('Couldn’t update #' + channel + '. Try again.', false, 'error');
+    }
+}
+
 function sendUnread(id) {
     post(frames.get(id), {type:'unread', counts:unread[id] || {}});
 }
@@ -328,8 +345,16 @@ function toggle(id) {
 window.bindDesktopMenu(event => {
     if ($('confirm-agent').open) return [{label:'Cancel', key:'Esc', run:()=>$('confirm-agent').close('cancel')}];
     const tab = event.target.closest('.workspace-tab');
-    if (tab) {
-        const id = tab.dataset.project;
+    const workspace = tab || event.target.closest('#workspaces [data-project]');
+    if (workspace) {
+        const id = workspace.dataset.project;
+        const channel = workspaceChannel(id);
+        const markUnread = !(unread[id]?.[channel] > 0);
+        const mark = {
+            label: 'Mark #' + channel + (markUnread ? ' as unread' : ' as read'),
+            run: () => markChannel(id, channel, markUnread),
+        };
+        if (!tab) return [mark];
         const tabs = visibleProjects();
         const index = tabs.findIndex(p => p.id === id);
         const move = step => {
@@ -337,6 +362,7 @@ window.bindDesktopMenu(event => {
             tab.scrollIntoView({block:'nearest',inline:'nearest'});
         };
         return [
+            mark, null,
             {label:'Move tab left', key:'⌥←', disabled:busy || index <= 0, run:()=>move(-1)},
             {label:'Move tab right', key:'⌥→', disabled:busy || index === tabs.length-1, run:()=>move(1)},
             {label:'Copy workspace path', async run() {
@@ -406,6 +432,7 @@ function drawLists() {
         const item = row(p.title + (count ? ' (' + countLabel(count) + ')' : ''), p.path, state(p),
             () => p.running ? activate(p) : openWorkspace(p.id));
         item.title = p.path;
+        item.dataset.project = p.id;
         item.classList.toggle('active', p.id === current);
         item.setAttribute('aria-current', String(p.id === current));
         workspaces.append(item);
@@ -505,6 +532,7 @@ function render(data) {
 
 function activate(project) {
     closePanels();
+    heldUnread = null;
     current = project.id;
     if (closedTabs.delete(current)) saveTabs();
     localStorage.setItem('lastProject', current);
@@ -600,7 +628,7 @@ window.addEventListener('message',event => {
     const msg = event.data;
     let frame = frames.get(current);
     if (frame?.contentWindow !== event.source &&
-        (msg?.type === 'job-sound' || msg?.type === 'ready' || msg?.type === 'scroll-frame')) {
+        (msg?.type === 'job-sound' || msg?.type === 'active-channel' || msg?.type === 'ready' || msg?.type === 'scroll-frame')) {
         frame = [...frames.values()].find(item => item.contentWindow === event.source);
     }
     if (!frame || frame.contentWindow !== event.source || event.origin !== new URL(frame.src).origin) return;
@@ -616,7 +644,16 @@ window.addEventListener('message',event => {
     }
     if (msg?.type === 'workspaces') toggle('workspaces');
     if (msg?.type === 'workspace-tab' && Number.isInteger(msg.index)) switchTab(msg.index);
-    if (msg?.type === 'read-channel' && typeof msg.channel === 'string' &&
+    if (msg?.type === 'active-channel' && typeof msg.channel === 'string' && /^[a-z0-9][a-z0-9-]{0,19}$/.test(msg.channel)) {
+        const id = [...frames.keys()].find(id => frames.get(id) === frame);
+        if (id === current && msg.channel !== heldUnread) heldUnread = null;
+        localStorage.setItem('workspace-channel:' + id, msg.channel);
+        return;
+    }
+    if (msg?.type === 'mark-channel' && !frame.hidden && typeof msg.channel === 'string' && typeof msg.unread === 'boolean') {
+        return markChannel(current, msg.channel, msg.unread);
+    }
+    if (msg?.type === 'read-channel' && msg.channel === workspaceChannel(current) && msg.channel !== heldUnread &&
         Number.isSafeInteger(msg.through) && msg.through >= 0 && !frame.hidden) {
         invoke('read_channel', {id:current, channel:msg.channel, through:msg.through})
             .catch(() => toast('Couldn’t update unread messages. Reopen this workspace.', false, 'error'));

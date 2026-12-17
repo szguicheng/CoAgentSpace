@@ -136,7 +136,12 @@
                 window.refreshTerminalAgents?.();
             }
         });
-        reportRead(true);
+        const reportChannel = channel => {
+            send({type:'active-channel', channel});
+            reportRead(true);
+        };
+        Store.watch('activeChannel', reportChannel);
+        reportChannel(window.activeChannel);
         send({type:'ready'});
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => queueMicrotask(init));

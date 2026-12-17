@@ -123,8 +123,15 @@
         ];
         const channel = target.closest('.channel-sidebar-row');
         if (channel) {
-            const items = [action('Open #' + channel.dataset.channel, click(channel.querySelector('.channel-sidebar-row-select'))),
-                action('New channel…', window.showChannelCreateDialog)];
+            const name = channel.dataset.channel;
+            const unread = !(window.desktopChannelUnread[name] > 0);
+            const items = [
+                action(unread ? 'Mark as unread' : 'Mark as read', () => {
+                    window.parent.postMessage({type:'mark-channel', channel:name, unread}, '*');
+                }),
+                action('Open #' + name, click(channel.querySelector('.channel-sidebar-row-select'))),
+                null, action('New channel…', window.showChannelCreateDialog),
+            ];
             if (channel.querySelector('.ch-edit-btn')) items.push(null,
                 action('Rename channel…', click(channel.querySelector('.ch-edit-btn'))),
                 remove('Delete channel…', channel.querySelector('.ch-delete-btn')));

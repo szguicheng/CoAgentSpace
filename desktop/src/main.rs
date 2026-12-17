@@ -224,6 +224,32 @@ async fn read_channel(app: AppHandle, id: String, channel: String, through: u64)
     }
 }
 
+// Explicit menu actions may target a background workspace without activating it.
+#[tauri::command]
+async fn mark_channel(
+    app: AppHandle,
+    id: String,
+    channel: String,
+    unread: bool,
+) -> Result<(), String> {
+    let state = app.state::<Desktop>();
+    project_path(&state, &id)?;
+    if channel.is_empty()
+        || channel.len() > 20
+        || channel.starts_with('-')
+        || !channel
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err("Invalid channel".into());
+    }
+    let mut monitor = state.monitor.lock().unwrap();
+    if monitor.mark_channel(&id, &channel, unread) {
+        publish_unread(&app, &monitor);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_alerts(app: AppHandle, enabled: bool) -> Result<(), String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -334,6 +360,7 @@ fn main() {
             agent_action,
             select_room,
             read_channel,
+            mark_channel,
             set_alerts
         ])
         .setup(|app| {

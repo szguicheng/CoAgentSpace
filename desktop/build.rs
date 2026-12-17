@@ -20,6 +20,7 @@ fn main() {
         "workspace",
         "agent_action",
         "read_channel",
+        "mark_channel",
         "select_room",
         "set_alerts",
     ]);

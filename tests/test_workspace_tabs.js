@@ -51,3 +51,32 @@ chime('a');
 context.snapshot.alerts = true;
 chime('b');
 assert.deepEqual(sounds, [['a', 'codex'], ['b', 'codex']], 'muted, queued and duplicate alerts stay silent');
+
+const frames = new Map(['a','b'].map(id => [id, {src:'http://localhost/' + id, contentWindow:{}, hidden:id !== 'b'}]));
+const changes = [];
+let receive;
+Object.assign(context, {
+    URL, frames,
+    window: {addEventListener: (_, fn) => { receive = fn; }},
+    invoke: async (command, args) => changes.push([command, args.id, args.channel, args.unread]),
+});
+context.localStorage.getItem = key => storage.get(key);
+vm.runInContext(source.slice(source.indexOf('let heldUnread'), source.indexOf('function sendUnread')), context);
+vm.runInContext(source.slice(source.indexOf("window.addEventListener('message',event"), source.indexOf('function resumeRoom')), context);
+const report = (id, type, channel, extra) => receive({
+    source:frames.get(id).contentWindow, origin:'http://localhost', data:{type, channel, ...extra},
+});
+report('b', 'active-channel', 'review');
+report('b', 'mark-channel', 'review', {unread:true});
+report('b', 'read-channel', 'review', {through:9});
+report('a', 'active-channel', 'design');
+context.markChannel('a', context.workspaceChannel('a'), false);
+report('b', 'read-channel', 'review', {through:10});
+report('b', 'active-channel', 'general');
+report('b', 'active-channel', 'review');
+report('b', 'read-channel', 'review', {through:10});
+assert.deepEqual(changes, [
+    ['mark_channel', 'b', 'review', true],
+    ['mark_channel', 'a', 'design', false],
+    ['read_channel', 'b', 'review', undefined],
+]);
