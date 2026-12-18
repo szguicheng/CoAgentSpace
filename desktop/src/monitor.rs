@@ -106,12 +106,9 @@ impl Monitor {
     /// clears only unread IDs already observed for this channel.
     pub fn mark_channel(&mut self, project: &str, channel: &str, unread: bool) -> bool {
         if unread {
-            return self
-                .projects
-                .entry(project.to_owned())
-                .or_default()
-                .manual_unread
-                .insert(channel.to_owned());
+            let track = self.projects.entry(project.to_owned()).or_default();
+            return track.unread_count(channel) == 0
+                && track.manual_unread.insert(channel.to_owned());
         }
         let through = self
             .projects
@@ -140,7 +137,7 @@ impl Monitor {
                 })
                 .collect::<BTreeMap<_, _>>();
             for channel in &track.manual_unread {
-                channels.entry(channel.clone()).or_insert(1);
+                *channels.entry(channel.clone()).or_default() += 1;
             }
             if !channels.is_empty() {
                 unread.insert(project.clone(), channels);
@@ -543,7 +540,7 @@ mod tests {
         assert_eq!(monitor.update(&root, &snapshot).len(), 3);
         assert_eq!(monitor.unread()["p1"]["review"], 2);
 
-        assert!(monitor.mark_channel("p1", "review", true));
+        assert!(!monitor.mark_channel("p1", "review", true));
         assert!(monitor.mark_channel("p1", "planning", true));
         assert_eq!(monitor.unread()["p1"]["review"], 2);
         assert_eq!(monitor.unread()["p1"]["planning"], 1);
@@ -558,7 +555,14 @@ mod tests {
         .unwrap();
         assert_eq!(monitor.update(&root, &snapshot).len(), 1);
         assert_eq!(monitor.unread()["p1"]["review"], 1);
-        assert!(monitor.read_channel("p1", "planning", 0));
+        writeln!(
+            file,
+            r#"{{"id":5,"sender":"worker","type":"chat","channel":"planning"}}"#
+        )
+        .unwrap();
+        assert_eq!(monitor.update(&root, &snapshot).len(), 1);
+        assert_eq!(monitor.unread()["p1"]["planning"], 2);
+        assert!(monitor.read_channel("p1", "planning", 5));
         assert!(!monitor.unread()["p1"].contains_key("planning"));
         assert_eq!(monitor.unread()["p1"]["review"], 1);
         assert_eq!(monitor.unread()["p1"]["general"], 1);

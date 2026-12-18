@@ -8,6 +8,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 
 extern "C" {
     fn coagent_notifications_install();
+    fn coagent_set_dock_badge(unread: usize);
     fn coagent_notifications_authorize();
     fn coagent_notifications_show(
         project: *const std::ffi::c_char,
@@ -19,6 +20,10 @@ extern "C" {
 pub fn install(app: &AppHandle) {
     let _ = APP.set(app.clone());
     unsafe { coagent_notifications_install() };
+}
+
+pub fn set_dock_badge(unread: usize) {
+    unsafe { coagent_set_dock_badge(unread) }
 }
 
 pub fn authorize() {

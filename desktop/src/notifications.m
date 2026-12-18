@@ -1,4 +1,4 @@
-#import <Foundation/Foundation.h>
+#import <AppKit/AppKit.h>
 #import <UserNotifications/UserNotifications.h>
 
 extern void coagent_notifications_alerts_error(const char *message);
@@ -71,6 +71,13 @@ void coagent_notifications_authorize(void) {
             }
         }];
     }
+}
+
+// Called on the main thread even when notification banners are muted.
+void coagent_set_dock_badge(NSUInteger unread) {
+    NSDockTile *tile = NSApp.dockTile;
+    tile.badgeLabel = unread ? @(unread).stringValue : nil;
+    [tile display];
 }
 
 void coagent_notifications_show(const char *project, const char *title, const char *body) {

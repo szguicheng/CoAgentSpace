@@ -233,6 +233,13 @@ assert.equal(titleContext.document.title, '⚠ (3) CoAgentSpace ●');
 titleContext.updateStatus({});
 assert.equal(titleContext.document.title, '(3) CoAgentSpace');
 
+titleContext.desktopChannelUnread = {general: 1, design: 3};
+titleContext.updateDocumentTitle();
+assert.equal(titleContext.document.title, '(4) CoAgentSpace');
+titleContext.desktopChannelUnread = {};
+titleContext.updateDocumentTitle();
+assert.equal(titleContext.document.title, 'CoAgentSpace');
+
 let permissionRequests = 0;
 const saved = [];
 Object.assign(context, {

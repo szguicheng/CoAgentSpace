@@ -201,12 +201,54 @@ fn foreground(app: &AppHandle) -> bool {
     })
 }
 
+fn tray_status(data: &Value, unread: usize) -> (String, String) {
+    let mut active = 0;
+    let mut waiting = 0;
+    for project in data["projects"].as_array().into_iter().flatten() {
+        for agent in project["agents"].as_array().into_iter().flatten() {
+            match agent["state"].as_str() {
+                Some("working" | "background") => active += 1,
+                Some("error" | "waiting") => waiting += 1,
+                _ => {}
+            }
+        }
+    }
+    let title = if unread > 0 {
+        format!("✉ {unread}")
+    } else if waiting > 0 {
+        format!("! {waiting}")
+    } else if active > 0 {
+        format!("● {active}")
+    } else {
+        String::new()
+    };
+    (
+        title,
+        format!("CoAgentSpace · {unread} unread · {active} active · {waiting} need attention"),
+    )
+}
+
 fn publish_unread(app: &AppHandle, monitor: &monitor::Monitor) {
     let counts = monitor.unread();
     let total: usize = counts.values().flat_map(|channels| channels.values()).sum();
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_badge_count((total > 0).then_some(total as i64));
-    }
+    let state = app.state::<Desktop>();
+    let (title, tooltip) = tray_status(&state.inventory.lock().unwrap(), total);
+    // Tray setters wait for the main thread. Don't block the monitor while updating them.
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(tray) = handle.tray_by_id("coagent") {
+            let _ = tray.set_title(Some(title));
+            let _ = tray.set_tooltip(Some(tooltip));
+        }
+        #[cfg(target_os = "macos")]
+        notifications::set_dock_badge(total);
+        #[cfg(not(target_os = "macos"))]
+        if let Some(window) = handle.get_webview_window("main") {
+            if let Err(error) = window.set_badge_count((total > 0).then_some(total as i64)) {
+                eprintln!("Could not update unread badge: {error}");
+            }
+        }
+    });
     let _ = app.emit_to("main", "room-unread", &counts);
 }
 
@@ -282,39 +324,16 @@ fn watch(app: AppHandle) {
     let mut previous = Value::Null;
     loop {
         if let Ok(data) = scan(&state) {
-            if previous != data {
+            let inventory_changed = previous != data;
+            if inventory_changed {
                 let _ = app.emit_to("main", "inventory-changed", &data);
-                if let Some(tray) = app.tray_by_id("coagent") {
-                    let mut active = 0;
-                    let mut waiting = 0;
-                    for project in data["projects"].as_array().into_iter().flatten() {
-                        for agent in project["agents"].as_array().into_iter().flatten() {
-                            match agent["state"].as_str() {
-                                Some("working" | "background") => active += 1,
-                                Some("error" | "waiting") => waiting += 1,
-                                _ => {}
-                            }
-                        }
-                    }
-                    let text = if waiting > 0 {
-                        format!("! {waiting}")
-                    } else if active > 0 {
-                        format!("● {active}")
-                    } else {
-                        String::new()
-                    };
-                    let _ = tray.set_title(Some(text));
-                    let _ = tray.set_tooltip(Some(format!(
-                        "CoAgentSpace · {active} active · {waiting} need attention"
-                    )));
-                }
                 previous = data.clone();
             }
             let notices = {
                 let mut monitor = state.monitor.lock().unwrap();
                 let before = monitor.unread();
                 let notices = monitor.update(&projects_root(&state.root), &data);
-                if before != monitor.unread() {
+                if inventory_changed || before != monitor.unread() {
                     publish_unread(&app, &monitor);
                 }
                 notices
@@ -431,7 +450,7 @@ fn main() {
             if let WindowEvent::Focused(true) = event {
                 if let Some(state) = w.try_state::<Desktop>() {
                     if let Ok(monitor) = state.monitor.try_lock() {
-                        let _ = w.emit("room-unread", monitor.unread());
+                        publish_unread(w.app_handle(), &monitor);
                     }
                 }
                 let _ = w.emit("room-focus", ());
@@ -449,4 +468,25 @@ fn main() {
             reveal(handle)
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unread_badges_take_priority_until_cleared() {
+        let snapshot =
+            serde_json::json!({"projects":[{"agents":[{"state":"working"},{"state":"waiting"}]}]});
+        let mut monitor = monitor::Monitor::default();
+        let total = |m: &monitor::Monitor| m.unread().values().flat_map(|c| c.values()).sum();
+        for (project, channel) in [("one", "general"), ("two", "review"), ("one", "general")] {
+            monitor.mark_channel(project, channel, true);
+        }
+        assert_eq!(tray_status(&snapshot, total(&monitor)).0, "✉ 2");
+        monitor.mark_channel("one", "general", false);
+        assert_eq!(tray_status(&snapshot, total(&monitor)).0, "✉ 1");
+        monitor.read_channel("two", "review", 10);
+        assert_eq!(tray_status(&snapshot, total(&monitor)).0, "! 1");
+    }
 }

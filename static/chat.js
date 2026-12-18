@@ -1612,7 +1612,9 @@ function setTitleActivity(active) {
 }
 
 function updateDocumentTitle() {
-    const unread = Math.max(unreadCount, awayUnread) + Object.values(channelUnread).reduce((total, count) => total + count, 0);
+    const desktop = globalThis.desktopChannelUnread;
+    const unread = Object.values(desktop || channelUnread).reduce((sum, n) => sum + n, 0)
+        + (desktop ? 0 : Math.max(unreadCount, awayUnread));
     const needsInput = Object.values(needsInputByAgent).some(Boolean);
     const title = `${needsInput ? '⚠ ' : ''}${unread ? `(${unread}) ` : ''}${documentTitle}${titleActivityMark}`;
     if (document.title !== title) document.title = title;
