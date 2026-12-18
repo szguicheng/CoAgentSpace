@@ -2,6 +2,7 @@ import tests  # noqa: F401
 import unittest
 
 from wrapper import _latest_queue_entries, _trigger_excerpt_for_injection
+from trigger_queue import mention_prompt
 
 
 def human(message_id, text, **fields):
@@ -12,6 +13,14 @@ def human(message_id, text, **fields):
 
 
 class TriggerPromptWrapperTests(unittest.TestCase):
+    def test_mentions_identify_the_mcp_server_and_reply_scope(self):
+        for job, target in ((None, "channel='general'"), (42, "job_id=42")):
+            prompt = mention_prompt("general", job)
+            self.assertIn("coagentspace MCP", prompt)
+            self.assertIn(f"chat_read({target})", prompt)
+            self.assertIn(f"chat_send({target},", prompt)
+            self.assertNotIn("WORKSPACE:", prompt)
+
     def test_collection_uses_human_text_in_order_without_controls(self):
         records = [
             human(0, "首条\x1b: 内容\n继续"),

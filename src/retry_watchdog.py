@@ -229,7 +229,7 @@ class RetryWatchdog:
             send = f"chat_send(channel={item.channel!r}, message=..., reply_to={item.msg_id})"
         prompt = (
             f"Your previous attempt stopped after a transient error. Resume the task from "
-            f"message #{item.msg_id} (since_id={since_id}). Use {read} to recover the context, "
+            f"message #{item.msg_id} (since_id={since_id}). Use CoAgentSpace MCP {read} to recover the context, "
             f"and continue from any work already completed. When done, reply using {send}."
         )
         return f"{prompt}\nOriginal instructions: {item.prompt}" if item.prompt else prompt

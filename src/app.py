@@ -25,6 +25,7 @@ from jobs import JobStore
 from schedules import ScheduleStore, parse_schedule_spec
 from router import Router
 from agents import AgentTrigger
+from trigger_queue import mention_prompt
 from config_loader import agent_tmux_names, tmux_room_prefix
 from registry import RuntimeRegistry
 from retry_watchdog import RetryWatchdog
@@ -951,7 +952,7 @@ async def _route_channel_message(msg, *, replayed=None, after_id=None):
             # The wrapper may combine consecutive wakeups, so include all redelivered IDs.
             prompt = (
                 f"Routing resumed in #{channel}. Continue the task from message(s) {references} "
-                f"in order. Use MCP chat_read(channel={channel!r}, since_id={since_id}, limit={limit}) "
+                f"in order. Use CoAgentSpace MCP chat_read(channel={channel!r}, since_id={since_id}, limit={limit}) "
                 f"to recover the original requests and chat_send(channel={channel!r}) to respond."
             )
         try:
@@ -1957,17 +1958,14 @@ async def trigger_agent_silent(request: Request):
 
     custom_prompt = body.get("prompt", "").strip()
     if not custom_prompt:
+        custom_prompt = mention_prompt(channel)
         if source_msg_id is not None:
-            custom_prompt = (
-                f"use mcp to read #{channel} - you're mentioned, take appropriate action and respond "
-                f"- conversion request: use chat history to find message #{source_msg_id} "
-                f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
+            custom_prompt += (
+                f" Use chat history to find message #{source_msg_id} "
+                "and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
             )
         else:
-            custom_prompt = (
-                f"use mcp to read #{channel} - you're mentioned, take appropriate action and respond "
-                f"- conversion request: use chat_propose_job to propose a job from the referenced message."
-            )
+            custom_prompt += " Use chat_propose_job to propose a job from the referenced message."
     # Resolve to instances if multi-instance
     targets = [agent_name]
     if registry:

@@ -14,7 +14,7 @@ Cross-platform:
 How it works:
   1. Starts the agent CLI in an interactive terminal.
   2. Watches the queue file in the background for @mentions from the chat room.
-  3. When triggered, injects "use mcp to read #channel - you're mentioned, take appropriate action and respond".
+  3. On mentions, directs the CLI to the CoAgentSpace MCP tools for that channel or job.
   4. The agent picks up the prompt as if the user typed it.
 """
 
@@ -36,7 +36,7 @@ from agy_workspace import (
 )
 from atomic_file import atomic_text_writer
 from cli_session import CliSession, has_manual_session
-from trigger_queue import take_triggers
+from trigger_queue import mention_prompt, take_triggers
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -683,12 +683,7 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
                 job_id = trigger_data.get("job_id")
                 raw_prompt = trigger_data.get("prompt", "")
                 custom_prompt = raw_prompt.strip() if isinstance(raw_prompt, str) else ""
-                if custom_prompt:
-                    prompt = custom_prompt
-                elif job_id is not None:
-                    prompt = f"use mcp to read job_id={job_id} - you're mentioned in a job thread, take appropriate action and respond"
-                else:
-                    prompt = f"use mcp to read #{channel} - you're mentioned, take appropriate action and respond"
+                prompt = custom_prompt or mention_prompt(channel, job_id)
 
                 current_name, _ = get_identity_fn()
                 _token = get_token_fn() if get_token_fn else ""

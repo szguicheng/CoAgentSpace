@@ -7,6 +7,15 @@ from pathlib import Path
 from uuid import uuid4
 
 
+def mention_prompt(channel: str, job_id: int | None = None) -> str:
+    target = f"job_id={job_id}" if job_id is not None else f"channel={channel!r}"
+    return (
+        f"You were mentioned in CoAgentSpace. Use the coagentspace MCP server to call "
+        f"chat_read({target}), act on the request, and reply with chat_send({target}, ...). "
+        "If tools are deferred, search for coagentspace chat_read and chat_send."
+    )
+
+
 @contextmanager
 def _queue_lock(queue_file: Path):
     lock_file = queue_file.with_name(queue_file.name + ".lock")
