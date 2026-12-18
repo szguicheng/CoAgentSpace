@@ -54,6 +54,11 @@ _AGY_BG_TASK_RE = re.compile(
     r"^\s*[●•◉○◐◓◑◒]\s*\[\d{2}:\d{2}(?::\d{2})?\]\s+(.+?)\s+running\s*$",
     re.IGNORECASE,
 )
+_CLAUDE_SHELL_RE = re.compile(
+    r"(?:^|[·|•●]\s*)([1-9]\d*\s+shells?"
+    r"(?:\s+still\s+running\b|(?=\s*·\s*↓\s*to\s+manage\b)))",
+    re.IGNORECASE | re.MULTILINE,
+)
 _CLAUDE_OR_CODEX_BG_RE = re.compile(
     r"(?:^|[·|•●]\s*)"
     r"(\d+\s+(?:background\s+(?:tasks?|shells?|terminals?|commands?|processes?)|"
@@ -87,6 +92,12 @@ def _detect_background_task(captured: str) -> str:
         if len(agy_tasks) > 1:
             summary = f"{summary} (+{len(agy_tasks) - 1} more)"
         return summary[:_BG_TASK_MAX_CHARS]
+
+    # Claude keeps the previous turn's shell count above the prompt even after completion.
+    start = next((i + 1 for i in range(len(footer) - 1, -1, -1) if footer[i].startswith("❯")), 0)
+    match = _CLAUDE_SHELL_RE.search("\n".join(footer[start:]))
+    if match:
+        return " ".join(match[1].split())
 
     for line in reversed(footer):
         if line[0] in ">❯›":

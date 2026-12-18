@@ -283,6 +283,25 @@ class RetryWrapperTests(unittest.TestCase):
                     checker()
                 self.assertEqual(retry_state["background_task"], expected)
 
+    def test_claude_shell_count_tracks_live_footer_not_previous_turn(self):
+        summary = "✻ Cogitated for 20m 9s · done 2:55 AM · 2 shells still running"
+        prompt = "\n❯ \n──────\n[Opus 5.5 · medium]\n⏵⏵ bypass permissions on"
+        state = {}
+        check = get_activity_checker("claude", retry_state=state)
+        for screen, expected in [
+            (summary, "2 shells still running"),
+            (summary + prompt + " · 2 shells · ↓ to manage", "2 shells"),
+            (summary + prompt + " · 1 shell · ↓ to manage", "1 shell"),
+            (summary + prompt + " · 1 shell ·\n↓ to manage", "1 shell"),
+            (summary + prompt, ""),
+            ("❯ 2 shells still running", ""),
+            ("Ran 2 shell commands · 1 failed", ""),
+        ]:
+            with self.subTest(screen=screen), patch("wrapper_unix.subprocess.run",
+                    return_value=SimpleNamespace(stdout=screen.encode(), returncode=0)):
+                check()
+                self.assertEqual(state["background_task"], expected)
+
     def test_background_task_ignores_scrollback_and_clears_when_finished(self):
         stale_scrollback = (
             "● [03:52:38] old task running\n"
