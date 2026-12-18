@@ -29,19 +29,12 @@ struct RoomCursor {
     manual_unread: BTreeSet<String>,
 }
 
-#[derive(Default)]
-struct MessageBatch {
-    count: usize,
-    senders: BTreeSet<String>,
-    channels: BTreeSet<String>,
-    display_senders: BTreeSet<String>,
-}
-
 struct LogMessage {
     id: u64,
     sender: Option<String>,
     channel: String,
     kind: String,
+    text: String,
 }
 
 impl Monitor {
@@ -60,7 +53,7 @@ impl Monitor {
                 continue;
             }
 
-            let title = project["title"].as_str().unwrap_or(id).to_owned();
+            let title = project["title"].as_str().unwrap_or(id);
             let data_dir = root.join(id).join("data");
             let aliases = agent_aliases(project.get("agents"));
             let track = self.projects.entry(id.to_owned()).or_default();
@@ -72,18 +65,15 @@ impl Monitor {
                     .manual_unread
                     .retain(|channel| channels.contains(channel));
             }
-            let message_batch = track.poll(&path, &aliases, &username);
-            if message_batch.count > 0 {
+            for message in track.poll(&path, &username) {
+                let sender = message.sender.unwrap_or_default();
+                let display = aliases.get(&sender.to_lowercase()).unwrap_or(&sender);
                 notices.push(Notice {
                     project: id.to_owned(),
-                    title,
-                    body: format_message_event(message_batch.count, &message_batch.display_senders),
-                    sender: (message_batch.senders.len() == 1)
-                        .then(|| message_batch.senders.iter().next().cloned())
-                        .flatten(),
-                    channel: (message_batch.channels.len() == 1)
-                        .then(|| message_batch.channels.iter().next().cloned())
-                        .flatten(),
+                    title: format!("{title} · {display}"),
+                    body: message.text,
+                    sender: Some(sender),
+                    channel: Some(message.channel),
                 });
             }
         }
@@ -186,13 +176,8 @@ fn agent_aliases(agents: Option<&Value>) -> HashMap<String, String> {
 }
 
 impl RoomCursor {
-    fn poll(
-        &mut self,
-        path: &Path,
-        aliases: &HashMap<String, String>,
-        username: &str,
-    ) -> MessageBatch {
-        let mut batch = MessageBatch::default();
+    fn poll(&mut self, path: &Path, username: &str) -> Vec<LogMessage> {
+        let mut batch = Vec::new();
         let Ok(mut file) = File::open(path) else {
             if !path.exists() {
                 self.initialized = true;
@@ -284,16 +269,7 @@ impl RoomCursor {
                 .or_default()
                 .insert(message.id);
             if fresh {
-                let sender = message.sender.unwrap_or_default();
-                batch.display_senders.insert(
-                    aliases
-                        .get(&sender.to_lowercase())
-                        .cloned()
-                        .unwrap_or_else(|| sender.clone()),
-                );
-                batch.senders.insert(sender);
-                batch.channels.insert(message.channel);
-                batch.count += 1;
+                batch.push(message);
             }
         }
         batch
@@ -339,8 +315,20 @@ fn project_settings(data_dir: &Path) -> (String, Option<BTreeSet<String>>) {
 fn log_message(line: &[u8]) -> Option<LogMessage> {
     let value: Value = serde_json::from_slice(line).ok()?;
     let id = value.get("id")?.as_u64()?;
+    let text = value["text"].as_str().unwrap_or_default().trim();
+    let body = if !text.is_empty() {
+        text
+    } else if value["attachments"]
+        .as_array()
+        .is_some_and(|items| !items.is_empty())
+    {
+        "Attachment"
+    } else {
+        "New message"
+    };
     Some(LogMessage {
         id,
+        text: body.to_owned(),
         sender: value
             .get("sender")
             .and_then(Value::as_str)
@@ -372,16 +360,6 @@ fn is_agent_message(message: &LogMessage, username: &str) -> bool {
     };
     let sender = sender.to_lowercase();
     !matches!(sender.as_str(), "user" | "self" | "system") && sender != username
-}
-
-fn format_message_event(count: usize, senders: &BTreeSet<String>) -> String {
-    let names = senders.iter().cloned().collect::<Vec<_>>().join(", ");
-    let noun = if count == 1 { "message" } else { "messages" };
-    if names.is_empty() {
-        format!("{count} new agent {noun}.")
-    } else {
-        format!("{count} new agent {noun} from {names}.")
-    }
 }
 
 fn safe_project_id(id: &str) -> bool {
@@ -442,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn baselines_history_and_merges_new_agent_messages_without_text() {
+    fn baselines_history_and_pairs_each_message_with_its_sender() {
         let (root, snapshot, log) = fixture();
         fs::write(
             &log,
@@ -456,7 +434,7 @@ mod tests {
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
         writeln!(
             file,
-            r#"{{"id":2,"sender":"worker","type":"chat","channel":"private","text":"secret one"}}"#
+            r#"{{"id":2,"sender":"worker","type":"chat","channel":"private","text":"测试完成\n全部通过"}}"#
         )
         .unwrap();
         writeln!(
@@ -465,14 +443,13 @@ mod tests {
         )
         .unwrap();
         let notices = monitor.update(&root, &snapshot);
-        assert_eq!(notices.len(), 1);
-        assert_eq!(
-            notices[0].body,
-            "2 new agent messages from Builder, Reviewer."
-        );
-        assert_eq!(notices[0].sender, None);
-        assert_eq!(notices[0].channel, None);
-        assert!(!notices[0].body.contains("secret"));
+        assert_eq!(notices.len(), 2);
+        assert_eq!(notices[0].title, "Demo · Reviewer");
+        assert_eq!(notices[0].body, "测试完成\n全部通过");
+        assert_eq!(notices[0].sender.as_deref(), Some("worker"));
+        assert_eq!(notices[0].channel.as_deref(), Some("private"));
+        assert_eq!(notices[1].title, "Demo · Builder");
+        assert_eq!(notices[1].body, "secret two");
         assert_eq!(monitor.unread()["p1"]["private"], 1);
         assert_eq!(monitor.unread()["p1"]["general"], 1);
         assert!(monitor.update(&root, &snapshot).is_empty());
@@ -505,14 +482,10 @@ mod tests {
         }
 
         let notices = monitor.update(&root, &snapshot);
-        assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].sender, None);
-        assert_eq!(notices[0].channel, None);
-        assert_eq!(
-            notices[0].body,
-            "3 new agent messages from Reviewer, ghost."
-        );
-        assert!(!notices[0].body.contains("private"));
+        assert_eq!(notices.len(), 3);
+        assert_eq!(notices[1].title, "Demo · ghost");
+        assert_eq!(notices[1].body, "private two");
+        assert_eq!(notices[2].body, "private three");
         assert_eq!(monitor.unread()["p1"]["general"], 1);
         assert_eq!(monitor.unread()["p1"]["review"], 2);
         fs::remove_dir_all(root).unwrap();
@@ -567,7 +540,7 @@ mod tests {
         ] {
             writeln!(file, "{line}").unwrap();
         }
-        assert_eq!(monitor.update(&root, &snapshot).len(), 1);
+        assert_eq!(monitor.update(&root, &snapshot).len(), 3);
         assert_eq!(monitor.unread()["p1"]["review"], 2);
 
         assert!(monitor.mark_channel("p1", "review", true));
@@ -701,11 +674,15 @@ mod tests {
         }
         assert!(monitor.unread().is_empty());
         let mut file = OpenOptions::new().append(true).open(&log).unwrap();
-        writeln!(file, r#"{{"id":2,"sender":"worker","type":"chat"}}"#).unwrap();
+        writeln!(
+            file,
+            r#"{{"id":2,"sender":"worker","type":"chat","attachments":[{{"name":"image.png"}}]}}"#
+        )
+        .unwrap();
         snapshot["projects"][0]["agents"][0]["state"] = serde_json::json!("ready");
         let notices = monitor.update(&root, &snapshot);
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].body, "1 new agent message from Reviewer.");
+        assert_eq!(notices[0].body, "Attachment");
         assert_eq!(monitor.unread()["p1"]["general"], 1);
         fs::remove_dir_all(root).unwrap();
     }
