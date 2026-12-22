@@ -812,13 +812,13 @@ textarea {
     border: 1px solid var(--border);
     color: var(--text-bright);
     box-shadow: var(--shadow-md);
-    transition: transform var(--duration-fast) var(--ease),
+    transition: box-shadow var(--duration-fast) var(--ease),
                 background var(--duration-fast) var(--ease);
 }
 
 #scroll-anchor:hover {
     background: var(--bg-msg-hover);
-    transform: translateY(-1px);
+    transform: translateX(-50%);
 }
 
 /* ==========================================================================
