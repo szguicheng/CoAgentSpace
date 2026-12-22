@@ -185,6 +185,12 @@ function updateAgentPill(name, pill) {
     pill.querySelector('.status-role').textContent = agyModel || (modelEffort ? [shortModel, effort].filter(Boolean).join(' · ') : role);
     pill.querySelector('.status-role').hidden = !modelEffort && !role;
     pill.querySelector('.status-text').textContent = status;
+    const quota = !offline && globalThis.desktopQuotas?.[name];
+    const remaining = [['5h', quota?.['5h']], ['7d', quota?.weekly]]
+        .filter(([, value]) => Number.isFinite(value))
+        .map(([period, value]) => period + ' ' + value + '%').join(' · ');
+    const quotaLabel = pill.querySelector('.status-quota');
+    if (quotaLabel && quotaLabel.textContent !== remaining) quotaLabel.textContent = remaining;
     pill.dataset.status = status;
     pill.classList.toggle('has-model-state', !!modelEffort);
     pill.tabIndex = offline ? -1 : 0;
@@ -203,7 +209,8 @@ function updateAgentPill(name, pill) {
                         ? `bg: ${bgTask} · click for live terminal`
                         : 'click for live terminal · shift-click for settings');
     pill.title = `@${name}${role && modelEffort ? ` · Role: ${role}` : ''}${modelEffort ? ` · Model${agyModel ? '' : ' · effort'}: ${modelEffort}` : ''} · ${status} · ${statusHint}`;
-    pill.setAttribute('aria-label', label + (role ? ', ' + role : '') +
+    if (remaining) pill.title += ' · Remaining: ' + remaining;
+    pill.setAttribute('aria-label', label + (remaining ? ', remaining ' + remaining : '') + (role ? ', ' + role : '') +
         (modelEffort ? ', ' + modelEffort : '') + '. ' + status + '. ' +
         (status === 'Error' ? (errorHint ? 'Error: ' + errorHint + '. ' : '') : '') +
         (bgTask ? 'Background task: ' + bgTask + '. ' : '') +
@@ -1921,6 +1928,11 @@ function buildStatusPills() {
         pill.style.setProperty('--agent-color', colorOverrides[name] || cfg.color || '#4ade80');
         pill.innerHTML = '<span class="status-dot"></span><span class="status-label"></span>' +
             '<span class="status-role" hidden></span><span class="status-text"></span>';
+        if (isDesktopRoom()) {
+            const quota = document.createElement('span');
+            quota.className = 'status-quota';
+            pill.appendChild(quota);
+        }
         updateAgentPill(name, pill);
         const openSettings = (e) => {
             e.stopPropagation();

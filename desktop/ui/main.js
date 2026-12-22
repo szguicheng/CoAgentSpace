@@ -24,6 +24,12 @@ async function markChannel(id, channel, markUnread) {
     }
 }
 
+function sendQuotas(id) {
+    const agents = room(id)?.agents || [];
+    const quotas = Object.fromEntries(agents.filter(a => a.quota).map(a => [a.name, a.quota]));
+    post(frames.get(id), {type:'quotas', quotas});
+}
+
 function sendUnread(id) {
     post(frames.get(id), {type:'unread', counts:unread[id] || {}});
 }
@@ -522,6 +528,7 @@ function render(data) {
     } else if (selected && frames.has(current)) {
         $('empty').hidden = true;
         const frame = frames.get(current);
+        sendQuotas(current);
         if (frame.hidden) {
             frame.hidden = false;
             post(frame,{type:'visible'});
@@ -661,6 +668,7 @@ window.addEventListener('message',event => {
     if (msg?.type === 'ready') {
         const id = [...frames.keys()].find(id => frames.get(id) === frame);
         sendUnread(id);
+        sendQuotas(id);
         post(frame,{type:'scroll-clock'});
         post(frame,{type:'theme',value:preference});
         post(frame,{type:'chat-width',value:chatWidth});

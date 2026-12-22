@@ -108,6 +108,13 @@
                 step(e.data.time);
             }
             if (e.data?.type === 'theme') setTheme(e.data.value);
+            if (e.data?.type === 'quotas') {
+                window.desktopQuotas = e.data.quotas;
+                for (const name of Object.keys(window.agentConfig || {})) {
+                    const pill = document.getElementById('status-' + name);
+                    if (pill) updateAgentPill(name, pill);
+                }
+            }
             if (e.data?.type === 'unread') {
                 window.desktopChannelUnread = e.data.counts;
                 window.reportJobSound = sender => send({type:'job-sound', sender,

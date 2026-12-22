@@ -80,6 +80,13 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertEqual(providers["local_qwen"]["type"], "api")
         self.assertTrue(providers["local_qwen"]["available"])
 
+    def test_quota_windows_are_remaining_percentages_not_context(self):
+        footer = bridge.agent_quota._footer
+        self.assertEqual(footer("codex", "Context 81% left · weekly 66% left"), {"weekly": 66})
+        self.assertEqual(footer("claude", "[Opus] | 📁 demo | 订阅余量 Session 0% (1h) 周 47%"), {"5h": 0, "weekly": 47})
+        self.assertEqual(footer("claude", "[Opus] | 📁 demo\n██ 90% | 900k/1m"), {})
+        self.assertEqual(footer("antigravity", "[Neon] | 📁 demo | 额度 5h 8% weekly 33%"), {"5h": 8, "weekly": 33})
+
     def test_restart_after_crash_keeps_other_agent_restartable(self):
         meta = self._save_project()
         registry = RuntimeRegistry(meta["data_dir"])

@@ -427,7 +427,16 @@ textarea {
 }
 #agent-status .status-pill::before { content: none; }
 #agent-status .status-pill .status-label { color: var(--agent-color); max-width: 20ch; }
-.agent-control .status-role { display: none; }
+.agent-control .status-role, .status-quota:empty { display: none; }
+.status-quota {
+    padding-left: 7px;
+    border-left: 1px solid var(--border-strong);
+    color: var(--text-dim);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+}
 #agent-status .status-pill[data-status] .status-text {
     display: inline;
     font-size: 12px;

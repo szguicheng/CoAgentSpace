@@ -30,6 +30,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import coagent  # noqa: E402
+import agent_quota  # noqa: E402
 
 
 class BridgeError(Exception):
@@ -198,6 +199,7 @@ def _registry_entries(meta: dict) -> dict[str, dict]:
             "name": name,
             "base": base,
             "slot": slot,
+            "tmux_session": item.get("tmux_session"),
             "label": _clean_text(item.get("label"), base.capitalize(), 80),
         }
     return entries
@@ -277,7 +279,11 @@ def _agent_rows(meta: dict, status: dict | None) -> list[dict]:
             if not isinstance(base, str) or not _AGENT_NAME.fullmatch(base):
                 base = coagent._parse_instance_selector(name)[0]
             existing = entries.get(name, {})
+            quota = {}
+            if existing and info.get("available"):
+                quota = agent_quota.remaining(existing, coagent._project_tmux_prefix(meta), meta["project_dir"])
             entries[name] = {
+                "quota": quota,
                 "name": name,
                 "base": existing.get("base", base),
                 "slot": existing.get("slot", 1),
@@ -294,6 +300,7 @@ def _agent_rows(meta: dict, status: dict | None) -> list[dict]:
             "base": info["base"],
             "label": info["label"],
             "state": state,
+            **({"quota": info["quota"]} if info.get("quota") else {}),
         })
     return rows
 
