@@ -10,7 +10,7 @@ from uuid import uuid4
 HANDOFF_RULE = (
     "Default to plain names. An @mention wakes an agent. Use @name only when you need that "
     "agent to act or answer now, and state the specific task or question. "
-    "For citations, credit, thanks, status updates, or replies to the user, omit @."
+    "For citations, credit, thanks, status updates, or replies to the user, write names without the at sign."
 )
 
 

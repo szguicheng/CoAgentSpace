@@ -554,7 +554,8 @@ class RetryWrapperTests(unittest.TestCase):
             for agent, text, expected in [
                 ("codex", "请确认 @codex", "\x1b[200~请确认 @codex \x1b[201~"),
                 ("codex", "/model", "/model"), ("codex", "", ""),
-                ("antigravity", "科研项目 + 方案" * 300, "\x1b[200~" + "科研项目 + 方案" * 300 + "\x1b[201~"),
+                ("antigravity", "omit @.", "\x1b[200~omit @. \x1b[201~"),
+                ("antigravity", "科研项目 + 方案" * 300, "\x1b[200~" + "科研项目 + 方案" * 300 + " \x1b[201~"),
                 ("antigravity", "/model", "/model"), ("antigravity", "", ""),
                 ("claude", "请确认 @codex", "请确认 @codex"),
             ]:
