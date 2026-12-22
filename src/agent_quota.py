@@ -20,34 +20,43 @@ def _footer(base, text):
     else:
         marker = "订阅余量" if base == "claude" else "额度"
         status = next((line.split(marker, 1)[1] for line in reversed(lines)
-                       if marker in line and "📁" in line), "")
+                       if marker in line and ("📁" in line or (base == "antigravity" and line.startswith("[")))), "")
         pattern = r"(Session|周)\s+(\d{1,3})%" if base == "claude" else r"\b(5h|weekly)\s+(\d{1,3})%"
     return {("5h" if key.lower() in ("5h", "session") else "weekly"): int(value)
             for key, value in re.findall(pattern, status, re.I) if int(value) <= 100}
 
 
-def _agy_snapshot(text):
+def _agy_snapshot(text, visible):
     # The CLI status line can truncate the weekly window in narrow panes.
     path = Path(os.getenv("AGY_QUOTA_CACHE_FILE") or Path.home() / ".gemini/antigravity-cli/alfred-quota.json")
     model = next((line.split("]", 1)[0] for line in reversed(text.rstrip().splitlines()[-5:])
-                  if line.startswith("[") and "📁" in line), "")
+                  if line.startswith("[") and ("📁" in line or "额度" in line)), "")
     if not model:
         return {}
     prefix = "3p-" if re.search(r"claude|opus|sonnet|haiku", model, re.I) else "gemini-"
     now = time.time()
     try:
         data = json.loads(path.read_text())
-        if not 0 <= now - data["observed_at"] < 300:
+        observed = data["observed_at"]
+        age = now - observed
+        if not 0 <= age < 5 * 3600:
             return {}
         buckets = {b["name"]: b for b in data["buckets"]}
         result = {}
         for key in ("5h", "weekly"):
             bucket = buckets.get(prefix + key) or buckets.get(key)
-            if not bucket or (bucket.get("reset_at") is not None and bucket["reset_at"] <= now):
+            if not bucket:
+                continue
+            # A zero countdown is stored as reset_at == observed_at, not a known expiry.
+            reset = bucket.get("reset_at")
+            if reset is not None and reset != observed and reset <= now:
                 continue
             value = bucket.get("remaining_percent")
             if type(value) in (int, float) and 0 <= value <= 100:
                 result[key] = round(value)
+        # Only reuse an older snapshot while the pane still confirms its 5h reading.
+        if age >= 300 and ("5h" not in visible or visible["5h"] != result.get("5h")):
+            return {}
         return result
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
@@ -109,9 +118,12 @@ def remaining(agent, prefix, project):
         )
     except (OSError, subprocess.SubprocessError):
         return {}
-    if base == "antigravity":
-        return _agy_snapshot(screen) or _footer(base, screen)
     quota = _footer(base, screen)
+    if base == "antigravity" and len(quota) < 2:
+        snapshot = _agy_snapshot(screen, quota)
+        # The cache is shared by workspaces. Never mix conflicting readings.
+        if all(snapshot.get(key, value) == value for key, value in quota.items()):
+            return snapshot | quota
     if base == "codex" and len(quota) < 2:
         return _codex_snapshot(project) | quota
     return quota

@@ -87,6 +87,27 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertEqual(footer("claude", "[Opus] | 📁 demo\n██ 90% | 900k/1m"), {})
         self.assertEqual(footer("antigravity", "[Neon] | 📁 demo | 额度 5h 8% weekly 33%"), {"5h": 8, "weekly": 33})
 
+    def test_agy_recovers_clipped_weekly_quota_without_overwriting_pane(self):
+        cache = self.temp_root / "quota.json"
+        agent = {"name": "antigravity", "base": "antigravity", "slot": 1, "tmux_session": "room-antigravity"}
+        cache.write_text(json.dumps({"observed_at": 100, "buckets": [
+            {"name": "gemini-5h", "remaining_percent": 95, "reset_at": 100},
+            {"name": "gemini-weekly", "remaining_percent": 59, "reset_at": 100},
+        ]}))
+        with mock.patch.dict("os.environ", AGY_QUOTA_CACHE_FILE=str(cache)), \
+             mock.patch.object(bridge.agent_quota.time, "time", return_value=165), \
+             mock.patch.object(bridge.subprocess, "check_output") as capture:
+            def read(line):
+                capture.return_value = "[Neon] | 📁 demo | 额度 " + line
+                return bridge.agent_quota.remaining(agent, "room-", "demo")
+
+            self.assertEqual(read("5h 95% weekly"), {"5h": 95, "weekly": 59})
+            self.assertEqual(read("5h 0% weekly 57%"), {"5h": 0, "weekly": 57})
+            self.assertEqual(read("5h 40% weekly"), {"5h": 40})
+            with mock.patch.object(bridge.agent_quota.time, "time", return_value=700):
+                self.assertEqual(read("5h 95% weekly"), {"5h": 95, "weekly": 59})
+                self.assertEqual(read("5h 40% weekly"), {"5h": 40})
+
     def test_restart_after_crash_keeps_other_agent_restartable(self):
         meta = self._save_project()
         registry = RuntimeRegistry(meta["data_dir"])
