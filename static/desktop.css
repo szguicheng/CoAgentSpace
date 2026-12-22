@@ -454,8 +454,16 @@ textarea {
     box-shadow: none;
 }
 .agent-control:has(.terminal-active) {
-    box-shadow: 0 0 0 2px var(--accent-soft);
-    border-color: var(--accent);
+    --bg-msg-hover: var(--bg-subtle);
+    background: linear-gradient(var(--bg-subtle), transparent), var(--bg-header);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, .48),
+                inset 0 1px 1px rgba(0, 0, 0, .35),
+                0 1px 0 rgba(255, 255, 255, .12);
+}
+:root[data-theme="light"] .agent-control:has(.terminal-active) {
+    box-shadow: inset 0 2px 4px rgba(55, 44, 25, .17),
+                inset 0 1px 1px rgba(55, 44, 25, .1),
+                0 1px 0 white;
 }
 .agent-trail {
     display: none;
