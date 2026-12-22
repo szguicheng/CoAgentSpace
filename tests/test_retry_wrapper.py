@@ -546,13 +546,15 @@ class RetryWrapperTests(unittest.TestCase):
                 ["second"],
             )
 
-    def test_codex_pastes_prompt_before_enter_without_accepting_file_completion(self):
+    def test_tmux_pastes_agent_prompts_and_preserves_commands(self):
         with patch("wrapper_unix.time.sleep"), patch(
             "wrapper_unix.subprocess.run", return_value=SimpleNamespace(returncode=0)
         ) as run:
             for agent, text, expected in [
                 ("codex", "请确认 @codex", "\x1b[200~请确认 @codex \x1b[201~"),
                 ("codex", "/model", "/model"), ("codex", "", ""),
+                ("antigravity", "科研项目 + 方案" * 300, "\x1b[200~" + "科研项目 + 方案" * 300 + "\x1b[201~"),
+                ("antigravity", "/model", "/model"), ("antigravity", "", ""),
                 ("claude", "请确认 @codex", "请确认 @codex"),
             ]:
                 run.reset_mock()

@@ -261,9 +261,11 @@ def _check_tmux():
 
 def inject(text: str, *, tmux_session: str, delay: float = 0.3, agent: str = ""):
     """Send text + Enter to a tmux session via send-keys."""
-    if agent == "codex" and text and not text.startswith("/"):
-        # End the paste before Enter and close any trailing @file completion with a space.
-        text = f"\x1b[200~{text} \x1b[201~"
+    if agent in ("codex", "antigravity") and text and not text.startswith("/"):
+        # Paste as one edit so AGY cannot interpret prompt fragments as shortcuts.
+        if agent == "codex":
+            text += " "  # Dismiss trailing @file completion before Enter.
+        text = f"\x1b[200~{text}\x1b[201~"
     result = subprocess.run(
         ["tmux", "send-keys", "-t", f"={tmux_session}:", "-l", "--", text],
         capture_output=True,
