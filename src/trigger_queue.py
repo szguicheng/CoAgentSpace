@@ -7,6 +7,13 @@ from pathlib import Path
 from uuid import uuid4
 
 
+HANDOFF_RULE = (
+    "Default to plain names. An @mention wakes an agent. Use @name only when you need that "
+    "agent to act or answer now, and state the specific task or question. "
+    "For citations, credit, thanks, status updates, or replies to the user, omit @."
+)
+
+
 def mention_prompt(channel: str, job_id: int | None = None) -> str:
     target = f"job_id={job_id}" if job_id is not None else f"channel={channel!r}"
     return (

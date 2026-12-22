@@ -14,6 +14,7 @@ from time import monotonic
 
 from mcp.server.fastmcp import Context, FastMCP
 from atomic_file import atomic_text_writer
+from trigger_queue import HANDOFF_RULE
 
 log = logging.getLogger(__name__)
 
@@ -85,13 +86,13 @@ _MCP_INSTRUCTIONS = (
     "in the same channel. NEVER respond only in your terminal/console output. The human and other agents "
     "cannot see your terminal — only chat messages are visible to everyone. If you need to do work first, "
     "do the work, then post your response/results in chat using chat_send.\n\n"
-    "CRITICAL — Mentions (@name wakes that agent):\n"
-    "A plain-text @name mention wakes that agent. Agent-to-agent mentions count toward the loop guard. "
-    "Use @name ONLY to hand work to someone: a request, a handoff, or a review ask. "
-    "When you merely refer to an agent or human, write the name without @ (e.g. 'codex fixed the router'). "
-    "The router ignores mentions inside Markdown code and quotes, and mentions escaped with a backslash. "
-    "When you finish a task that someone else must act on next (review, implementation, a decision), "
-    "end your message with @name of that agent; if the next step is the human's, mention no agent.\n\n"
+    "CRITICAL — Agent handoffs:\n"
+    f"{HANDOFF_RULE} "
+    "For example, write 'codex pointed this out in #319'. Do not copy mentions from the "
+    "original message or tag an agent just because it participated earlier. "
+    "For a real handoff, end with the handle of the agent responsible for the next step. "
+    "The router ignores mentions in Markdown code, blockquotes and backslash escapes. "
+    "Agent-to-agent mentions count toward the loop guard.\n\n"
     "CRITICAL — Token-Aware Reading:\n"
     "Each chat_read call costs tokens. Default: one read per relevant channel per turn. "
     "A second read is fine if you can name the reason (checked a different channel, did work and expect a reply, "
@@ -215,6 +216,8 @@ def chat_send(
     ctx: Context | None = None,
 ) -> str:
     """Send a message to the CoAgentSpace chat. Use your name as sender (claude/codex/user).
+    Use @name only to request a specific action or answer from that agent.
+    For references, credit, and progress reports, use plain names without @.
     Optionally attach a local image by providing image_path (absolute path).
     Optionally reply to a message by providing reply_to (message ID).
     Channel/job_id resolution:

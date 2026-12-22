@@ -36,7 +36,7 @@ from agy_workspace import (
 )
 from atomic_file import atomic_text_writer
 from cli_session import CliSession, has_manual_session
-from trigger_queue import mention_prompt, take_triggers
+from trigger_queue import HANDOFF_RULE, mention_prompt, take_triggers
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -718,6 +718,7 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
                     prompt += _IDENTITY_HINT
                     first_mention = False
 
+                prompt += f"\n\n{HANDOFF_RULE}"
                 injected_prompt = prompt.replace("\n", " ")
                 if retry_state is not None:
                     retry_state["prompt"] = injected_prompt

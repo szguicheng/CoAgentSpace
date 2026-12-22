@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from trigger_queue import append_trigger, take_triggers
+from trigger_queue import HANDOFF_RULE, append_trigger, take_triggers
 from wrapper import _latest_queue_entries, _queue_watcher
 from wrapper_unix import detect_transient_error, get_activity_checker, inject
 from wrapper_api import _read_job_messages, _send_job_message
@@ -472,6 +472,7 @@ class RetryWrapperTests(unittest.TestCase):
 
             self.assertFalse(watcher.is_alive())
             self.assertEqual(len(injected), 3)
+            self.assertTrue(all(prompt.endswith(HANDOFF_RULE) for prompt in injected))
             self.assertTrue(any("latest general" in prompt for prompt in injected))
             self.assertFalse(any("old general" in prompt for prompt in injected))
             self.assertTrue(any("design task" in prompt for prompt in injected))

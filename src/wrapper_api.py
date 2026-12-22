@@ -29,7 +29,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from trigger_queue import take_triggers
+from trigger_queue import HANDOFF_RULE, take_triggers
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -300,8 +300,7 @@ def main():
             parts.append(f"role: {my_role}")
         if others:
             parts.append(f"Currently online: {', '.join(others)}.")
-            parts.append("To mention another agent and trigger them to respond, "
-                         "use @name (e.g. " + ", ".join(f"@{n}" for n in others[:3]) + ").")
+        parts.append(HANDOFF_RULE)
         parts.append(f"Your name in this chat is {my_name}. Do not prefix your "
                      "messages with your own name.")
 
