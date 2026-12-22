@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0 (2026-12-21)
+
+### What's new
+
+- **Mark a channel read or unread.** Right-click a channel, a workspace tab, or an entry in All workspaces. The workspace menu names the channel it will change. Other channels keep their counts.
+- **Consistent unread badges.** A manual mark counts as one unread message. New messages add to that count. The menu bar, Dock, and notification bell show the same total. Unread counts reset when you quit.
+- **Message previews.** Each desktop banner shows the workspace and agent name above the message text. If you share your screen or want to keep messages private on the lock screen, review your macOS notification preview settings.
+- **Clearer terminal selection.** The agent with an open terminal now looks pressed in. The green trail still indicates active work.
+
+### Fixes
+
+- Antigravity receives chat mentions as a single paste, preventing long prompts from opening Agent View.
+- Claude’s running background shells now keep the agent in Background state when foreground work ends.
+- Mention prompts identify the CoAgentSpace MCP server and the tools to use for reading and replying.
+- The jump-to-latest button and its unread badge stay in place on hover.
+
+### Upgrading from 1.1.0
+
+On an Apple Silicon Mac running macOS 13 or later, choose Check for Updates… in the menu bar or download CoAgentSpace-macOS-arm64.zip. Quit the app, unzip the download, replace CoAgentSpace.app in Applications, and reopen it.
+
+If you use a linked CLI checkout, update that checkout too. Restart existing agents after their work finishes to pick up the new prompt and terminal behavior. Claude permission bypass remains off by default and requires explicit local opt-in.
+
 ## 1.1.0 (2026-12-16)
 
 ### What's new
