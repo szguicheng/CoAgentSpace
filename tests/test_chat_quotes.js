@@ -45,6 +45,7 @@ for (const input of [actual, annotated]) {
 }
 
 const sent = [];
+const jumps = [];
 const draft = { value: '', focus() {} };
 Object.assign(context, {
     quotedSelections: [...notes], pendingAttachments: [], uploadsInFlight: 0, activeMentions: new Set(['codex']),
@@ -53,6 +54,7 @@ Object.assign(context, {
     ws: { readyState: 0, send: raw => sent.push(JSON.parse(raw)) }, WebSocket: { OPEN: 1 },
     showToast() {}, syncInputHeight() {}, clearAttachments() {}, cancelReply() {},
     renderQuotePreviews() {}, updateSendButton() {},
+    scrollToBottom(instant) { jumps.push(instant); },
 });
 vm.runInNewContext(source.match(/function sendMessage\(\) \{[\s\S]*?\n\}/)[0], context);
 context.sendMessage();
@@ -62,10 +64,12 @@ context.ws.readyState = 1;
 context.uploadsInFlight = 1;
 context.sendMessage();
 assert.equal(sent.length, 0, 'pressing Enter while attaching an image keeps the whole draft');
+assert.deepEqual(jumps, [], 'offline and pending uploads leave the reading position alone');
 context.uploadsInFlight = 0;
 context.sendMessage();
 assert.equal(sent[0].text, annotated + '\n\n---\n\n@codex');
 assert.equal(sent[0].reply_to, 3);
+assert.deepEqual(jumps, [true], 'sending while reading history returns to the latest messages');
 assert.equal(context.quotedSelections.length, 0);
 context.sendMessage();
 assert.equal(sent.length, 1, 'cleared drafts cannot be submitted twice');

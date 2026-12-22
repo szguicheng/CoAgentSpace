@@ -1089,6 +1089,7 @@ async function loadTimelinePage(direction) {
             if (firstIndex === 0 && timelineOlderAvailable.get(channel) === false) return;
             if (firstIndex === 0) {
                 const page = await fetchOlderTimelineMessages(channel, firstId);
+                if (autoScroll || !elements[0].isConnected) return;
                 if (!page.length) {
                     timelineOlderAvailable.set(channel, false);
                     return;
@@ -1554,9 +1555,9 @@ function scrollToBottom(instant = false) {
         const latestStart = Math.max(0, ids.length - timelineDomLimit);
         renderTimelineWindow(activeChannel, latestStart);
     }
+    autoScroll = true;
+    manualScrollIntent = false;
     if (desktop) {
-        autoScroll = true;
-        manualScrollIntent = false;
         const bottom = Math.max(0, timeline.scrollHeight - timeline.clientHeight);
         const distance = bottom - timeline.scrollTop;
         followScrollTarget = !jumpInstant && distance > 2 ? bottom : null;
@@ -3378,6 +3379,7 @@ function sendMessage() {
     }
     updateSendButton();
     input.focus();
+    scrollToBottom(true);
 }
 
 // --- Image paste/drop ---
