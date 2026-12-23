@@ -1677,6 +1677,8 @@ function applyAgentConfig(data) {
 }
 
 function recolorMessages() {
+    const baseKeys = typeof baseColors === 'object' && baseColors ? baseColors : {};
+    const customNames = Object.keys(agentConfig || {}).filter(n => !(n.replace(/-\d+$/, '') in baseKeys));
     const msgs = document.querySelectorAll('.message[data-id]');
     for (const el of msgs) {
         const sender = el.querySelector('.msg-sender');
@@ -1690,11 +1692,26 @@ function recolorMessages() {
         // Update avatar color
         const avatar = el.querySelector('.avatar');
         if (avatar) avatar.style.backgroundColor = color;
-        // Re-render markdown with updated mention colors and hashtags
+        // Update existing mention colors in-place; only re-run Markdown if a custom alias lacks a span.
         const textEl = el.querySelector('.msg-text');
-        if (textEl && el.dataset.rawText) {
-            textEl.innerHTML = window.styleMarkdownHashtags(window.renderMarkdown(el.dataset.rawText));
-            addCodeCopyButtons(el);
+        if (!textEl) continue;
+        const existingMentions = new Set();
+        for (const mention of textEl.querySelectorAll('.mention')) {
+            const mentionedName = mention.textContent.replace(/^@/, '');
+            existingMentions.add(mentionedName.toLowerCase());
+            const mentionColor = window.markdownMentionColor?.(mentionedName);
+            if (mentionColor) mention.style.setProperty('--sender-color', mentionColor);
+        }
+        const rawText = el.dataset.rawText || '';
+        if (customNames.length && rawText.includes('@')) {
+            const lowerRaw = rawText.toLowerCase();
+            const needsRerender = customNames.some(
+                alias => lowerRaw.includes('@' + alias) && !existingMentions.has(alias),
+            );
+            if (needsRerender) {
+                textEl.innerHTML = window.styleMarkdownHashtags(window.renderMarkdown(rawText));
+                addCodeCopyButtons(el);
+            }
         }
     }
 }
@@ -1916,10 +1933,26 @@ function buildStatusPills() {
     for (const [name, cfg] of Object.entries(agentConfig)) {
         const pill = document.createElement('div');
         pill.className = 'status-pill';
-        if (cfg.state === 'pending') pill.classList.add('pending');
-        else pill.classList.add('offline');
-        if (needsInputByAgent[name] || cfg.needs_input) pill.classList.add('needs-input');
-        if (cfg.background_task) {
+        const cached = globalThis._lastAgentStatus?.[name];
+        if (cfg.state === 'pending') {
+            pill.classList.add('pending');
+        } else if (cached && cached.available) {
+            pill.classList.add(cached.busy ? 'working' : 'available');
+            if (cached.error === true) {
+                pill.classList.add('has-error');
+                pill.dataset.errorHint = cached.error_hint || '';
+            }
+            if (cached.needs_input === true) pill.classList.add('needs-input');
+            const bgTask = typeof cached.background_task === 'string' ? cached.background_task.trim() : '';
+            if (bgTask) {
+                pill.classList.add('background-task');
+                pill.dataset.backgroundTask = bgTask;
+            }
+        } else {
+            pill.classList.add('offline');
+        }
+        if (!cached && (needsInputByAgent[name] || cfg.needs_input)) pill.classList.add('needs-input');
+        if (!cached && cfg.background_task) {
             pill.classList.add('background-task');
             pill.dataset.backgroundTask = cfg.background_task;
         }
@@ -2659,6 +2692,7 @@ const _ROLE_EMOJI = {
 };
 
 function updateStatus(data) {
+    globalThis._lastAgentStatus = data;
     let active = false;
     // Status broadcasts cover the whole room, including after an agent leaves.
     for (const name of Object.keys(needsInputByAgent)) {

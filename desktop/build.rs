@@ -16,6 +16,7 @@ fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "check_update",
         "download_update",
+        "open_url",
         "inventory",
         "workspace",
         "agent_action",

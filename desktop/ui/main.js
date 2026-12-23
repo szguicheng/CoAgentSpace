@@ -122,7 +122,6 @@ function saveTabs() {
 }
 
 function closeTab(id) {
-    if (busy) return;
     const tabs = visibleProjects();
     const index = tabs.findIndex(p => p.id === id);
     if (index < 0) return;
@@ -142,7 +141,7 @@ function closeTab(id) {
 
 function switchTab(index) {
     const project = visibleProjects()[index];
-    if (!project || busy || $('confirm-agent').open) return;
+    if (!project || $('confirm-agent').open) return;
     activate(project);
     $('workspace-tabs').querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
 }
@@ -198,7 +197,6 @@ function renderTabs() {
         const label = button.querySelector('.tab-label');
         if (label.textContent !== project.title) label.textContent = project.title;
         button.firstElementChild.dataset.state = activity;
-        button.disabled = tab.lastElementChild.disabled = busy;
         button.tabIndex = active || (!current && index === 0) ? 0 : -1;
         button.setAttribute('aria-selected', String(active));
         button.title = [project.path, status, index < 9 ? '⌘' + (index+1) : '', 'Drag to reorder'].filter(Boolean).join(' · ');
@@ -220,7 +218,7 @@ function bindTabDrag(bar) {
     bar.addEventListener('pointerdown', event => {
         suppressClick = false;
         const button = event.target.closest('.tab-title');
-        if (!button || busy || !event.isPrimary || event.button !== 0) return;
+        if (!button || !event.isPrimary || event.button !== 0) return;
         const tab = button.parentElement;
         const tabs = [...bar.children];
         const index = tabs.indexOf(tab);
@@ -337,7 +335,6 @@ function closePanels() {
 }
 
 function toggle(id) {
-    if (busy) return;
     const panel = $(id);
     const show = panel.hidden;
     closePanels();
@@ -369,18 +366,18 @@ window.bindDesktopMenu(event => {
         };
         return [
             mark, null,
-            {label:'Move tab left', key:'⌥←', disabled:busy || index <= 0, run:()=>move(-1)},
-            {label:'Move tab right', key:'⌥→', disabled:busy || index === tabs.length-1, run:()=>move(1)},
+            {label:'Move tab left', key:'⌥←', disabled:index <= 0, run:()=>move(-1)},
+            {label:'Move tab right', key:'⌥→', disabled:index === tabs.length-1, run:()=>move(1)},
             {label:'Copy workspace path', async run() {
                 try { await navigator.clipboard.writeText(room(id).path); }
                 catch { toast('Could not copy this workspace path.', false, 'error'); }
             }},
             null,
-            {label:'Close tab', disabled:busy, run:()=>closeTab(id)},
+            {label:'Close tab', run:()=>closeTab(id)},
         ];
     }
     return [
-        {label:'All workspaces', key:'⌘K', disabled:busy, run:()=>toggle('workspaces')},
+        {label:'All workspaces', key:'⌘K', run:()=>toggle('workspaces')},
         {label:'Open folder…', key:'⌘O', disabled:busy, run:()=>openWorkspace(null)},
         {label:'New agent…', disabled:$('new-agent').disabled, run:()=>toggle('providers')},
         null,
@@ -439,6 +436,7 @@ function drawLists() {
             () => p.running ? activate(p) : openWorkspace(p.id));
         item.title = p.path;
         item.dataset.project = p.id;
+        item.disabled = !p.running && busy;
         item.classList.toggle('active', p.id === current);
         item.setAttribute('aria-current', String(p.id === current));
         workspaces.append(item);
@@ -453,7 +451,7 @@ function drawLists() {
         const api = snapshot.providers.some(p => p.name === agent.base && p.type === 'api');
         for (const action of (api ? ['Restart', 'Stop'] : ['Terminal', 'Restart', 'Stop'])) {
             const button = make('button', 'action', action);
-            button.disabled = busy;
+            button.disabled = action !== 'Terminal' && busy;
             button.onclick = () => {
                 if (action === 'Terminal') {
                     closePanels();
@@ -500,13 +498,12 @@ function render(data) {
     const selected = room();
     renderTabs();
     $('agents-toggle').textContent = 'Agents' + (selected?.agents.length ? ' · ' + selected.agents.length : '');
-    $('workspace-toggle').disabled = busy;
     $('add-project').disabled = busy;
     $('choose').disabled = busy;
-    $('alerts').disabled = busy || alertsBusy;
-    $('agents-toggle').disabled = $('new-agent').disabled = !selected?.running || busy;
+    $('alerts').disabled = alertsBusy;
+    $('agents-toggle').disabled = !selected?.running;
+    $('new-agent').disabled = !selected?.running || busy;
     document.body.setAttribute('aria-busy', String(busy));
-    $('stage').setAttribute('aria-busy', String(busy));
     $('muted').style.display = data.alerts ? 'none' : '';
     $('alerts').setAttribute('aria-pressed', String(!!data.alerts));
     $('alerts').title = data.alerts ? 'Mute desktop notifications' : 'Enable desktop notifications';
@@ -655,6 +652,16 @@ window.addEventListener('message',event => {
         const id = [...frames.keys()].find(id => frames.get(id) === frame);
         if (id === current && msg.channel !== heldUnread) heldUnread = null;
         localStorage.setItem('workspace-channel:' + id, msg.channel);
+        return;
+    }
+    if (msg?.type === 'open-url' && !frame.hidden && typeof msg.url === 'string') {
+        try {
+            const parsed = new URL(msg.url);
+            if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+                invoke('open_url', { url: parsed.href })
+                    .catch(() => toast('Couldn’t open that link.', false, 'error'));
+            }
+        } catch {}
         return;
     }
     if (msg?.type === 'mark-channel' && !frame.hidden && typeof msg.channel === 'string' && typeof msg.unread === 'boolean') {

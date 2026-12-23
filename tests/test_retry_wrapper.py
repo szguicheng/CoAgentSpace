@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from trigger_queue import HANDOFF_RULE, append_trigger, take_triggers
-from wrapper import _latest_queue_entries, _queue_watcher
-from wrapper_unix import detect_transient_error, get_activity_checker, inject
+from wrapper import _format_crash_reason, _latest_queue_entries, _queue_watcher
+from wrapper_unix import detect_transient_error, get_activity_checker, inject, run_agent
 from wrapper_api import _read_job_messages, _send_job_message
 
 
@@ -598,6 +598,41 @@ class RetryWrapperTests(unittest.TestCase):
         self.assertEqual(get_request.get_header("Authorization"), "Bearer registered-token")
         self.assertEqual(post_request.get_header("Authorization"), "Bearer registered-token")
         self.assertEqual(json.loads(post_request.data), {"text": "Job reply"})
+
+    def test_format_crash_reason_extracts_codex_timeout_and_drops_pane_footer(self):
+        tail = (
+            "Error: account/read failed: account/read failed: workspace routing discovery timed out (code -32603)\n"
+            "Pane is dead (status 1, Tue Dec 22 22:58:28 2026)"
+        )
+        reason = _format_crash_reason("codex", "1", tail)
+        self.assertIn("codex exited 1 repeatedly:", reason)
+        self.assertIn("workspace routing discovery timed out", reason)
+        self.assertNotIn("Pane is dead", reason)
+        self.assertLessEqual(len(reason), 220)
+
+    def test_run_agent_invokes_on_fatal_exit_after_repeated_quick_crashes(self):
+        fatal_calls = []
+        tail = "Error: account/read failed: workspace routing discovery timed out\nPane is dead (status 1)"
+        with TemporaryDirectory() as temp_dir, \
+             patch("wrapper_unix._check_tmux"), \
+             patch("wrapper_unix.sys.stdin.isatty", return_value=False), \
+             patch("wrapper_unix.sys.stdout.isatty", return_value=False), \
+             patch("wrapper_unix.subprocess.run", return_value=SimpleNamespace(returncode=0)), \
+             patch("wrapper_unix._pane_status", return_value=(True, True, "1")), \
+             patch("wrapper_unix._capture_pane_tail", return_value=tail), \
+             patch("wrapper_unix.time.sleep"):
+            run_agent(
+                command="/bin/false",
+                extra_args=[],
+                cwd=temp_dir,
+                env={},
+                queue_file=Path(temp_dir) / "codex_queue.jsonl",
+                agent="codex",
+                no_restart=False,
+                start_watcher=lambda fn: None,
+                on_fatal_exit=lambda status, captured: fatal_calls.append((status, captured)),
+            )
+        self.assertEqual(fatal_calls, [("1", tail)])
 
 
 if __name__ == "__main__":

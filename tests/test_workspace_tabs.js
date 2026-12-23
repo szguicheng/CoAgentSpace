@@ -80,3 +80,19 @@ assert.deepEqual(changes, [
     ['mark_channel', 'a', 'design', false],
     ['read_channel', 'b', 'review', undefined],
 ]);
+
+const opened = [];
+context.invoke = async (command, args) => {
+    opened.push([command, args.url]);
+};
+report('b', 'open-url', undefined, {url:'https://example.com/path?a=1'});
+report('b', 'open-url', undefined, {url:'http://127.0.0.1:8080/'});
+report('b', 'open-url', undefined, {url:'mailto:test@example.com'});
+report('b', 'open-url', undefined, {url:'javascript:alert(1)'});
+report('b', 'open-url', undefined, {url:'file:///etc/passwd'});
+report('a', 'open-url', undefined, {url:'https://hidden.example.com/'});
+assert.deepEqual(opened, [
+    ['open_url', 'https://example.com/path?a=1'],
+    ['open_url', 'http://127.0.0.1:8080/'],
+    ['open_url', 'mailto:test@example.com'],
+], 'only visible frame http/https/mailto links open natively');

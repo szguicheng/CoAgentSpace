@@ -380,6 +380,7 @@ def run_agent(
     inject_env=None,
     inject_delay: float = 0.3,
     cli_session=None,
+    on_fatal_exit=None,
 ):
     """Run agent inside a tmux session, inject via tmux send-keys."""
     _check_tmux()
@@ -475,6 +476,7 @@ def run_agent(
                 cli_session.stopped()
 
             # Pane died (either foreground exited or background exited)
+            tail = ""
             if exit_status and exit_status != "0":
                 tail = _capture_pane_tail(session_name)
                 print(f"\n  {agent.capitalize()} exited with status {exit_status}.", flush=True)
@@ -501,6 +503,8 @@ def run_agent(
                         f"stopping auto-restart. Check output above.",
                         flush=True,
                     )
+                    if on_fatal_exit:
+                        on_fatal_exit(exit_status, tail)
                     break
             else:
                 quick_crashes = 0

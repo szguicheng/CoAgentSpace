@@ -427,6 +427,28 @@ def _write_launcher_state(path: Path, instance: dict, tmux_session: str | None):
     return _update_launcher_state(path, **identity, pid=os.getpid(), tmux_session=tmux_session)
 
 
+def _format_crash_reason(agent_name: str, exit_status: str, tail: str) -> str:
+    """Build a concise single-line crash reason from tmux pane tail output."""
+    lines = [
+        " ".join(line.split())
+        for line in (tail or "").splitlines()
+        if line.strip() and not line.strip().startswith("Pane is dead (")
+    ]
+    detail = next(
+        (line for line in lines if any(
+            token in line.lower() for token in ("error:", "error", "failed", "timed out")
+        )),
+        lines[-1] if lines else "",
+    )
+    prefix = f"{agent_name} exited {exit_status} repeatedly"
+    if not detail:
+        return f"{prefix}."
+    max_detail = 220 - len(prefix) - 2
+    if len(detail) > max_detail:
+        detail = detail[:max_detail - 1].rstrip() + "…"
+    return f"{prefix}: {detail}"
+
+
 def _auth_headers(token: str, *, include_json: bool = False) -> dict[str, str]:
     headers = {"Authorization": f"Bearer {token}"}
     if include_json:
@@ -871,6 +893,7 @@ def main():
             return _identity["token"]
 
     _cleaned_up = False
+    _fatal_crash_reason = [None]
     mcp_write_lock = threading.Lock()
     mcp_settings_path = None
     project_dir = (ROOT / cwd).resolve()
@@ -890,16 +913,29 @@ def main():
         try:
             current_name, _ = get_identity()
             current_token = get_token()
+            reason = _fatal_crash_reason[0]
+            if reason:
+                dereg_body = json.dumps({"reason": reason}).encode()
+                dereg_headers = _auth_headers(current_token, include_json=True)
+            else:
+                dereg_body = b""
+                dereg_headers = _auth_headers(current_token)
             dereg_req = urllib.request.Request(
                 f"http://127.0.0.1:{server_port}/api/deregister/{current_name}",
                 method="POST",
-                data=b"",
-                headers=_auth_headers(current_token),
+                data=dereg_body,
+                headers=dereg_headers,
             )
             urllib.request.urlopen(dereg_req, timeout=5)
             print(f"  Deregistered {current_name}", flush=True)
         except Exception:
             pass
+
+        if args.launcher_state:
+            try:
+                (args.launcher_state.parent / f"wrapper-{agent}-{os.getpid()}.pid").unlink(missing_ok=True)
+            except OSError:
+                pass
 
         if proxy is not None:
             proxy.stop()
@@ -1283,6 +1319,9 @@ def main():
             run_kwargs["stop_file"] = args.launcher_state.with_suffix(".stop")
     if sys.platform != "win32":
         run_kwargs["session_name"] = unix_session_name
+        run_kwargs["on_fatal_exit"] = lambda status, tail: _fatal_crash_reason.__setitem__(
+            0, _format_crash_reason(get_identity()[0], status, tail)
+        )
 
     try:
         run_agent(**run_kwargs)

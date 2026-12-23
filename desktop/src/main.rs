@@ -188,6 +188,43 @@ async fn agent_action(
     .map_err(|e| e.to_string())?
 }
 
+fn validate_external_url(raw: &str) -> Result<String, String> {
+    if raw.is_empty() || raw.len() > 4096 {
+        return Err("Invalid URL".into());
+    }
+    if raw.starts_with('-') || raw.chars().any(|c| c.is_ascii_control() || c.is_whitespace()) {
+        return Err("Invalid URL".into());
+    }
+    let lower = raw.to_ascii_lowercase();
+    let rest = ["http://", "https://", "mailto:"]
+        .iter()
+        .find_map(|scheme| lower.strip_prefix(scheme));
+    if rest.is_none_or(str::is_empty) {
+        return Err("Unsupported URL scheme".into());
+    }
+    Ok(raw.to_owned())
+}
+
+#[tauri::command]
+async fn open_url(url: String) -> Result<(), String> {
+    let url = validate_external_url(&url)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        let status = Command::new("/usr/bin/open").arg(&url).status();
+        #[cfg(target_os = "linux")]
+        let status = Command::new("xdg-open").arg(&url).status();
+        #[cfg(target_os = "windows")]
+        let status = Command::new("cmd").args(["/C", "start", "", &url]).status();
+        let status = status.map_err(|e| format!("Could not open URL: {e}"))?;
+        if !status.success() {
+            return Err("Could not open URL".into());
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn select_room(state: State<Desktop>, id: String) {
     *state.active.lock().unwrap() = id;
@@ -374,6 +411,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             updates::check_update,
             updates::download_update,
+            open_url,
             inventory,
             workspace,
             agent_action,
@@ -488,5 +526,30 @@ mod tests {
         assert_eq!(tray_status(&snapshot, total(&monitor)).0, "✉ 1");
         monitor.read_channel("two", "review", 10);
         assert_eq!(tray_status(&snapshot, total(&monitor)).0, "! 1");
+    }
+
+    #[test]
+    fn external_url_validation_allows_web_and_mailto_only() {
+        for url in [
+            "https://example.com/a?b=1",
+            "http://localhost:8080",
+            "mailto:test@example.com",
+        ] {
+            assert_eq!(validate_external_url(url).as_deref(), Ok(url));
+        }
+        let too_long = format!("https://example.com/{}", "a".repeat(4096));
+        for bad in [
+            "",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "-a Calculator",
+            "https://example.com/a b",
+            "https://example.com/a\nb",
+            "https://",
+            "mailto:",
+            too_long.as_str(),
+        ] {
+            assert!(validate_external_url(bad).is_err(), "expected error for {bad:?}");
+        }
     }
 }

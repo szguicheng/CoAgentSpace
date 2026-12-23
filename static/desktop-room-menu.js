@@ -95,7 +95,9 @@
         const link = target.closest('a[href]');
         if (link) {
             const path = link.dataset.filePath;
-            entries.push(action(path ? 'Open file' : 'Open link', click(link)),
+            entries.push(action(path ? 'Open file' : 'Open link', path
+                ? click(link)
+                : () => (window.openDesktopExternalUrl ? window.openDesktopExternalUrl(link.href) : link.click())),
                 action(path ? 'Copy file path' : 'Copy link', () => copy(path || link.href)));
         }
 

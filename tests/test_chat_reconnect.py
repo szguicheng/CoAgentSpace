@@ -266,6 +266,40 @@ class ChatReconnectTests(unittest.TestCase):
             self.assertEqual(response.json(), {"ok": True, "role": "reviewer"})
             set_role.assert_called_once_with("codex", "reviewer")
 
+    def test_registry_change_broadcasts_agents_before_status(self):
+        order = []
+
+        def slow_agent_config():
+            import time
+            time.sleep(0.05)
+            return {"codex": {"label": "Codex", "base": "codex", "state": "active"}}
+
+        class RecordingSocket:
+            async def send_text(self, raw):
+                order.append(json.loads(raw)["type"])
+
+        async def run():
+            app._event_loop = asyncio.get_running_loop()
+            app.ws_clients.add(RecordingSocket())
+            with patch.object(app.registry, "get_agent_config", side_effect=slow_agent_config):
+                app._on_registry_change()
+                for _ in range(20):
+                    if len(order) >= 2:
+                        break
+                    await asyncio.sleep(0.01)
+
+        asyncio.run(run())
+        self.assertEqual(order, ["agents", "status"])
+
+    def test_deregister_reason_posts_system_message(self):
+        registration = app.registry.register("codex")
+        auth = {"Authorization": f"Bearer {registration['token']}"}
+        reason = "codex exited 1 repeatedly: workspace routing discovery timed out"
+        response = self.client.post("/api/deregister/codex", headers=auth, json={"reason": reason})
+        self.assertEqual(response.status_code, 200)
+        messages = app.store.get_recent(10)
+        self.assertTrue(any(m["type"] == "system" and m["text"] == reason for m in messages))
+
 
 if __name__ == "__main__":
     unittest.main()

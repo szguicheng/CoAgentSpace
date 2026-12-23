@@ -1,6 +1,19 @@
 // Room-side bridge. This origin can request UI changes, never native process operations.
 (() => {
     const send = data => window.parent.postMessage(data, '*');
+    function parseExternalUrl(rawHref, resolvedHref) {
+        if (!rawHref || rawHref.startsWith('#')) return null;
+        try {
+            const parsed = new URL(resolvedHref);
+            return ['http:', 'https:', 'mailto:'].includes(parsed.protocol) ? parsed.href : null;
+        } catch {
+            return null;
+        }
+    }
+    window.openDesktopExternalUrl = url => {
+        const parsed = parseExternalUrl(url, url);
+        if (parsed) send({type: 'open-url', url: parsed});
+    };
     // The native monitor also sees messages for unopened tabs. Use its counts
     // for the sidebar and acknowledge only a visible timeline at its latest row.
     let lastRead = null;
@@ -81,6 +94,15 @@
             if (e.isTrusted) send({type: 'appearance', value: e.target.value});
         });
         document.addEventListener('pointerdown', () => send({type: 'dismiss'}), true);
+        document.addEventListener('click', e => {
+            if (e.defaultPrevented) return;
+            const link = e.target.closest('a[href]');
+            if (!link || link.dataset.filePath) return;
+            const url = parseExternalUrl(link.getAttribute('href'), link.href);
+            if (!url) return;
+            e.preventDefault();
+            send({type: 'open-url', url});
+        });
         document.addEventListener('keydown', e => {
             if (e.isComposing || document.querySelector('dialog[open]')) return;
             if (e.metaKey && /^[1-9]$/.test(e.key)) {

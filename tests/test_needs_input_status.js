@@ -320,3 +320,99 @@ for (let i = 0; i < 200; i++) {
     assert.ok(Math.abs(Math.hypot(x - tx, y - ty) - 1) < .001);
     assert.ok((x - 75) * (y - ty) - y * (x - tx) > 0);
 }
+
+// buildStatusPills preserves cached online/working state across registry rebuilds.
+{
+    const builtPills = [];
+    const makeEl = () => {
+        const cls = new Set();
+        return {
+            className: '',
+            innerHTML: '',
+            dataset: {},
+            style: { setProperty() {} },
+            classList: {
+                add(...names) { names.forEach(n => cls.add(n)); },
+                remove(...names) { names.forEach(n => cls.delete(n)); },
+                toggle(n, active) { active ? cls.add(n) : cls.delete(n); },
+                contains(n) { return cls.has(n); },
+            },
+            setAttribute() {},
+            addEventListener() {},
+            appendChild() {},
+            querySelector() { return null; },
+        };
+    };
+    const rebuildContext = vm.createContext({
+        globalThis: {
+            _lastAgentStatus: {
+                antigravity: { available: true, busy: true, background_task: 'running build' },
+                codex: { available: false },
+            },
+        },
+        agentConfig: {
+            antigravity: { label: 'Antigravity', base: 'antigravity', state: 'active' },
+            codex: { label: 'Codex', base: 'codex', state: 'active' },
+        },
+        needsInputByAgent: {},
+        colorOverrides: {},
+        isDesktopRoom: () => false,
+        updateAgentPill() {},
+        enableDragScroll() {},
+        document: {
+            getElementById: () => ({
+                innerHTML: '',
+                append(el) { builtPills.push(el); },
+                appendChild(el) { builtPills.push(el); },
+            }),
+            createElement: makeEl,
+        },
+    });
+    vm.runInContext(extract('buildStatusPills', ''), rebuildContext);
+    rebuildContext.buildStatusPills();
+    assert.equal(builtPills[0].classList.contains('working'), true, 'working state survives pill rebuild');
+    assert.equal(builtPills[0].classList.contains('offline'), false);
+    assert.equal(builtPills[0].dataset.backgroundTask, 'running build');
+    assert.equal(builtPills[1].classList.contains('offline'), true);
+}
+
+// recolorMessages updates colors in-place without re-running Markdown for standard agents.
+{
+    let renderCalls = 0;
+    const mentionColors = [];
+    const mentionEl = {
+        textContent: '@codex',
+        style: { setProperty(k, v) { mentionColors.push([k, v]); } },
+    };
+    const msgEl = {
+        dataset: { rawText: '@codex please check' },
+        querySelector(sel) {
+            if (sel === '.msg-sender') return { textContent: 'user', style: { setProperty() {} } };
+            if (sel === '.chat-bubble') return { style: { setProperty() {} } };
+            if (sel === '.avatar') return { style: {} };
+            if (sel === '.msg-text') return {
+                innerHTML: '',
+                querySelectorAll(s) { return s === '.mention' ? [mentionEl] : []; },
+            };
+            return null;
+        },
+    };
+    const recolorContext = vm.createContext({
+        baseColors: { codex: { color: '#10a37f' } },
+        agentConfig: { codex: { label: 'Codex' } },
+        getColor: () => '#10a37f',
+        addCodeCopyButtons() {},
+        window: {
+            markdownMentionColor: name => name === 'codex' ? '#00ffaa' : null,
+            renderMarkdown() { renderCalls++; return ''; },
+            styleMarkdownHashtags: html => html,
+        },
+        document: {
+            querySelectorAll(sel) { return sel === '.message[data-id]' ? [msgEl] : []; },
+        },
+    });
+    vm.runInContext(extract('recolorMessages', ''), recolorContext);
+    recolorContext.recolorMessages();
+    assert.equal(renderCalls, 0, 'standard agents do not trigger Markdown re-render');
+    assert.deepEqual(mentionColors, [['--sender-color', '#00ffaa']]);
+}

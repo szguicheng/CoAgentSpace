@@ -1104,6 +1104,12 @@ async def broadcast_agents():
     ws_clients.difference_update(dead)
 
 
+async def broadcast_agents_and_status():
+    """Send agents config before status so clients never rebuild pills without current status."""
+    await broadcast_agents()
+    await broadcast_status()
+
+
 def _on_registry_change():
     """Called from registry (any thread) when instances register/deregister/claim/rename."""
     # Update router with current agent names (base names + registered instances)
@@ -1115,8 +1121,7 @@ def _on_registry_change():
         router.update_agents(all_names)
     # Broadcast to WebSocket clients
     if _event_loop:
-        asyncio.run_coroutine_threadsafe(broadcast_agents(), _event_loop)
-        asyncio.run_coroutine_threadsafe(broadcast_status(), _event_loop)
+        asyncio.run_coroutine_threadsafe(broadcast_agents_and_status(), _event_loop)
 
 
 # --- WebSocket ---
@@ -2337,6 +2342,7 @@ async def register_agent(request: Request):
             "color": result.get("color", "#888"),
         })
         asyncio.run_coroutine_threadsafe(_broadcast(pending_event), _event_loop)
+    await broadcast_status()
     return JSONResponse(result)
 
 
@@ -2351,6 +2357,14 @@ async def deregister_agent(name: str, request: Request):
         name = auth_inst["name"]
     elif registry and registry.is_agent_family(name):
         return JSONResponse({"error": "authenticated agent session required"}, status_code=403)
+
+    reason = ""
+    try:
+        body = await request.json()
+        if isinstance(body, dict) and isinstance(body.get("reason"), str):
+            reason = " ".join(body["reason"].split())[:240]
+    except Exception:
+        pass
 
     result = registry.deregister(name)
     if result is None:
@@ -2373,6 +2387,9 @@ async def deregister_agent(name: str, request: Request):
                 "new_name": renamed["new"],
             })
             asyncio.run_coroutine_threadsafe(_broadcast(rename_event), _event_loop)
+    if reason:
+        store.add("system", reason, msg_type="system",
+                  channel=_agent_last_channel.get(name, _last_active_channel))
     return JSONResponse({"ok": True})
 
 
