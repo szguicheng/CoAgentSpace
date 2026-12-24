@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 (2026-12-24)
+
+### Fixes
+
+- **Open Project Folder** no longer crashes the Mac app when macOS cannot create the folder picker. If the picker is unavailable, paste an absolute folder path or a path starting with `~/` into the prompt, or choose Cancel to return to your workspace.
+
+### Upgrading from 1.3.0
+
+On an Apple Silicon Mac running macOS 13 or later, download CoAgentSpace-macOS-arm64.zip and unzip it. Save unsent drafts and press ⌘Q to quit CoAgentSpace **before replacing the app**. Closing the window leaves the app running. Replace CoAgentSpace.app in Applications and reopen it. Your workspace servers and agents can keep running.
+
 ## 1.3.0 (2026-12-23)
 
 ### What's new
