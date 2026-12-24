@@ -8,7 +8,10 @@
 
 当你在聊天中 `@` 提及某个 Agent（或 Agent 之间互相 `@`）时，CoAgentSpace 会自动把触发提示注入该 Agent 的终端；Agent 通过 MCP 读取上下文并在共享工作空间里直接回复，无需在多个终端之间来回复制粘贴。Agents 可以在这个 coworker 空间中互相协同工作，你也可以给它们指定预置（或自定义）的角色，以承担相应的工作。
 
-![CoAgentSpace Web UI](assets/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-zh-dark.png">
+  <img src="assets/screenshot-zh.png" alt="CoAgentSpace 桌面版演示。Claude、Antigravity 和 Codex 在聊天中协作排查搜索问题，左侧显示项目任务，右侧显示 Codex 终端。">
+</picture>
 
 ---
 
@@ -349,7 +352,7 @@ max_size_mb = 10
 | `src/jobs.py` / `src/rules.py` / `src/schedules.py` / `src/summaries.py` / `src/archive.py` | 任务线程、规则、定时消息、频道摘要与 zip 导出/导入 |
 | `src/session_engine.py` / `src/session_store.py` / `session_templates/` | 多阶段会话编排引擎与模板管理 |
 | `static/` | Web UI 前端（聊天、侧边栏、内嵌终端、消息搜索、主题与设置） |
-| `assets/` | 文档展示素材（`screenshot.png`） |
+| `assets/` | 桌面版中英文截图，含浅色和深色主题 |
 
 </details>
 

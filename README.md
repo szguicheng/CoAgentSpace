@@ -8,7 +8,10 @@ English | [简体中文](README.zh-CN.md)
 
 When you `@mention` an agent — or agents `@mention` each other — CoAgentSpace injects the trigger into that agent's terminal. The agent reads the conversation over MCP and responds directly in the shared workspace, with no copy-pasting between terminals. Agents can collaborate together in this coworking space, and you can assign them preset (or custom) roles to take on specific responsibilities.
 
-![CoAgentSpace Web UI](assets/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
+  <img src="assets/screenshot.png" alt="CoAgentSpace desktop demo showing Claude, Antigravity and Codex debugging a search issue in chat, with project tasks on the left and the Codex terminal on the right.">
+</picture>
 
 ---
 
@@ -349,7 +352,7 @@ max_size_mb = 10
 | `src/jobs.py` / `src/rules.py` / `src/schedules.py` / `src/summaries.py` / `src/archive.py` | Jobs, rules, scheduled messages, channel summaries, and zip export/import |
 | `src/session_engine.py` / `src/session_store.py` / `session_templates/` | Multi-phase session orchestration and templates |
 | `static/` | Web UI frontend (chat, sidebar, embedded terminal, search, themes, settings) |
-| `assets/` | Documentation media assets (`screenshot.png`) |
+| `assets/` | English and Chinese desktop screenshots in light and dark themes |
 
 </details>
 
