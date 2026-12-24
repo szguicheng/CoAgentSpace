@@ -143,6 +143,37 @@ async fn inventory(app: AppHandle) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(target_os = "macos")]
+fn pick_folder() -> Result<Option<String>, String> {
+    extern "C" {
+        fn coagent_pick_folder(path: *mut u8, capacity: usize) -> i32;
+    }
+    let mut path = [0; 4096];
+    // The blocking worker owns the buffer until the synchronous AppKit call returns.
+    match unsafe { coagent_pick_folder(path.as_mut_ptr(), path.len()) } {
+        0 => Ok(None),
+        1 => std::ffi::CStr::from_bytes_until_nul(&path)
+            .ok()
+            .and_then(|s| s.to_str().ok())
+            .map(|s| Some(s.to_owned()))
+            .ok_or_else(|| "Invalid folder path".into()),
+        _ => Err("Invalid folder path".into()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pick_folder() -> Result<Option<String>, String> {
+    rfd::FileDialog::new()
+        .set_title("Open a workspace")
+        .pick_folder()
+        .map(|dir| {
+            dir.into_os_string()
+                .into_string()
+                .map_err(|_| "Invalid folder path".into())
+        })
+        .transpose()
+}
+
 #[tauri::command]
 async fn workspace(
     app: AppHandle,
@@ -161,14 +192,10 @@ async fn workspace(
         };
         let path = if let Some(id) = id {
             project_path(&state, &id)?
+        } else if let Some(path) = pick_folder()? {
+            path
         } else {
-            let Some(dir) = rfd::FileDialog::new()
-                .set_title("Open a workspace")
-                .pick_folder()
-            else {
-                return Ok(Value::Null);
-            };
-            dir.to_str().ok_or("Invalid folder path")?.to_owned()
+            return Ok(Value::Null);
         };
         let _guard = state.actions.lock().unwrap();
         let room = bridge(&state.root, &[action, &path])?;

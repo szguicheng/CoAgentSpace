@@ -23,6 +23,11 @@ if source.parent.name == "Resources":
             assert os.fsencode(Path.home()) not in file.read_bytes(), f"Build home in {file.name}"
 with tempfile.TemporaryDirectory(prefix="cas-smoke-",dir="/tmp") as tmp:
     sandbox = Path(tmp).resolve()
+    picker = sandbox / "picker-test"
+    subprocess.run(["clang", "-fobjc-arc", "-framework", "AppKit", root / "desktop/src/folder.m",
+                    root / "desktop/smoke-picker.m", "-o", picker], check=True)
+    subprocess.run([picker], check=True, timeout=10)
+    print("folder picker service failure + cancel and path entry OK", flush=True)
     runtime = sandbox / "engine"
     project = sandbox / "Sample Project"
     project.mkdir()

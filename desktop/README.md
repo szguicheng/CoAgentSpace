@@ -5,6 +5,7 @@ The Tauri 2 desktop client uses a Rust workspace manager, a local Python room se
 ## Using the app
 
 - Open **CoAgentSpace.app**. Choose an existing workspace in the top left or use the folder button to open a project. The first visit starts its local service without launching any agents.
+- If macOS cannot show the folder picker, paste the folder path into the prompt or cancel. Quit with ⌘Q and reopen the app to retry the native picker. Closing the window keeps the process running.
 - **New agent** lists providers from the shared configuration. Install and authenticate each desired CLI separately. In Finder launches the app searches the standard Homebrew paths, `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `~/.volta/bin`, `~/bin`, and the inherited PATH. An API agent needs its configured credentials in the app process environment.
 - **Agents** offers terminal access, restart and stop for an individual instance. Restart and stop require confirmation. CLI instances use the existing interactive tmux viewer. API-backed instances have no terminal.
 - Click the terminal to focus it. Scroll over a live TUI to send wheel events when it requests SGR mouse reporting. Hold Shift to use local scrollback. Use ⌘←/→ for Ctrl+A/E, ⌘Backspace for Ctrl+U, and Shift+Enter for Ctrl+J. The CLI determines what each key does. Press Ctrl+C twice to interrupt.
@@ -28,6 +29,8 @@ The Tauri 2 desktop client uses a Rust workspace manager, a local Python room se
 When `~/.local/bin/coagent` resolves to a compatible source checkout with a desktop bridge and virtual environment, the app shares that checkout and its `data/projects` with the CLI. Otherwise the release uses its packaged engine and `~/.local/share/coagentspace/projects`. The app never copies an existing room's private data into the bundle. The CLI provider programs and accounts are external.
 
 ## Local builds
+
+Quit any copy running from the output directory before rebuilding or replacing its app bundle. Moving a running bundle to another volume can break the macOS folder picker for that process.
 
 Use a Mac with Xcode developer tools and Rust. A development build needs the repository Python environment and tmux. The Apple Silicon release build needs CMake, pkg-config, uv and a uv-managed arm64 CPython 3.13. It builds tmux from checksum-verified source for macOS 13. Run from the repository root.
 
