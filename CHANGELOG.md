@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3.0 (2026-12-23)
+
+### What's new
+
+- **Skills and MCP in chat.** Select one Codex, Antigravity, or Claude Code recipient and type `/`. Search by name or filter by Skills, MCP, or Room. Choosing a skill or MCP server fills in a draft. Add your task and send it when you're ready. The menu reads local configuration and doesn't check whether each server is online.
+- **Restart a workspace server.** Right-click a workspace tab and choose Restart workspace server… to reload just that workspace. Agents keep running. Save unsent drafts in that tab before confirming.
+- **Remaining quota.** Desktop agent buttons show five-hour and weekly percentages when the CLI reports them.
+
+### Fixes
+
+- Sending a message while reading older history brings you back to the latest messages.
+- External links in the desktop app open in your default browser.
+- Starting an agent keeps other agent statuses visible and lets you continue switching workspaces.
+- Repeated CLI startup failures now show the exit status and a short error in chat.
+- Antigravity submits mention prompts more reliably when file completion is active. Handoff instructions reserve mentions for agents that need to act or answer.
+
+### Upgrading from 1.2.0
+
+On an Apple Silicon Mac running macOS 13 or later, choose Check for Updates… in the menu bar or download CoAgentSpace-macOS-arm64.zip. Save your drafts, quit the app, unzip the download, replace CoAgentSpace.app in Applications, and reopen it.
+
+If you use a linked CLI checkout, update it too. Restart existing workspace servers from the tab menu to load the new chat features. Restart agents after their current tasks finish to pick up the launcher and prompt fixes.
+
 ## 1.2.0 (2026-12-21)
 
 ### What's new
