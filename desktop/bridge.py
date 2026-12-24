@@ -409,24 +409,31 @@ def _registered_target(meta: dict, agent: str) -> str:
 
 def _dispatch(argv: list[str]) -> dict:
     if not argv:
-        raise BridgeError("Usage: bridge.py list | open <dir> | start|restart|stop <dir> <agent>")
+        raise BridgeError("Usage: bridge.py list | open|restart-server <dir> | start|restart|stop <dir> <agent>")
     action = argv[0]
     if action == "list":
         if len(argv) != 1:
             raise BridgeError("Usage: bridge.py list")
         return {"projects": _list_projects(), "providers": _provider_rows()}
-    if action == "open":
+    if action in {"open", "restart-server"}:
         if len(argv) != 2:
-            raise BridgeError("Usage: bridge.py open <dir>")
+            raise BridgeError(f"Usage: bridge.py {action} <dir>")
         project_dir = _project_dir(argv[1])
-        _meta_for_path(project_dir)
-        _run_coagent(project_dir, ["up", "--no-open"], "open")
+        meta = _meta_for_path(project_dir)
+        if action == "restart-server":
+            if not _owned_server(meta):
+                raise BridgeError("Could not verify the running workspace server.")
+            _run_coagent(project_dir, ["restart", "server"], action)
+        else:
+            _run_coagent(project_dir, ["up", "--no-open"], action)
         meta_path = _projects_root() / coagent._project_id(project_dir)[0] / "meta.json"
         meta = _trusted_meta(meta_path)
         if meta is None:
             raise BridgeError("CoAgentSpace did not create trusted project metadata.")
         row = _project_row(meta)
-        return {key: row[key] for key in ("id", "title", "path", "port", "running", "agents")}
+        if action == "restart-server" and not row["running"]:
+            raise BridgeError("Workspace server did not restart.")
+        return row
     if action in {"start", "restart", "stop"}:
         if len(argv) != 3:
             raise BridgeError(f"Usage: bridge.py {action} <dir> <agent>")

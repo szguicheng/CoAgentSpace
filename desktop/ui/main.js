@@ -51,6 +51,7 @@ let chatWidth = localStorage.getItem('chat-width') || '1440';
 let current = '';
 let snapshot = { projects: [], providers: [] };
 let busy = false;
+let restartingId = '';
 let alertsBusy = false;
 let toastTimer;
 
@@ -102,7 +103,8 @@ function tabActivity(project) {
 }
 
 function visibleProjects() {
-    return orderedProjects().filter(p => p.id === current || (p.running && !closedTabs.has(p.id)));
+    return orderedProjects().filter(p => p.id === current ||
+        ((p.running || p.id === restartingId) && !closedTabs.has(p.id)));
 }
 
 function moveTab(id, target) {
@@ -366,6 +368,8 @@ window.bindDesktopMenu(event => {
         };
         return [
             mark, null,
+            {label:'Restart workspace server…', disabled:busy || !room(id)?.running, run:()=>restartWorkspace(id)},
+            null,
             {label:'Move tab left', key:'⌥←', disabled:index <= 0, run:()=>move(-1)},
             {label:'Move tab right', key:'⌥→', disabled:index === tabs.length-1, run:()=>move(1)},
             {label:'Copy workspace path', async run() {
@@ -517,7 +521,7 @@ function render(data) {
         $('empty').hidden = false;
         $('empty').querySelector('p').textContent = data.projects.length ? 'Choose a workspace or open a folder.' : 'Open a project folder to start a workspace.';
         $('choose').textContent = data.projects.length ? 'Choose workspace…' : 'Open folder…';
-    } else if (!selected.running) {
+    } else if (!selected.running && current !== restartingId) {
         $('empty').hidden = false;
         $('empty').querySelector('p').textContent = 'The workspace service has stopped.';
         $('choose').textContent = 'Reopen workspace';
@@ -532,6 +536,11 @@ function render(data) {
         }
     }
     if (document.querySelector('.panel:not([hidden])')) drawLists();
+}
+
+function roomUrl(project) {
+    return 'http://127.0.0.1:' + Number(project.port) + '/?desktop=1&appearance=' + preference +
+        '&chatWidth=' + encodeURIComponent(chatWidth);
 }
 
 function activate(project) {
@@ -550,14 +559,14 @@ function activate(project) {
         if (id !== current) hideFrame(frame);
     }
     let frame = frames.get(current);
-    const origin = 'http://127.0.0.1:' + Number(project.port);
-    if (!frame || new URL(frame.src).origin !== origin) {
+    const url = roomUrl(project);
+    if (!frame || new URL(frame.src).origin !== new URL(url).origin) {
         frame?.remove();
         frame = make('iframe','room');
         frame.title = project.title;
         frame.setAttribute('allow', 'clipboard-write; microphone');
         frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups');
-        frame.src = origin + '/?desktop=1&appearance=' + preference + '&chatWidth=' + encodeURIComponent(chatWidth);
+        frame.src = url;
         frame.onload = () => post(frame,{type:'theme',value:preference});
         frames.set(current,frame);
         $('stage').append(frame);
@@ -592,6 +601,39 @@ function openWorkspace(id) {
         snapshot = await invoke('inventory');
         activate(project);
     }, operationError(id ? 'workspace' : 'folder', title), {label:'Open folder…', run:()=>openWorkspace(null)});
+}
+
+function restartWorkspace(id) {
+    const project = room(id);
+    if (busy || !project?.running) return;
+    const dialog = $('confirm-agent');
+    dialog.querySelector('p').textContent = `Restart the workspace server for “${project.title}”?`;
+    dialog.querySelector('button.primary').textContent = 'Restart';
+    const note = $('restart-note');
+    note.hidden = false;
+    dialog.setAttribute('aria-describedby', note.id);
+    dialog.returnValue = '';
+    dialog.onclose = () => {
+        note.hidden = true;
+        dialog.removeAttribute('aria-describedby');
+        if (dialog.returnValue !== 'confirm') return;
+        return perform(`Restarting ${project.title}…`, async () => {
+            restartingId = id;
+            const frame = frames.get(id);
+            if (frame) frame.inert = true;
+            try {
+                const updated = await invoke('workspace', {id, restart:true});
+                Object.assign(room(id), updated);
+                // A restart rotates the room token even if the port stays the same.
+                const target = frames.get(id);
+                if (target) target.src = roomUrl(updated);
+            } finally {
+                if (frame) frame.inert = false;
+                restartingId = '';
+            }
+        }, `Couldn’t restart ${project.title}. Check the workspace server log and try again.`);
+    };
+    dialog.showModal();
 }
 
 function runAgent(action,agent) {

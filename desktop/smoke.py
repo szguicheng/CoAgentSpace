@@ -86,6 +86,14 @@ with tempfile.TemporaryDirectory(prefix="cas-smoke-",dir="/tmp") as tmp:
                     break
             else:raise AssertionError('missing terminal echo')
         print('terminal input + resize 83x37 OK',flush=True)
+        pane = [str(script), 'list-panes', '-a', '-F', '#{pane_pid}']
+        original_pid = subprocess.check_output(pane, env=env)
+        restarted = bridge("restart-server",project)
+        assert restarted["running"] and restarted["port"] == room["port"]
+        assert token not in urllib.request.urlopen(base+'/').read().decode()
+        wait_for(["demo"])
+        assert subprocess.check_output(pane, env=env) == original_pid
+        print('server restarted with a new token and the same agent process',flush=True)
         bridge("start",project,"demo")
         wait_for(["demo-1","demo-2"])
         bridge("restart",project,"demo-2")

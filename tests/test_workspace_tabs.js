@@ -6,7 +6,7 @@ const source = fs.readFileSync('desktop/ui/main.js', 'utf8');
 const storage = new Map();
 const context = vm.createContext({
     snapshot: { projects: ['a', 'closed', 'b', 'c'].map(id => ({ id, running: true })) },
-    current: 'b', closedTabs: new Set(['closed']), tabOrder: [],
+    current: 'b', restartingId: '', closedTabs: new Set(['closed']), tabOrder: [],
     localStorage: { setItem: (key, value) => storage.set(key, value) },
     renderTabs() {},
 });
@@ -96,3 +96,37 @@ assert.deepEqual(opened, [
     ['open_url', 'http://127.0.0.1:8080/'],
     ['open_url', 'mailto:test@example.com'],
 ], 'only visible frame http/https/mailto links open natively');
+
+require('node:test')('workspace restart targets the clicked tab and reloads it even on the same port', async () => {
+    const dialog = { querySelector: () => ({}), showModal() {}, setAttribute() {}, removeAttribute() {} };
+    const calls = [];
+    const target = context.snapshot.projects.find(p => p.id === 'a');
+    Object.assign(target, { title: 'A', port: 18300 });
+    const src = 'http://127.0.0.1:18300/?desktop=1&appearance=system&chatWidth=1440';
+    let loads = 0;
+    frames.set('a', { hidden: true, set src(value) { assert.equal(value, src); loads++; } });
+    Object.assign(context, {
+        $: id => id === 'confirm-agent' ? dialog : {}, busy: false, preference: 'system', chatWidth: '1440',
+        perform: (_, run) => run(),
+        invoke: async (command, args) => {
+            calls.push([command, args.id, args.restart]);
+            target.running = false;
+            assert.ok(order().includes('a'));
+            return { ...target, running: true };
+        },
+    });
+    for (const name of ['room', 'roomUrl', 'restartWorkspace']) {
+        vm.runInContext(source.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'))[0], context);
+    }
+    context.restartWorkspace('a');
+    dialog.onclose();
+    assert.equal(calls.length, 0);
+    context.restartWorkspace('a');
+    dialog.returnValue = 'confirm';
+    await dialog.onclose();
+    assert.deepEqual(calls, [['workspace', 'a', true]]);
+    assert.equal(loads, 1);
+    assert.equal(context.current, 'b');
+    assert.equal(frames.get('a').hidden, true);
+    assert.equal(frames.get('b').src, 'http://localhost/b');
+});

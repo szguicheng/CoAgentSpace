@@ -14,6 +14,8 @@
 dialog{margin:auto;padding:22px;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-panel);background:var(--surface);color:var(--text)}
 dialog::backdrop{background:rgba(25,22,18,.25)}
 dialog > p{font-weight:600;font-size:15px;margin-bottom:16px}
+#confirm-agent{max-width:min(420px,85vw);overflow-wrap:anywhere}
+#restart-note{font-size:13px;color:var(--text-dim);line-height:1.45;margin:-6px 0 18px}
 dialog form{text-align:right}
 dialog button{padding:8px 14px;border-radius:8px}
 #toolbar svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -46,6 +48,7 @@ dialog button{padding:8px 14px;border-radius:8px}
 <div id="toast" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" hidden></div>
 <dialog id="confirm-agent" aria-labelledby="confirm-description">
   <p id="confirm-description"></p>
+  <div id="restart-note" hidden>Agents keep running. This tab will reload and discard unsent drafts. Save anything you need before restarting.</div>
   <form method="dialog"><button value="cancel" autofocus>Cancel</button><button class="primary" value="confirm">Confirm</button></form>
 </dialog>
 <dialog id="update" aria-labelledby="update-title" aria-describedby="update-version">

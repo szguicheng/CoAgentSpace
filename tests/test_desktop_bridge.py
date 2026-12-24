@@ -108,6 +108,18 @@ class DesktopBridgeTests(unittest.TestCase):
                 self.assertEqual(read("5h 95% weekly"), {"5h": 95, "weekly": 59})
                 self.assertEqual(read("5h 40% weekly"), {"5h": 40})
 
+    def test_restart_server_requires_ownership_and_only_restarts_the_server(self):
+        self._save_project()
+        args = ["restart-server", str(self.project)]
+        with mock.patch.object(bridge, "_run_coagent") as run:
+            with self.assertRaises(bridge.BridgeError):
+                bridge._dispatch(args)
+            run.assert_not_called()
+            with mock.patch.object(bridge, "_owned_server", return_value=True), \
+                    mock.patch.object(bridge, "_read_status", return_value={}):
+                self.assertTrue(bridge._dispatch(args)["running"])
+            run.assert_called_once_with(self.project.resolve(), ["restart", "server"], "restart-server")
+
     def test_restart_after_crash_keeps_other_agent_restartable(self):
         meta = self._save_project()
         registry = RuntimeRegistry(meta["data_dir"])

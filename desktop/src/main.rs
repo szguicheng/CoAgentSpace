@@ -144,9 +144,21 @@ async fn inventory(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn workspace(app: AppHandle, id: Option<String>) -> Result<Value, String> {
+async fn workspace(
+    app: AppHandle,
+    id: Option<String>,
+    restart: Option<bool>,
+) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Desktop>();
+        let action = if restart == Some(true) {
+            if id.is_none() {
+                return Err("Select a workspace to restart.".into());
+            }
+            "restart-server"
+        } else {
+            "open"
+        };
         let path = if let Some(id) = id {
             project_path(&state, &id)?
         } else {
@@ -159,7 +171,7 @@ async fn workspace(app: AppHandle, id: Option<String>) -> Result<Value, String> 
             dir.to_str().ok_or("Invalid folder path")?.to_owned()
         };
         let _guard = state.actions.lock().unwrap();
-        let room = bridge(&state.root, &["open", &path])?;
+        let room = bridge(&state.root, &[action, &path])?;
         scan(&state)?;
         Ok(room)
     })
@@ -192,7 +204,11 @@ fn validate_external_url(raw: &str) -> Result<String, String> {
     if raw.is_empty() || raw.len() > 4096 {
         return Err("Invalid URL".into());
     }
-    if raw.starts_with('-') || raw.chars().any(|c| c.is_ascii_control() || c.is_whitespace()) {
+    if raw.starts_with('-')
+        || raw
+            .chars()
+            .any(|c| c.is_ascii_control() || c.is_whitespace())
+    {
         return Err("Invalid URL".into());
     }
     let lower = raw.to_ascii_lowercase();
@@ -549,7 +565,10 @@ mod tests {
             "mailto:",
             too_long.as_str(),
         ] {
-            assert!(validate_external_url(bad).is_err(), "expected error for {bad:?}");
+            assert!(
+                validate_external_url(bad).is_err(),
+                "expected error for {bad:?}"
+            );
         }
     }
 }
