@@ -667,6 +667,7 @@ def _start_server(meta: dict) -> bool:
         proc = subprocess.Popen(
             cmd,
             cwd=str(COAGENTSPACE_ROOT),
+            env={**os.environ, "COAGENTSPACE_CWD": meta["project_dir"]},
             stdin=subprocess.DEVNULL,
             stdout=lf,
             stderr=subprocess.STDOUT,

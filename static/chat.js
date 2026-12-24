@@ -3042,52 +3042,138 @@ let mentionMenuIndex = 0;
 let mentionMenuVisible = false;
 let mentionMenuStart = -1;  // cursor position of the '@'
 
+let slashCatalog = null;
+let slashMatches = [];
+
+function closeSlashMenu() {
+    document.getElementById('slash-menu').classList.add('hidden');
+    slashMenuVisible = false;
+    slashCatalog = null;
+    slashMatches = [];
+}
+
+function refreshSlashMenu() {
+    const text = document.getElementById('input').value;
+    if (slashMenuVisible || /^(?:@[\w-]+\s+)?\//.test(text)) updateSlashMenu(text);
+}
+
+async function loadSlashCatalog(catalog) {
+    try {
+        const response = await fetch(`/api/agent/${encodeURIComponent(catalog.name)}/capabilities`, {
+            headers: { 'X-Session-Token': SESSION_TOKEN },
+        });
+        if (!response.ok) throw new Error();
+        catalog.items = await response.json();
+    } catch {
+        catalog.items = [];
+        catalog.error = 'Could not load skills and MCP servers';
+    }
+    // The user may have changed recipients, closed the menu or sent the draft.
+    if (slashCatalog === catalog) refreshSlashMenu();
+}
+
 function updateSlashMenu(text) {
     const menu = document.getElementById('slash-menu');
-    if (!text.startsWith('/') || text.includes(' ') && !text.startsWith('/poetry')) {
-        menu.classList.add('hidden');
-        slashMenuVisible = false;
-        return;
+    const match = text.match(/^(@([\w-]+)\s+)?\/(\S*|poetry [^\n]*)$/);
+    if (!match) return closeSlashMenu();
+
+    const recipients = new Set(activeMentions);
+    if (match[2]) recipients.add(match[2].toLowerCase());
+    const name = recipients.size === 1 ? [...recipients][0] : null;
+    const agent = name && agentConfig[name];
+    const query = match[3].toLowerCase();
+    const commands = match[1] ? [] : SLASH_COMMANDS.filter(c => !c.hidden && c.cmd.startsWith('/' + query));
+    if (agent && agent.state !== 'pending' && ['codex', 'claude', 'antigravity'].includes(agent.base)) {
+        if (slashCatalog?.name !== name) {
+            slashCatalog = { name, filter: 'All' };
+            loadSlashCatalog(slashCatalog);
+        }
+    } else {
+        slashCatalog = null;
     }
 
-    const query = text.toLowerCase();
-    const matches = SLASH_COMMANDS.filter(c => !c.hidden && c.cmd.startsWith(query));
+    const catalog = slashCatalog;
+    const filter = catalog?.filter || 'All';
+    const items = (catalog?.items || []).filter(item =>
+        item.name.toLowerCase().includes(query) || item.kind.toLowerCase() === query);
+    const room = filter === 'Room' || filter === 'All' ? commands : [];
+    // Exact room commands keep their existing Enter behavior, even on a name collision.
+    if (room.length === 1 && room[0].cmd === '/' + query) return closeSlashMenu();
+    slashMatches = catalog && !catalog.items ? [] :
+        [...items.filter(item => filter === 'All' || item.kind === filter), ...room];
+    if (!slashMatches.length && !catalog) return closeSlashMenu();
 
-    if (matches.length === 0 || (matches.length === 1 && matches[0].cmd === query)) {
-        menu.classList.add('hidden');
-        slashMenuVisible = false;
-        return;
+    menu.replaceChildren();
+    menu.scrollTop = 0;
+    slashMenuIndex = 0;
+    if (catalog) {
+        const bar = document.createElement('div');
+        bar.className = 'slash-filters';
+        const label = document.createElement('strong');
+        label.textContent = agent.label || name;
+        bar.append(label);
+        for (const kind of match[1] ? ['All', 'Skill', 'MCP'] : ['All', 'Skill', 'MCP', 'Room']) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = kind === 'Skill' ? 'Skills' : kind;
+            button.setAttribute('aria-pressed', String(kind === filter));
+            button.onmousedown = e => e.preventDefault();
+            button.onclick = () => {
+                catalog.filter = kind;
+                refreshSlashMenu();
+                focusComposerInput();
+            };
+            bar.append(button);
+        }
+        menu.append(bar);
+        if (!catalog.items || catalog.error || !slashMatches.length) {
+            const hint = document.createElement('div');
+            hint.className = 'slash-empty';
+            hint.textContent = catalog.error || (!catalog.items ? 'Loading skills and MCP servers…' : 'No matches');
+            menu.append(hint);
+        }
     }
-
-    menu.innerHTML = '';
-    slashMenuIndex = Math.min(slashMenuIndex, matches.length - 1);
-
-    matches.forEach((item, i) => {
-        const row = document.createElement('div');
-        row.className = 'slash-item' + (i === slashMenuIndex ? ' active' : '');
-        row.innerHTML = `<span class="slash-cmd">${escapeHtml(item.cmd)}</span><span class="slash-desc">${escapeHtml(item.desc)}</span>`;
-        row.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            selectSlashCommand(item.cmd);
-        });
-        row.addEventListener('mouseenter', () => {
+    slashMatches.forEach((item, i) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'slash-item' + (i === 0 ? ' active' : '');
+        const desc = item.desc || (item.kind === 'MCP' ? 'MCP server' : '');
+        row.title = desc;
+        if (catalog) {
+            const tag = document.createElement('span');
+            tag.className = 'slash-kind';
+            tag.textContent = item.kind || 'Room';
+            row.append(tag);
+        }
+        row.insertAdjacentHTML('beforeend', `<span class="slash-cmd">${escapeHtml(item.cmd || item.name)}</span><span class="slash-desc">${escapeHtml(desc)}</span>`);
+        row.onmousedown = e => e.preventDefault();
+        row.onclick = () => selectSlashCommand(item);
+        row.onmousemove = () => {
+            if (slashMenuIndex === i) return;
+            menu.querySelector('.slash-item.active')?.classList.remove('active');
             slashMenuIndex = i;
-            menu.querySelectorAll('.slash-item').forEach((el, j) => el.classList.toggle('active', j === i));
-        });
-        menu.appendChild(row);
+            row.classList.add('active');
+        };
+        menu.append(row);
     });
-
     menu.classList.remove('hidden');
     slashMenuVisible = true;
 }
 
-function selectSlashCommand(cmd) {
+function selectSlashCommand(item) {
     const input = document.getElementById('input');
-    input.value = cmd;
+    if (item.kind) {
+        const prefix = input.value.slice(0, input.value.indexOf('/'));
+        const skillPrefix = agentConfig[slashCatalog.name].base === 'codex' ? '$' : '';
+        const ref = item.kind === 'MCP' ? 'MCP server `' + item.name + '`' : 'skill `' + skillPrefix + item.name + '`';
+        input.value = prefix + 'Use ' + ref + ' — ';
+    } else {
+        input.value = item.cmd;
+    }
+    closeSlashMenu();
     syncInputHeight(input);
+    updateSendButton();
     input.focus();
-    document.getElementById('slash-menu').classList.add('hidden');
-    slashMenuVisible = false;
 }
 
 // --- Mention autocomplete ---
@@ -3276,28 +3362,29 @@ function setupInput() {
         if (slashMenuVisible) {
             const menu = document.getElementById('slash-menu');
             const items = menu.querySelectorAll('.slash-item');
-            if (e.key === 'ArrowUp') {
+            if (items.length && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                 e.preventDefault();
-                slashMenuIndex = (slashMenuIndex - 1 + items.length) % items.length;
+                const step = e.key === 'ArrowUp' ? -1 : 1;
+                slashMenuIndex = (slashMenuIndex + step + items.length) % items.length;
                 items.forEach((el, i) => el.classList.toggle('active', i === slashMenuIndex));
-                return;
-            }
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                slashMenuIndex = (slashMenuIndex + 1) % items.length;
-                items.forEach((el, i) => el.classList.toggle('active', i === slashMenuIndex));
+                items[slashMenuIndex].scrollIntoView({ block: 'nearest' });
                 return;
             }
             if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
-                e.preventDefault();
-                const active = items[slashMenuIndex];
-                if (active) selectSlashCommand(active.querySelector('.slash-cmd').textContent);
-                if (e.key === 'Enter') sendMessage();
-                return;
+                if (slashCatalog && !slashCatalog.items) {
+                    e.preventDefault();
+                    return;
+                }
+                const active = slashMatches[slashMenuIndex];
+                if (active) {
+                    e.preventDefault();
+                    selectSlashCommand(active);
+                    if (e.key === 'Enter' && !active.kind) sendMessage();
+                    return;
+                }
             }
             if (e.key === 'Escape') {
-                menu.classList.add('hidden');
-                slashMenuVisible = false;
+                closeSlashMenu();
                 return;
             }
         }
@@ -3415,6 +3502,7 @@ function sendMessage() {
         return;
     }
 
+    if (slashMenuVisible) closeSlashMenu();
     input.value = '';
     syncInputHeight(input);
     clearAttachments();
@@ -3750,6 +3838,7 @@ function startReply(msgId, event) {
             }
             refreshMentionToggle(btn);
         }
+        refreshSlashMenu();
     }
 
     document.getElementById('input').focus();
@@ -4183,6 +4272,7 @@ window._onChannelSwitchMentions = function(oldChannel, newChannel) {
     for (const btn of document.querySelectorAll('.mention-toggle')) {
         refreshMentionToggle(btn);
     }
+    refreshSlashMenu();
     if (typeof updateSchedulePopoverState === 'function') updateSchedulePopoverState();
 };
 
@@ -4212,11 +4302,13 @@ function buildMentionToggles() {
                 activeMentions.add(name);
             }
             refreshMentionToggle(btn);
+            refreshSlashMenu();
             updateSchedulePopoverState();
         };
         container.appendChild(btn);
     }
     enableDragScroll(container);
+    refreshSlashMenu();
 }
 
 // --- Voice typing ---

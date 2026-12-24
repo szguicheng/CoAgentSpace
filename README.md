@@ -155,6 +155,7 @@ You type "@claude what's the status on the renderer?"
 - **Quote and comment** — Select text and click **Quote** above it, or use **Quote** beside a message for the whole text. Write a comment in the pop-up and click **Add to draft** (⌘/Ctrl + Enter). Repeat for other passages, then click **Send** with or without a final prompt.
 - **Search & Everyday Polish**: Message search, `@mention` autocomplete and recipient toggles, reply threading, GFM markdown with code copy buttons, clickable local file paths (Finder / Explorer / file manager), multi-select message deletion, paste/drag-and-drop image sharing, Chrome/Edge voice typing, per-agent notification sounds, unread badges, and high-contrast mode.
 - **Project History Export / Import**: Export messages, jobs, rules, and summaries as a portable `.zip` archive under **Settings → Project History**, and merge-import idempotently on another machine without triggering agents.
+- **Skills and MCP** — Select one Codex, Antigravity or Claude Code recipient and type `/`. Filter by name or choose **Skills** or **MCP**. Click a result or press Tab or Enter to insert a request, then add your task and send. The list comes from local skill metadata and MCP server configuration. The agent decides how to carry out the request in chat.
 - **Slash Commands**: Type `/` for autocomplete:
   - Utility: `/summary @agent`, `/continue`, `/clear`
   - Fun: `/hatmaking` (SVG avatar hats), `/artchallenge`, `/roastreview`, `/poetry haiku|limerick|sonnet`

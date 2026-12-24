@@ -26,7 +26,8 @@ from schedules import ScheduleStore, parse_schedule_spec
 from router import Router
 from agents import AgentTrigger
 from trigger_queue import mention_prompt
-from config_loader import agent_tmux_names, tmux_room_prefix
+from config_loader import ROOT, agent_tmux_names, get_env_override, tmux_room_prefix
+from capabilities import agent_capabilities
 from registry import RuntimeRegistry
 from retry_watchdog import RetryWatchdog
 from session_store import SessionStore, validate_session_template
@@ -309,7 +310,6 @@ def configure(cfg: dict, session_token: str = ""):
                           on_error_clear=_schedule_status_broadcast)
 
     # Sessions
-    ROOT = Path(__file__).resolve().parent.parent
     session_store = SessionStore(
         str(Path(data_dir) / "session_runs.json"),
         templates_dir=str(ROOT / "session_templates"),
@@ -1981,6 +1981,17 @@ async def trigger_agent_silent(request: Request):
         if agents.is_available(target):
             await agents.trigger(target, message=message, channel=channel, prompt=custom_prompt)
     return {"ok": True, "triggered": targets}
+
+
+@app.get("/api/agent/{agent_name}/capabilities")
+async def get_agent_capabilities(agent_name: str):
+    instance = registry.get_instance(agent_name) if registry else None
+    if not instance or instance["state"] != "active":
+        return JSONResponse({"error": "agent is not active"}, status_code=404)
+    base = instance["base"]
+    cwd = get_env_override("CWD") or registry.get_base_config(base).get("cwd", ".")
+    items = await asyncio.to_thread(agent_capabilities, base, ROOT / Path(cwd).expanduser())
+    return JSONResponse(items, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/agent/{agent_name}/model")

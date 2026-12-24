@@ -49,7 +49,7 @@ const jumps = [];
 const draft = { value: '', focus() {} };
 Object.assign(context, {
     quotedSelections: [...notes], pendingAttachments: [], uploadsInFlight: 0, activeMentions: new Set(['codex']),
-    username: 'user', activeChannel: 'general', replyingTo: { id: 3 },
+    username: 'user', activeChannel: 'general', replyingTo: { id: 3 }, slashMenuVisible: false,
     document: { getElementById: () => draft },
     ws: { readyState: 0, send: raw => sent.push(JSON.parse(raw)) }, WebSocket: { OPEN: 1 },
     showToast() {}, syncInputHeight() {}, clearAttachments() {}, cancelReply() {},

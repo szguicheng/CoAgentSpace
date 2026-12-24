@@ -68,6 +68,24 @@ class ModelSwitchTests(unittest.TestCase):
         path = self.data / f"{agent}_queue.jsonl"
         return [json.loads(line) for line in path.read_text("utf-8").splitlines()] if path.exists() else []
 
+    def test_capabilities_use_the_selected_instance_and_never_expose_mcp_config(self):
+        second = self.client.post("/api/register", json={"base": "codex"}).json()["name"]
+        endpoint = f"/api/agent/{second}/capabilities"
+        self.assertEqual(self.client.get(endpoint).status_code, 403)
+        self.assertEqual(self.client.get("/api/agent/unknown/capabilities", headers=self.headers).status_code, 404)
+        (self.data / "config.toml").write_text('[mcp_servers.docs]\ncommand="private"\n[mcp_servers.off]\nenabled=false')
+        skill = self.data / ".agents/skills/test/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: review\ndescription: Inspect changes\n---\nprivate instructions")
+        with patch.dict("os.environ", CODEX_HOME=str(self.data), COAGENTSPACE_CWD=str(self.data)), \
+                patch.object(Path, "home", return_value=self.data / "home"):
+            response = self.client.get(endpoint, headers=self.headers)
+        self.assertEqual(response.json(), [
+            {"kind": "Skill", "name": "review", "desc": "Inspect changes"},
+            {"kind": "MCP", "name": "coagentspace"}, {"kind": "MCP", "name": "docs"},
+        ])
+        self.assertEqual(self._queue(second), [])
+
     def test_antigravity_catalog_and_switch_use_the_cli_model_slug(self):
         app.registry.seed({"antigravity": {"command": "agy-model-test"}})
         app.registry.register("antigravity")

@@ -155,6 +155,7 @@ coagent claude -d --model opus  # 引入 Claude Code，可以提前指定默认�
 - **多段引用与批注**　选中文字后点击上方的 **Quote**，或点击消息旁的 **Quote** 引用全文。在浮窗里写批注，点击 **Add to draft** 或按 ⌘/Ctrl + Enter 加入草稿。可重复添加多段，最后点击 **Send** 一起发送。底部总提示词可留空。
 - **消息搜索与快捷交互**：支持全局/频道消息搜索、`@` 补全与锁定收件人、引用回复、GFM Markdown（代码块一键复制、表格）、可点击本地文件路径（自动调用 Finder / Explorer / 文件管理器）、批量删除消息、粘贴/拖拽图片共享、Chrome/Edge 语音输入、按 Agent 自定义提示音、未读角标与高对比度模式。
 - **项目历史导出与导入**：在 **Settings → Project History** 一键导出包含消息、Jobs、Rules 与 Summaries 的 `.zip` 归档，并在其他机器上幂等导入合并（重复导入不会产生重复记录，也不会误触发 Agent）。
+- **技能和 MCP**　单选 Codex、Antigravity 或 Claude Code，输入 `/` 后按名称搜索，或点 **Skills** 和 **MCP** 筛选。点击候选项、按 Tab 或回车将调用请求填入草稿，补充任务后再发送。列表取自本地技能元数据和 MCP 服务器配置，具体调用由收到消息的 Agent 执行。
 - **斜杠命令**：输入 `/` 打开自动补全菜单：
   - 实用命令：`/summary @agent`、`/continue`、`/clear`
   - 趣味互动：`/hatmaking`（为头像生成 SVG 帽子）、`/artchallenge`、`/roastreview`、`/poetry haiku|limerick|sonnet`
